@@ -4,6 +4,8 @@
 # ///
 
 import asyncio
+import base64
+import hashlib
 from contextlib import closing
 import json
 from pathlib import Path
@@ -14,7 +16,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import fixture
 from network import USERS, api, closed, enter, progress, receive
@@ -22,12 +24,22 @@ from network import USERS, api, closed, enter, progress, receive
 
 def get(url, path, status=200):
     try:
-        response = urlopen(url + path, timeout=5)
+        response = urlopen(Request(url + path, headers={"X-Forwarded-Proto": "https"}), timeout=5)
     except HTTPError as error:
         response = error
     with response:
         assert response.status == status, (path, response.status)
-        return response.read()
+        assert response.headers["Strict-Transport-Security"] == "max-age=31536000", path
+        assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"], path
+        assert response.headers["X-Frame-Options"] == "DENY", path
+        assert response.headers["X-Content-Type-Options"] == "nosniff", path
+        assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin", path
+        body = response.read()
+        if path == "/goods.svg":
+            style = re.search(rb"<style>(.*?)</style>", body, re.S)[1]
+            digest = base64.b64encode(hashlib.sha256(style).digest()).decode()
+            assert f"'sha256-{digest}'" in response.headers["Content-Security-Policy"]
+        return body
 
 
 def check_http(url, root):
@@ -40,7 +52,7 @@ def check_http(url, root):
     assets.remove("/admin")
     get(url, "/admin", 401)
     get(url, "/api/audit", 401)
-    for path in assets | {"/admin.js", "/admin.css"}:
+    for path in assets | {"/admin.js", "/admin.css", "/goods.svg"}:
         assert get(url, path) == (root / "dist" / path[1:]).read_bytes() != b"", path
     assert b"Tokio Contributors" in get(url, "/server-licenses.txt")
     for name in ("LICENSE", "NOTICE"):

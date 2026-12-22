@@ -105,25 +105,26 @@ def unsupported_pages(browser, url, *, configure=False):
         page.close()
 
 
-def snapshot(page, x, y, size=200, style=None):
+def snapshot(page, x, y, size=200):
     clip = {"x": int(x) - size // 2, "y": int(y) - size // 2, "width": size, "height": size}
-    return b64encode(page.screenshot(clip=clip, style=style)).decode()
+    return b64encode(page.screenshot(clip=clip)).decode()
 
 
 def pixel_changes(page, frames, threshold, green_only=False, edges=False):
     return page.evaluate("""async ({ frames, threshold, green, edges }) => {
         const samples = await Promise.all(frames.map(async png => {
-            const image = new Image()
-            image.src = 'data:image/png;base64,' + png
-            await image.decode()
+            const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0))
+            const image = await createImageBitmap(new Blob([bytes], {type: 'image/png'}))
             const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')
             ctx.drawImage(image, 0, 0)
-            const pixels = ctx.getImageData(0, 0, image.width, image.height).data
+            image.close()
+            const { width, height } = ctx.canvas
+            const pixels = ctx.getImageData(0, 0, width, height).data
             if (!edges) return pixels
-            const gradient = new Int16Array((image.width - 1) * image.height * 4)
+            const gradient = new Int16Array((width - 1) * height * 4)
             let index = 0
             for (let i = 0; i < pixels.length; i++) {
-                if (i % (image.width * 4) >= (image.width - 1) * 4) continue
+                if (i % (width * 4) >= (width - 1) * 4) continue
                 gradient[index++] = pixels[i] - pixels[i + 4]
             }
             return gradient
@@ -163,7 +164,12 @@ def rendered_canvas(page, selector):
     box = canvas.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     visible = snapshot(page, x, y, 128)
-    hidden = snapshot(page, x, y, 128, selector + " { visibility: hidden !important }")
+    visibility = canvas.evaluate("node => node.style.visibility")
+    try:
+        canvas.evaluate("node => node.style.visibility = 'hidden'")
+        hidden = snapshot(page, x, y, 128)
+    finally:
+        canvas.evaluate("(node, value) => node.style.visibility = value", visibility)
     _, changed = pixel_changes(page, [visible, hidden], 8)
     assert changed > 0.01, (selector, "WebGPU canvas is blank", changed)
     return canvas

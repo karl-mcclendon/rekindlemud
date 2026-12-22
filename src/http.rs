@@ -587,14 +587,42 @@ async fn audit(
 }
 
 async fn protect(request: Request, next: Next) -> Response {
-    if !auth::allowed_origin(request.headers(), request.uri().path() == "/ws") {
-        return Http(StatusCode::FORBIDDEN, "Open RekindleMUD on its own site.").into_response();
-    }
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
+    let https = request
+        .headers()
+        .get("x-forwarded-proto")
+        .is_some_and(|v| v == "https");
+    let mut response = if auth::allowed_origin(request.headers(), request.uri().path() == "/ws") {
+        next.run(request).await
+    } else {
+        Http(StatusCode::FORBIDDEN, "Open RekindleMUD on its own site.").into_response()
+    };
+    let headers = response.headers_mut();
+    headers
         .entry(header::CACHE_CONTROL)
         .or_insert(HeaderValue::from_static("no-store"));
+    if https {
+        headers.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=31536000"),
+        );
+    }
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(concat!(
+            "default-src 'self'; object-src 'none'; base-uri 'none'; ",
+            "form-action 'self'; frame-src 'none'; frame-ancestors 'none'; ",
+            "style-src 'self' 'sha256-kZnMd20XzqKWbRAiB9Prvx9dCyq/Q9sw38poflQohtQ='"
+        )),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("strict-origin-when-cross-origin"),
+    );
     response
 }
 
@@ -615,8 +643,8 @@ pub fn routes(store: Store, game: Game) -> Router {
         .route("/api/leave", post(leave))
         .route("/ws", get(socket))
         .layer(DefaultBodyLimit::max(4096))
-        .layer(middleware::from_fn(protect))
         .fallback_service(ServeDir::new("dist"))
+        .layer(middleware::from_fn(protect))
         .with_state(App {
             store,
             game,

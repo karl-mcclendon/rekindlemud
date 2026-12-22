@@ -157,10 +157,31 @@ def check_asset(url, cookie, digest, world):
             assert json.loads(raw) == {"type": "world", "world": world}
 
 
+def check_headers(url):
+    with urlopen(url + "/healthz") as response:
+        assert "Strict-Transport-Security" not in response.headers
+    for path, status in [("/api/session", 200), ("/admin", 401), ("/missing", 404)]:
+        try:
+            response = urlopen(Request(url + path, headers={"X-Forwarded-Proto": "https"}))
+        except HTTPError as error:
+            response = error
+        with response:
+            assert response.status == status
+            headers = response.headers
+            assert headers["Strict-Transport-Security"] == "max-age=31536000"
+            assert headers["X-Frame-Options"] == "DENY"
+            assert headers["X-Content-Type-Options"] == "nosniff"
+            assert headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+            policy = headers["Content-Security-Policy"].split("; ")
+            assert "default-src 'self'" in policy and "frame-ancestors 'none'" in policy
+            assert not any("unsafe-" in directive for directive in policy)
+
+
 async def check_maps(folder):
     check_invalid_files(folder)
     default = json.loads(WORLD_FILE.read_text())
     with serve(folder) as url:
+        check_headers(url)
         token = register(url, 1)
         socket = await enter(url, token, default)
         check_asset(url, token, socket.world_hash, default)
