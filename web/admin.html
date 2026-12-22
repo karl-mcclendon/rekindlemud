@@ -12,36 +12,44 @@
   <main>
     <header>
       <img src="/mark.svg" width="54" height="45" alt="">
-      <div><p>RekindleMUD · Administration</p><h1>Audit history</h1></div>
+      <div><p>RekindleMUD</p><h1>Administration</h1></div>
       <a href="/">Character selection</a>
-      <button id="manage">Accounts</button>
     </header>
-    <form>
-      <label>Account or character<input name="search" type="search" maxlength="64" autocomplete="off" placeholder="Account ID or name"></label>
-      <label>Action<select name="action"><option value="">All actions</option></select></label>
-      <label>Date (UTC)<input name="date" type="date"></label>
-      <button>Search</button><button type="reset">Clear</button>
-    </form>
-    <table>
-      <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Target</th><th>Action</th><th>Before</th><th>After</th><th>Outcome</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <footer><output aria-live="polite"></output><button id="newer" disabled>Newer</button><button id="older" disabled>Older</button></footer>
-  </main>
-  <dialog id="accounts" aria-labelledby="account-heading">
-    <header><h2 id="account-heading">Accounts</h2><button id="dismiss">Close</button></header>
-    <section id="lookup">
-      <form method="post" id="find-account">
-        <label>Account ID or email<input type="search" maxlength="254" autocomplete="off" required autofocus></label>
-        <button>Find accounts</button>
+    <div role="tablist" aria-label="Administration">
+      <button role="tab" id="history-tab" aria-controls="history" aria-selected="true">Audit history</button>
+      <button role="tab" id="accounts-tab" aria-controls="accounts" aria-selected="false" tabindex="-1">Accounts</button>
+    </div>
+    <section role="tabpanel" id="history" aria-labelledby="history-tab">
+      <form>
+        <label>Account or character<input name="search" type="search" maxlength="64" autocomplete="off" placeholder="Account ID or name"></label>
+        <label>Action<select name="action"><option value="">All actions</option></select></label>
+        <label>Date (UTC)<input name="date" type="date"></label>
+        <button>Search</button><button type="reset">Clear</button>
       </form>
-      <output id="matches" aria-live="polite"></output>
-      <div id="results"></div>
+      <table aria-labelledby="history-tab">
+        <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Target</th><th>Action</th><th>Before</th><th>After</th><th>Outcome</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <footer><output aria-live="polite"></output><button disabled>Newer</button><button disabled>Older</button></footer>
     </section>
-    <form method="post" id="remove-account" hidden>
+    <section role="tabpanel" id="accounts" aria-labelledby="accounts-tab" hidden>
+      <form method="post">
+        <label>Account ID or email<input name="search" type="search" maxlength="254" autocomplete="off" placeholder="All accounts"></label>
+        <button>Search</button><button type="reset">Clear</button>
+      </form>
+      <table aria-labelledby="accounts-tab">
+        <thead><tr><th>Email</th><th>Account ID</th><th>Role</th><th>Characters</th><th>Action</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <footer><output aria-live="polite"></output><button disabled>Previous</button><button disabled>Next</button></footer>
+    </section>
+  </main>
+  <dialog aria-labelledby="account-heading">
+    <header><h2 id="account-heading">Delete account?</h2><button id="dismiss">Close</button></header>
+    <form method="post" id="remove-account">
       <strong></strong>
       <div>This signs the player out and permanently deletes the account, all characters, items and progress. Audit history remains.</div>
-      <label>Retype the account email<input type="email" autocomplete="off" spellcheck="false" maxlength="254" required></label>
+      <label>Retype the account email<input type="email" autocomplete="off" spellcheck="false" maxlength="254" required autofocus></label>
       <label>Your administrator password<input type="password" autocomplete="current-password" required></label>
       <output role="alert"></output>
       <div><button type="button">Cancel</button><button type="submit" disabled>Delete account</button></div>

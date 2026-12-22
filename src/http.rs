@@ -270,24 +270,23 @@ async fn logout(State(app): State<App>, headers: HeaderMap) -> Reply {
 #[derive(Deserialize)]
 struct AccountSearch {
     search: String,
+    after: Option<String>,
 }
 
 async fn accounts(State(app): State<App>, headers: HeaderMap, body: Body<AccountSearch>) -> Reply {
     let token = auth::token(&headers).ok_or(SIGN_IN)?;
-    let invalid = Http(StatusCode::BAD_REQUEST, "Enter an account ID or email.");
-    let Json(input) = body.map_err(|_| invalid)?;
+    const INVALID: Error = Http(StatusCode::BAD_REQUEST, "Invalid account search.");
+    let Json(input) = body.map_err(|_| INVALID)?;
     app.authenticated(token, move |db, actor| {
         if actor.role != "admin" {
             return Err(Http(StatusCode::FORBIDDEN, "Administrator required."));
         }
         let search = input.search.trim();
-        if !(1..=254).contains(&search.len()) {
-            return Err(Http(
-                StatusCode::BAD_REQUEST,
-                "Enter an account ID or email.",
-            ));
+        let after = input.after.as_deref().unwrap_or_default();
+        if search.len() > 254 || after.len() > 254 {
+            return Err(INVALID);
         }
-        Ok(Json(staff::accounts(db, search, actor.id)?).into_response())
+        Ok(Json(staff::accounts(db, search, after, actor.id)?).into_response())
     })
     .await
 }

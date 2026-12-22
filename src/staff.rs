@@ -30,16 +30,16 @@ pub fn decode(value: &str) -> Result<i64> {
     Ok(id)
 }
 
-pub fn accounts(db: &Connection, search: &str, actor: i64) -> Result<Value> {
+pub fn accounts(db: &Connection, search: &str, after: &str, actor: i64) -> Result<Value> {
     let mut query = db.prepare(
-        "SELECT a.id,a.email,a.role,count(c.id)
-         FROM accounts a LEFT JOIN characters c ON c.owner=a.id
-         WHERE a.id=?1 OR instr(a.email,lower(?2))>0
-         GROUP BY a.id ORDER BY a.email LIMIT 21",
+        "SELECT a.id,a.email,a.role,(SELECT count(*) FROM characters WHERE owner=a.id)
+         FROM accounts a
+         WHERE a.email>?3 AND (?2='' OR a.id=?1 OR instr(a.email,lower(?2))>0)
+         ORDER BY a.email LIMIT 21",
     )?;
     let mut matches = query
         .query_map(
-            params![decode(&search.to_ascii_uppercase()).ok(), search],
+            params![decode(&search.to_ascii_uppercase()).ok(), search, after],
             |row| {
                 let id = row.get(0)?;
                 Ok(json!({

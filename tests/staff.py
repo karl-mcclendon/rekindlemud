@@ -186,6 +186,12 @@ async def deletion(folder, path):
         query = dict(search=target)
         api(url, lookup, query, expected=401)
         api(url, lookup, query, player, 403)
+        api(url, lookup, dict(search=""), expected=401)
+        api(url, lookup, dict(search=""), player, 403)
+        api(url, lookup, dict(search="", after="a" * 255), admin, 400)
+        listing = api(url, lookup, dict(search=""), admin)[0]
+        assert not listing["more"]
+        assert {row["accountId"]: row["self"] for row in listing["accounts"]} == {actor: True, target: False}
         api(url, action, confirmation, expected=401)
         api(url, action, dict(confirmation, asAdmin=True), player, 403)
         api(url, action, dict(confirmation, accountId=actor), player, 409)
@@ -223,7 +229,19 @@ async def deletion(folder, path):
     with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db:
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute("SELECT name FROM characters").fetchall() == [("Birch",)]
+        emails = [f"list{i:02}@example.test" for i in range(21)]
+        db.executemany("INSERT INTO accounts(email,password,expires) VALUES(?,'hash',0)",
+                       [(email,) for email in reversed(emails)])
+        db.commit()
     with serve(folder, world) as url:
+        for search in ["", "LIST"]:
+            first = api(url, lookup, dict(search=search), admin)[0]
+            assert len(first["accounts"]) == 20 and first["more"]
+            after = first["accounts"][-1]["email"]
+            second = api(url, lookup, dict(search=search, after=after), admin)[0]
+            assert not second["more"]
+            expected = emails if search else sorted([*emails, USERS[2]["email"].lower()])
+            assert [row["email"] for row in first["accounts"] + second["accounts"]] == expected
         api(url, "login", USERS[3], expected=401)
         api(url, "login", USERS[4], expected=401)
         history = api(url, "audit?action=Delete%20account", cookie=admin)[0]["events"]

@@ -9,6 +9,9 @@ header, form, footer { display: flex; align-items: center; gap: 16px; padding: 2
 p, h1 { margin: 0; font: 600 24px/1.3 Cinzel, Georgia, serif }
 p { color: var(--gold); font-size: 12px; letter-spacing: .09em; margin-bottom: 3px }
 a { margin-left: auto; color: var(--gold); text-underline-offset: 4px }
+[role=tablist] { display: flex; gap: 6px; padding-inline: 24px }
+[role=tab] { height: 38px; padding-inline: 20px; background: transparent; border-color: transparent; color: #cec5af }
+[role=tab][aria-selected=true] { color: var(--ink); background: #070d1045; border-color: var(--line); border-top: 2px solid var(--gold); border-bottom-color: transparent; position: relative; top: 1px }
 form { align-items: end; border-block: 1px solid var(--line); background: #070d1045; padding-block: 14px }
 label { display: grid; gap: 4px; font-size: 13px; color: #cdc5af; min-width: 0 }
 label:first-child { flex: 1 }
@@ -20,14 +23,21 @@ button:enabled:hover, a:hover { color: #ffe4b1 }
 table { border-collapse: collapse; table-layout: fixed; width: 100% }
 th,td { padding: 11px 10px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere }
 th { font-weight: normal; color: var(--gold); font-size: 13px }
-th:first-child,td:first-child { padding-left: 24px; width: 14% }
-th:nth-child(2),th:nth-child(3) { width: 20% }
-th:nth-child(5),th:nth-child(6) { width: 10% }
+th:first-child,td:first-child { padding-left: 24px }
+#history th:first-child { width: 14% }
+#history th:nth-child(2),#history th:nth-child(3) { width: 20% }
+#history th:nth-child(5),#history th:nth-child(6) { width: 10% }
 tbody tr:nth-child(odd) { background: #0002 }
 tbody tr:hover { background: #e6c7880b }
-small,td:first-child { font: 12px/1.6 Plex, monospace; color: #bbb9a9 }
+small,#history td:first-child,#accounts td:nth-child(2) { font: 12px/1.6 Plex, monospace; color: #bbb9a9 }
 small { display: block }
-td:last-child { color: #c0d4ae }
+#history td:last-child { color: #c0d4ae }
+#accounts th:first-child { width: 40% }
+#accounts th:nth-child(2) { width: 22% }
+#accounts th:last-child,#accounts td:last-child { text-align: right; padding-right: 24px; width: 140px }
+#accounts td { padding-block: 8px; height: 46px }
+#accounts td:last-child { color: #bbb9a9; font-size: 13px }
+#accounts td button { height: 29px; padding-inline: 12px }
 footer { padding-block: 14px; gap: 10px }
 output { margin-right: auto; color: #cfc9bb }
 @media(max-width:850px) {
@@ -39,10 +49,7 @@ output { margin-right: auto; color: #cfc9bb }
 dialog { width: min(620px,94vw); max-height: 90vh; padding: 6px; border: 1px solid #8b7550; border-image: url(/frame.svg) 16 / 16px; color: var(--ink); background: url(/iron.svg), #181e20 }
 dialog::backdrop { background: #030506b0 }
 dialog h2 { margin: 0 auto 0 0; color: var(--gold); font: 600 20px Cinzel, Georgia, serif }
-#matches { display: block; padding: 14px 24px }
-#results > div { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 12px 24px; border-top: 1px solid var(--line); overflow-wrap: anywhere }
-#results button { flex: none }
-#remove-account:not([hidden]) { display: grid; padding: 18px 24px; overflow-wrap: anywhere }
+#remove-account { display: grid; padding: 18px 24px; overflow-wrap: anywhere }
 #remove-account strong { color: var(--gold) }
 #remove-account output { color: #ffb598 }
 #remove-account output:empty { display: none }
