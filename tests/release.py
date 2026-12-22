@@ -78,6 +78,10 @@ async def check_release(root, folder):
         assert version > 0
         assert "state" not in {column[1] for column in db.execute("PRAGMA table_info(characters)")}
 
+    snapshot = Path(__file__).resolve().parents[1] / "tools/snapshot.py"
+    backup = folder / "snapshot.sqlite3"
+    recovered = folder / "recovered"
+    recovered.mkdir()
     with patch.multiple(fixture, ROOT=root, SERVER=binary), patch.dict("os.environ", env):
         with fixture.serve(folder) as url:
             check_http(url, root)
@@ -105,12 +109,18 @@ async def check_release(root, folder):
             assert progress(restored) == progress(state)
             api(url, "leave", {"id": character["id"]}, cookie)
             await closed(socket, 1000)
+            subprocess.run([sys.executable, snapshot, "backup", database.parent, backup], check=True)
             marker.unlink()
             deleted, _ = api(url, "character/delete", {"slot": 2, "id": character["id"], "name": avatar["name"]}, cookie)
             assert deleted["characters"] == [None] * 4 and marker.is_file()
         with fixture.serve(folder) as url:
             session, _ = api(url, cookie=cookie)
             assert session["characters"] == [None] * 4
+        subprocess.run([sys.executable, snapshot, "restore", recovered / "saves", backup], check=True)
+        with fixture.serve(recovered) as url:
+            assert api(url, cookie=cookie)[0]["email"] is None
+            session, _ = api(url, "login", USERS[0])
+            assert session["characters"] == created["characters"]
     with closing(sqlite3.connect(database)) as db:
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute("SELECT 1 FROM character_appearance UNION ALL SELECT 1 FROM equipment").fetchone() is None
