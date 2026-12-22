@@ -17,7 +17,7 @@ pub fn encode(id: i64) -> String {
     value
 }
 
-fn decode(value: &str) -> Result<i64> {
+pub fn decode(value: &str) -> Result<i64> {
     let mut id = 0;
     ensure!(value.len() == 14, "Invalid account ID");
     for byte in value.bytes().filter(|b| *b != b'-') {
@@ -28,6 +28,33 @@ fn decode(value: &str) -> Result<i64> {
     }
     ensure!(id > 0 && encode(id) == value, "Invalid account ID");
     Ok(id)
+}
+
+pub fn accounts(db: &Connection, search: &str, actor: i64) -> Result<Value> {
+    let mut query = db.prepare(
+        "SELECT a.id,a.email,a.role,count(c.id)
+         FROM accounts a LEFT JOIN characters c ON c.owner=a.id
+         WHERE a.id=?1 OR instr(a.email,lower(?2))>0
+         GROUP BY a.id ORDER BY a.email LIMIT 21",
+    )?;
+    let mut matches = query
+        .query_map(
+            params![decode(&search.to_ascii_uppercase()).ok(), search],
+            |row| {
+                let id = row.get(0)?;
+                Ok(json!({
+                    "accountId": encode(id),
+                    "email": row.get::<_, String>(1)?,
+                    "role": row.get::<_, String>(2)?,
+                    "characters": row.get::<_, usize>(3)?,
+                    "self": id == actor,
+                }))
+            },
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let more = matches.len() > 20;
+    matches.truncate(20);
+    Ok(json!({"accounts": matches, "more": more}))
 }
 
 pub fn record_edit(db: &Connection, edit: Edit) -> Result<()> {

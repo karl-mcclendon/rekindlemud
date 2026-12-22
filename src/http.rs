@@ -1,7 +1,7 @@
 use crate::{
     auth,
     game::{Game, LOGGED_OUT, REPLACED},
-    now,
+    now, staff,
     store::{self, Account, Store},
     world::{Character, Look},
 };
@@ -114,7 +114,7 @@ impl App {
             .then(|| self.game.map_hash());
         let mut response = Json(json!({
             "email": email,
-            "accountId": account.as_ref().map(|a| crate::staff::encode(a.id)),
+            "accountId": account.as_ref().map(|a| staff::encode(a.id)),
             "role": account.as_ref().map(|a| &a.role),
             "characters": characters,
             "world": world,
@@ -241,11 +241,14 @@ async fn login(State(app): State<App>, headers: HeaderMap, body: Body<Credential
     let account = app
         .store
         .request(move |db| {
-            let account = store::login(db, id, digest, now() + auth::LIFETIME)?;
+            let Some(account) = store::login(db, id, digest, now() + auth::LIFETIME)? else {
+                return Ok(None);
+            };
             game.disconnect(id, REPLACED)?;
-            Ok(account)
+            Ok(Some(account))
         })
-        .await?;
+        .await?
+        .ok_or(INVALID_LOGIN)?;
     Ok(app.session(Some(account), Some(auth::cookie(&token, secure(&headers)))))
 }
 
@@ -262,6 +265,112 @@ async fn logout(State(app): State<App>, headers: HeaderMap) -> Reply {
             .await?;
     }
     Ok(app.session(None, Some(auth::cookie("", secure(&headers)))))
+}
+
+#[derive(Deserialize)]
+struct AccountSearch {
+    search: String,
+}
+
+async fn accounts(State(app): State<App>, headers: HeaderMap, body: Body<AccountSearch>) -> Reply {
+    let token = auth::token(&headers).ok_or(SIGN_IN)?;
+    let invalid = Http(StatusCode::BAD_REQUEST, "Enter an account ID or email.");
+    let Json(input) = body.map_err(|_| invalid)?;
+    app.authenticated(token, move |db, actor| {
+        if actor.role != "admin" {
+            return Err(Http(StatusCode::FORBIDDEN, "Administrator required."));
+        }
+        let search = input.search.trim();
+        if !(1..=254).contains(&search.len()) {
+            return Err(Http(
+                StatusCode::BAD_REQUEST,
+                "Enter an account ID or email.",
+            ));
+        }
+        Ok(Json(staff::accounts(db, search, actor.id)?).into_response())
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeleteAccount {
+    account_id: String,
+    email: String,
+    password: String,
+    as_admin: bool,
+}
+
+const ACCOUNT_CHANGED: Error = Http(
+    StatusCode::CONFLICT,
+    "Check the account ID and email and try again.",
+);
+
+async fn delete_account(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Body<DeleteAccount>,
+) -> Reply {
+    let token = auth::token(&headers).ok_or(SIGN_IN)?;
+    let Json(DeleteAccount {
+        account_id,
+        email,
+        password,
+        as_admin,
+    }) = body.map_err(|_| {
+        Http(
+            StatusCode::BAD_REQUEST,
+            "Confirm the account and enter your password.",
+        )
+    })?;
+    let target = staff::decode(&account_id).map_err(|_| ACCOUNT_CHANGED)?;
+    let email = email.trim().to_ascii_lowercase();
+    let authorize = move |actor: &Account| {
+        if as_admin && actor.role != "admin" {
+            return Err(Http(StatusCode::FORBIDDEN, "Administrator required."));
+        }
+        if (as_admin && actor.id == target) || (!as_admin && actor.id != target) {
+            return Err(ACCOUNT_CHANGED);
+        }
+        Ok(())
+    };
+    let credentials = app
+        .authenticated(token, move |db, actor| {
+            authorize(&actor)?;
+            Ok(store::credentials(db, actor.email)?)
+        })
+        .await?;
+    let verified = app
+        .compute(move || auth::verify(&password, credentials))
+        .await?
+        .ok_or(Http(StatusCode::FORBIDDEN, "Incorrect password."))?;
+    let _block = app.game.logins.write().await;
+    let confirm = email.clone();
+    app.authenticated(token, move |db, actor| {
+        authorize(&actor)?;
+        if actor.id != verified {
+            return Err(SIGN_IN);
+        }
+        if !store::matches_account(db, target, &confirm)? {
+            return Err(ACCOUNT_CHANGED);
+        }
+        Ok(())
+    })
+    .await?;
+    app.game.retire(target).await?;
+    app.authenticated(token, move |db, actor| {
+        authorize(&actor)?;
+        if !store::delete_account(db, verified, target, &email)? {
+            return Err(ACCOUNT_CHANGED);
+        }
+        Ok(())
+    })
+    .await?;
+    if as_admin {
+        Ok(Json(json!({"deleted":account_id})).into_response())
+    } else {
+        Ok(app.session(None, Some(auth::cookie("", secure(&headers)))))
+    }
 }
 
 async fn create_character(
@@ -428,6 +537,7 @@ async fn socket(
         return Err(INVALID_CHARACTER);
     }
     let game = app.game.clone();
+    let _access = app.game.logins.read().await;
     let client = app
         .authenticated(token, move |_, account| {
             let character = account
@@ -464,14 +574,14 @@ async fn admin(State(app): State<App>, headers: HeaderMap) -> Reply {
 async fn audit(
     State(app): State<App>,
     headers: HeaderMap,
-    Query(filters): Query<crate::staff::Filters>,
+    Query(filters): Query<staff::Filters>,
 ) -> Reply {
     let token = auth::token(&headers).ok_or(SIGN_IN)?;
     app.authenticated(token, move |db, account| {
         if account.role != "admin" {
             return Err(Http(StatusCode::FORBIDDEN, "Administrator required."));
         }
-        Ok(Json(crate::staff::history(db, filters)?).into_response())
+        Ok(Json(staff::history(db, filters)?).into_response())
     })
     .await
 }
@@ -493,6 +603,8 @@ pub fn routes(store: Store, game: Game) -> Router {
         .route("/healthz", get(health))
         .route("/admin", get(admin))
         .route("/api/audit", get(audit))
+        .route("/api/admin/accounts", post(accounts))
+        .route("/api/account/delete", post(delete_account))
         .route("/api/session", get(session))
         .route("/api/maps/{hash}", get(map_asset))
         .route("/api/login", post(login))

@@ -303,12 +303,44 @@ pub fn credentials(db: &Connection, email: String) -> Result<Option<(i64, String
         .optional()?)
 }
 
-pub fn login(db: &Connection, id: i64, session: Digest, expires: i64) -> Result<Account> {
+pub fn login(db: &Connection, id: i64, session: Digest, expires: i64) -> Result<Option<Account>> {
     db.execute(
         "UPDATE accounts SET session = ?, expires = ? WHERE id = ?",
         params![session, expires, id],
     )?;
-    account(db, session)?.context("Missing account after login")
+    account(db, session)
+}
+
+pub fn matches_account(db: &Connection, target: i64, email: &str) -> Result<bool> {
+    Ok(db
+        .prepare("SELECT 1 FROM accounts WHERE id=? AND email=?")?
+        .exists(params![target, email])?)
+}
+
+pub fn delete_account(db: &Connection, actor: i64, target: i64, email: &str) -> Result<bool> {
+    let tx = db.unchecked_transaction()?;
+    let role = tx
+        .query_row(
+            "DELETE FROM accounts WHERE id=? AND email=? RETURNING role",
+            params![target, email],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?;
+    let Some(role) = role else {
+        return Ok(false);
+    };
+    tx.execute(
+        "INSERT INTO audit(actor,target,action,previous,result)
+         VALUES(?,?,'Delete account',?,'Deleted')",
+        params![
+            crate::staff::encode(actor),
+            crate::staff::encode(target),
+            role
+        ],
+    )?;
+    tx.commit()?;
+    request_sync();
+    Ok(true)
 }
 
 pub fn logout(db: &Connection, session: Digest) -> Result<Option<i64>> {
@@ -439,6 +471,26 @@ mod tests {
         .unwrap();
         let ash = create_character(&db, owner.id, 0, "Ash".into(), Look::default())?.unwrap();
         Ok((db, ash))
+    }
+
+    #[test]
+    fn account_deletion_requires_a_committed_audit_entry() -> Result<()> {
+        let dir = tempdir()?;
+        let (db, ash) = populated(dir.path())?;
+        let owner = account(&db, [1; 32])?.unwrap();
+        db.execute_batch(
+            "CREATE TRIGGER reject_audit BEFORE INSERT ON audit
+             BEGIN SELECT RAISE(ABORT, 'Audit unavailable'); END;",
+        )?;
+        assert!(delete_account(&db, owner.id, owner.id, &owner.email).is_err());
+        let restored = account(&db, [1; 32])?.unwrap();
+        assert_eq!(restored.characters[0].as_ref().unwrap().id, ash.id);
+        db.execute_batch("DROP TRIGGER reject_audit")?;
+        assert!(delete_account(&db, owner.id, owner.id, &owner.email)?);
+        assert!(account(&db, [1; 32])?.is_none());
+        assert!(login(&db, owner.id, [2; 32], now() + 60)?.is_none());
+        assert!(!db.prepare("SELECT 1 FROM characters")?.exists([])?);
+        Ok(())
     }
 
     #[test]

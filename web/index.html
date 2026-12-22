@@ -114,11 +114,14 @@
       <header>
         <img src="/mark.svg" width="43" height="36" alt="">
         <h2 id="roster-title">Choose a character</h2>
-        <a href="/admin" target="_blank" rel="noopener" id="admin-link" hidden>Audit history ↗</a>
+        <a href="/admin" target="_blank" rel="noopener" id="admin-link" hidden>Administration ↗</a>
         <button class="quiet" type="button" data-logout><svg><use href="#leave"/></svg>Sign out</button>
       </header>
       <div id="slots" aria-busy="false"></div>
-      <div class="account-row"><button type="button" class="account-copy" hidden>Account ID <code></code><span>Copy</span></button></div>
+      <div class="account-row">
+        <button type="button" data-delete-account>Delete my account</button>
+        <button type="button" class="account-copy" hidden>Account ID <code></code><span>Copy</span></button>
+      </div>
       <p role="alert" class="error" id="roster-error" hidden></p>
     </section>
     <section id="creation" hidden>
@@ -307,6 +310,29 @@
       <button class="primary" id="confirm-delete" type="button" disabled>Delete character</button>
     </div>
   </dialog>
+  <template id="delete-account-template">
+    <dialog id="delete-account" class="panel" aria-labelledby="account-title" aria-describedby="account-impact">
+      <h2 id="account-title">Delete my account?</h2>
+      <p id="account-impact">You’ll be signed out and permanently lose all your characters, items and progress. Audit history remains.</p>
+      <form method="post">
+        <label for="confirm-email">Type <bdi></bdi> to confirm</label>
+        <div class="field">
+          <svg><use href="#mail"/></svg>
+          <input id="confirm-email" type="email" autocomplete="off" spellcheck="false" maxlength="254" required>
+        </div>
+        <label for="confirm-password">Current password</label>
+        <div class="field">
+          <svg><use href="#lock"/></svg>
+          <input id="confirm-password" type="password" autocomplete="current-password" required>
+        </div>
+        <div role="alert" class="error" id="account-error" hidden></div>
+        <div class="buttons">
+          <button class="quiet" type="button" autofocus>Cancel</button>
+          <button class="primary" type="submit" disabled>Delete my account</button>
+        </div>
+      </form>
+    </dialog>
+  </template>
   <dialog id="market" class="panel" aria-labelledby="merchant">
     <button class="close icon" aria-label="Close"><svg><use href="#cross"/></svg></button>
     <h2 id="merchant">Trader</h2>
@@ -331,6 +357,7 @@
     <button data-guide><svg><use href="#book"/></svg>How to play</button>
     <button id="switch-character" hidden><svg><use href="#player"/></svg>Switch character</button>
     <button data-logout><svg><use href="#leave"/></svg><span>Log out</span></button>
+    <button data-delete-account><svg><use href="#trash"/></svg>Delete my account</button>
   </dialog>
   <dialog id="guide" class="panel" aria-labelledby="guide-title">
     <button class="close icon" aria-label="Close"><svg><use href="#cross"/></svg></button>

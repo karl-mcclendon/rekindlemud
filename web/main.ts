@@ -222,6 +222,53 @@ function signIn() {
   name.value = ''
 }
 
+function deleteAccount(accountId: string, email: string) {
+  if (changing) return
+  const template = byId<HTMLTemplateElement>('delete-account-template')
+  document.body.append(document.importNode(template.content, true))
+  const dialog = byId<HTMLDialogElement>('delete-account')
+  const form = dialog.querySelector('form')!
+  const confirm = byId<HTMLInputElement>('confirm-email')
+  const password = byId<HTMLInputElement>('confirm-password')
+  const cancel = dialog.querySelector<HTMLButtonElement>('.quiet')!
+  const remove = dialog.querySelector<HTMLButtonElement>('.primary')!
+  dialog.querySelector('bdi')!.textContent = email
+  dialog.onclose = () => dialog.remove()
+  dialog.oncancel = event => { if (changing) event.preventDefault() }
+  cancel.onclick = () => dialog.close()
+  form.oninput = () => {
+    showError('account', '')
+    remove.disabled = changing || confirm.value.trim().toLowerCase() !== email || !password.value
+  }
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (changing || remove.disabled) return
+    setBusy(true)
+    remove.disabled = cancel.disabled = true
+    confirm.readOnly = password.readOnly = true
+    try {
+      await api('account/delete', { accountId, email: confirm.value, password: password.value, asAdmin: false })
+      signIn()
+      const result = element('p', 'Your account has been deleted.')
+      result.role = 'status'
+      auth.prepend(result)
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 401) {
+        signIn()
+        showError('auth', error.message)
+      } else {
+        showError('account', message(error))
+        cancel.disabled = confirm.readOnly = password.readOnly = false
+        password.focus()
+      }
+    } finally {
+      password.value = ''
+      setBusy(false)
+    }
+  }
+  dialog.showModal()
+}
+
 function choose(session: Session, error = '') {
   if (!session.email) return signIn()
   auth.remove()
@@ -230,6 +277,9 @@ function choose(session: Session, error = '') {
     acknowledged = false
   }
   account = session.email
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-delete-account]')) {
+    button.onclick = () => deleteAccount(session.accountId!, session.email!)
+  }
   byId('admin-link').hidden = session.role !== 'admin'
   for (const copy of document.querySelectorAll<HTMLButtonElement>('.account-copy')) {
     const id = session.accountId!

@@ -59,6 +59,16 @@ the GM character and its possessions. The audit history at `/admin` records
 the local user ID and request ID. Review the history before retrying a
 request if the result is unknown.
 
+In **Administration → Accounts**, search by account ID or part of an
+email address. Verify the ID, role and character count before deleting
+an account. Retype the target email and enter your own administrator
+password. To delete your own account, use **Delete my account** in Settings
+or character selection.
+
+Deletion disconnects the player and removes all slots, including the GM
+slot. The audit entry retains the actor and target IDs and the previous
+role. Restoring an earlier backup can restore deleted accounts.
+
 ## Backup and restore
 
 ```sh

@@ -80,11 +80,133 @@ setInterval(async () => {
   try {
     const response = await fetch('/api/session')
     if (!response.ok || (await response.json()).role !== 'admin') {
+      accounts.close()
       clear()
       location.replace('/')
     }
   } catch {
+    accounts.close()
     clear()
     status.textContent = 'Session unavailable. Search again to retry.'
   }
 }, 5000)
+
+const accounts = document.querySelector('#accounts')
+const heading = document.querySelector('#account-heading')
+const dismiss = document.querySelector('#dismiss')
+const lookup = document.querySelector('#lookup')
+const find = document.querySelector('#find-account')
+const search = find.querySelector('input')
+const matches = document.querySelector('#matches')
+const results = document.querySelector('#results')
+const remove = document.querySelector('#remove-account')
+const email = remove.querySelector('[type=email]')
+const password = remove.querySelector('[type=password]')
+const cancel = remove.querySelector('[type=button]')
+const submit = remove.querySelector('[type=submit]')
+const failure = remove.querySelector('output')
+let selected
+let lookupRequest
+
+async function post(route, data, signal) {
+  const response = await fetch('/api/' + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data), signal,
+  })
+  if (response.status === 401 || (route === 'admin/accounts' && response.status === 403)) location.replace('/')
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error)
+  return result
+}
+
+function identity(account) {
+  const detail = document.createElement('span')
+  detail.textContent = account.email
+  const summary = document.createElement('small')
+  summary.textContent = [account.accountId, account.role, account.characters + (account.characters === 1 ? ' character' : ' characters')].join(' · ')
+  detail.append(summary)
+  return detail
+}
+
+function select(account) {
+  selected = account
+  heading.textContent = account ? 'Delete account?' : 'Accounts'
+  lookup.hidden = !!account
+  remove.hidden = !account
+  remove.reset()
+  failure.textContent = ''
+  submit.disabled = true
+  const target = remove.querySelector('strong')
+  target.replaceChildren()
+  if (account) target.append(identity(account))
+  const field = account ? email : search
+  if (accounts.open) field.focus()
+}
+
+document.querySelector('#manage').onclick = () => accounts.showModal()
+dismiss.onclick = () => accounts.close()
+accounts.oncancel = event => { if (dismiss.disabled) event.preventDefault() }
+accounts.onclose = () => {
+  lookupRequest?.abort()
+  find.reset()
+  matches.textContent = ''
+  results.replaceChildren()
+  select(null)
+}
+window.addEventListener('pagehide', () => accounts.close())
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !dismiss.disabled) accounts.close()
+})
+cancel.onclick = () => select(null)
+
+find.onsubmit = async event => {
+  event.preventDefault()
+  lookupRequest?.abort()
+  lookupRequest = new AbortController()
+  const { signal } = lookupRequest
+  results.replaceChildren()
+  matches.textContent = 'Searching…'
+  try {
+    const data = await post('admin/accounts', { search: search.value }, signal)
+    if (signal.aborted) return
+    matches.textContent = data.more ? 'First 20 matches. Refine your search to see others.' :
+      data.accounts.length ? 'Select an account to review before deletion.' : 'No matching accounts.'
+    for (const account of data.accounts) {
+      const row = document.createElement('div')
+      const review = document.createElement('button')
+      review.textContent = account.self ? 'Your account' : 'Delete…'
+      review.disabled = account.self
+      review.onclick = () => select(account)
+      row.append(identity(account), review)
+      results.append(row)
+    }
+  } catch (error) {
+    if (!signal.aborted) matches.textContent = error.message
+  }
+}
+
+remove.oninput = () => {
+  failure.textContent = ''
+  submit.disabled = dismiss.disabled || email.value.trim().toLowerCase() !== selected.email || !password.value
+}
+remove.onsubmit = async event => {
+  event.preventDefault()
+  if (!selected || submit.disabled) return
+  submit.disabled = cancel.disabled = dismiss.disabled = true
+  email.readOnly = password.readOnly = true
+  try {
+    const { deleted } = await post('account/delete', {
+      accountId: selected.accountId, email: email.value, password: password.value, asAdmin: true,
+    }, AbortSignal.timeout(14000))
+    select(null)
+    results.replaceChildren()
+    matches.textContent = 'Deleted account ' + deleted + '.'
+    form.reset()
+  } catch (error) {
+    failure.textContent = error.message
+    password.focus()
+  } finally {
+    password.value = ''
+    email.readOnly = password.readOnly = cancel.disabled = dismiss.disabled = false
+  }
+}

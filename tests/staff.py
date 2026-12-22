@@ -170,8 +170,74 @@ async def check(folder, path):
         print("Staff changes, concurrent play, GM edits, audit, demotion, replay protection and restart passed")
 
 
+async def deletion(folder, path):
+    world = write_world(folder, GRASSLAND)
+    with serve(folder, world) as url:
+        staff = register(url, 2)
+        actor = api(url, cookie=staff)[0]["accountId"]
+        submit(path, actor, "admin", "", "112", "1001")
+        _, admin = login(url, 2)
+        player = register(url, 3)
+        session = create(url, player, 1, "Sorren")
+        target = session["accountId"]
+        confirmation = dict(accountId=target, email=session["email"], password=USERS[3]["password"], asAdmin=False)
+        action = "account/delete"
+        lookup = "admin/accounts"
+        query = dict(search=target)
+        api(url, lookup, query, expected=401)
+        api(url, lookup, query, player, 403)
+        api(url, action, confirmation, expected=401)
+        api(url, action, dict(confirmation, asAdmin=True), player, 403)
+        api(url, action, dict(confirmation, accountId=actor), player, 409)
+        api(url, action, dict(confirmation, password="invalid password"), player, 403)
+        api(url, action, dict(confirmation, email=USERS[2]["email"]), player, 409)
+        api(url, action, confirmation, admin, 409)
+        assert api(url, lookup, query, admin)[0]["accounts"][0]["characters"] == 2
+        client = await enter(url, player)
+        await receive(client, lambda f: "me" in f)
+        removal = dict(confirmation, asAdmin=True, password=USERS[2]["password"])
+        api(url, action, dict(confirmation, asAdmin=True), admin, 403)
+        api(url, action, dict(removal, email=USERS[2]["email"]), admin, 409)
+        await client.send('{"type":"command","text":"who"}')
+        await receive(client, lambda f: "Online (1)" in f.get("text", ""))
+        assert api(url, action, removal, admin) == ({"deleted": target}, "")
+        await closed(client, 4001)
+        assert api(url, cookie=player)[0]["email"] is None
+        await enter(url, player, character=session["characters"][0]["id"], expected=401)
+        api(url, "login", USERS[3], expected=401)
+        assert not api(url, lookup, query, admin)[0]["accounts"]
+        replacement = register(url, 3)
+        replacement_id = api(url, cookie=replacement)[0]["accountId"]
+        assert replacement_id != target
+        api(url, action, removal, admin, 409)
+        api(url, action, confirmation, replacement, 409)
+        client = await enter(url, replacement)
+        result, expired = api(url, action, dict(confirmation, accountId=replacement_id), replacement)
+        assert result["email"] is None and expired == "rekindlemud="
+        await closed(client, 4001)
+        api(url, action, confirmation, replacement, 401)
+        empty, _ = api(url, "register", USERS[4])
+        found = api(url, lookup, dict(search="Elm+"), admin)[0]["accounts"]
+        assert found == [dict(accountId=empty["accountId"], role="player", email=empty["email"], characters=0, self=False)]
+        api(url, action, dict(removal, accountId=empty["accountId"], email=empty["email"]), admin)
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db:
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert db.execute("SELECT name FROM characters").fetchall() == [("Birch",)]
+    with serve(folder, world) as url:
+        api(url, "login", USERS[3], expected=401)
+        api(url, "login", USERS[4], expected=401)
+        history = api(url, "audit?action=Delete%20account", cookie=admin)[0]["events"]
+        assert [(event["actor"], event["target"]) for event in history] == [
+            (actor, empty["accountId"]), (replacement_id, replacement_id), (actor, target)]
+        assert "@" not in json.dumps(history)
+        print("Account deletion, active sessions, stale targets, re-registration and audit passed")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir="/tmp") as directory:
         path = Path(directory) / "control"
         with patch.dict(os.environ, REKINDLEMUD_STAFF_SOCKET=str(path)):
             asyncio.run(check(Path(directory), path))
+            fresh = Path(directory) / "deletion"
+            fresh.mkdir()
+            asyncio.run(deletion(fresh, path))

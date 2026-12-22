@@ -2,6 +2,7 @@
 @font-face { font-family: Plex; src: url(/mono.woff2) }
 :root { color-scheme: dark; --gold: #d4b784; --line: #af97694d; --ink: #eee7d5; color: var(--ink); font: 14px/1.45 Tahoma, Arial, sans-serif; background: #0c1216 }
 * { box-sizing: border-box }
+[hidden] { display: none }
 body { margin: 0; min-height: 100vh; padding: clamp(20px,5vw,72px) 3vw; background: linear-gradient(#08121ae0, #0b1116 520px), url(/title.jpg) center top / 100% auto no-repeat }
 main { width: min(1320px,100%); margin: auto; border: 1px solid #8b7550; border-image: url(/frame.svg) 16 / 16px; background: url(/iron.svg), linear-gradient(130deg,#242b2b,#141a1c 60%,#1b2020); padding: 6px; box-shadow: 0 14px 55px #0007 }
 header, form, footer { display: flex; align-items: center; gap: 16px; padding: 20px 24px }
@@ -35,3 +36,15 @@ output { margin-right: auto; color: #cfc9bb }
   form { flex-wrap: wrap }
   label:first-child { flex-basis: 100% }
 }
+dialog { width: min(620px,94vw); max-height: 90vh; padding: 6px; border: 1px solid #8b7550; border-image: url(/frame.svg) 16 / 16px; color: var(--ink); background: url(/iron.svg), #181e20 }
+dialog::backdrop { background: #030506b0 }
+dialog h2 { margin: 0 auto 0 0; color: var(--gold); font: 600 20px Cinzel, Georgia, serif }
+#matches { display: block; padding: 14px 24px }
+#results > div { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 12px 24px; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+#results button { flex: none }
+#remove-account:not([hidden]) { display: grid; padding: 18px 24px; overflow-wrap: anywhere }
+#remove-account strong { color: var(--gold) }
+#remove-account output { color: #ffb598 }
+#remove-account output:empty { display: none }
+#remove-account div:last-child { display: flex; justify-content: end; gap: 12px }
+#remove-account button[type=submit]:enabled { color: #ffe2ce; background: #642e24; border-color: #b77359 }

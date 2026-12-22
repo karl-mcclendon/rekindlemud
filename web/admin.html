@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Audit history · RekindleMUD</title>
+  <title>Administration · RekindleMUD</title>
   <link rel="icon" href="/mark.svg">
   <link rel="stylesheet" href="/admin.css">
   <script type="module" src="/admin.js"></script>
@@ -14,6 +14,7 @@
       <img src="/mark.svg" width="54" height="45" alt="">
       <div><p>RekindleMUD · Administration</p><h1>Audit history</h1></div>
       <a href="/">Character selection</a>
+      <button id="manage">Accounts</button>
     </header>
     <form>
       <label>Account or character<input name="search" type="search" maxlength="64" autocomplete="off" placeholder="Account ID or name"></label>
@@ -27,5 +28,24 @@
     </table>
     <footer><output aria-live="polite"></output><button id="newer" disabled>Newer</button><button id="older" disabled>Older</button></footer>
   </main>
+  <dialog id="accounts" aria-labelledby="account-heading">
+    <header><h2 id="account-heading">Accounts</h2><button id="dismiss">Close</button></header>
+    <section id="lookup">
+      <form method="post" id="find-account">
+        <label>Account ID or email<input type="search" maxlength="254" autocomplete="off" required autofocus></label>
+        <button>Find accounts</button>
+      </form>
+      <output id="matches" aria-live="polite"></output>
+      <div id="results"></div>
+    </section>
+    <form method="post" id="remove-account" hidden>
+      <strong></strong>
+      <div>This signs the player out and permanently deletes the account, all characters, items and progress. Audit history remains.</div>
+      <label>Retype the account email<input type="email" autocomplete="off" spellcheck="false" maxlength="254" required></label>
+      <label>Your administrator password<input type="password" autocomplete="current-password" required></label>
+      <output role="alert"></output>
+      <div><button type="button">Cancel</button><button type="submit" disabled>Delete account</button></div>
+    </form>
+  </dialog>
 </body>
 </html>

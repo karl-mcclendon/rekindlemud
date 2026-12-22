@@ -154,6 +154,12 @@ To permanently delete a character, leave the world, choose **Delete**,
 type the displayed name and select **Delete character**. The other slots
 stay in place.
 
+Choose **Delete my account** in character selection or Settings to
+permanently remove the account, all characters and their possessions.
+Retype your email and enter your current password to confirm. This signs
+you out and frees the email and character names for reuse. Audit history
+remains. Older backups may contain the account until they expire.
+
 Both figures offer seven hairstyles, ten hair colors, six facial hair
 choices and the same glasses. Each column of the 22-color palette
 matches across cloak, shirt, pants and boots. New characters start with
@@ -171,8 +177,9 @@ Only online targets are available. Skills accept tenths from 0 to 100
 and stats accept integers from 1 to 100. The target receives a private
 journal entry with the GM's name and both values.
 
-Administrators can open **Audit history** at `/admin` from character
-selection. See [staff roles](HOSTING.md#staff-roles).
+Administrators can open **Administration** at `/admin` from character
+selection to review audit history and manage accounts. See
+[staff roles](HOSTING.md#staff-roles).
 
 You start wearing a cloak, shirt, pants and boots. Press **I** and click
 an equipped item to move it to your backpack. Removing the shirt and pants

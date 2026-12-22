@@ -126,16 +126,16 @@
     linear-gradient(#d3b37a, #d3b37a) center / 1px 100% no-repeat;
 }
 .empty:has(.choose:is(:hover, :focus-visible)) .slot-stage::before { border-color: #dfbd82; background: #c2975017 }
-#delete-character { width: min(418px, 94vw); padding: 26px }
-#delete-character h2 { margin: 0; font-size: 21px }
-#delete-character p { font-size: 14px; line-height: 1.5; margin-block: 13px 18px; color: #d1cabb }
-#delete-character label { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; text-wrap: balance }
+:is(#delete-character, #delete-account) { width: min(418px, 94vw); padding: 26px }
+:is(#delete-character, #delete-account) h2 { margin: 0; font-size: 21px }
+:is(#delete-character, #delete-account) p { font-size: 14px; line-height: 1.5; margin-block: 13px 18px; color: #d1cabb }
+:is(#delete-character, #delete-account) label { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; text-wrap: balance }
 #target-name { color: #ebc489; font-weight: bold }
-#delete-character .buttons { margin-top: 22px; display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px }
-#keep-character { border: 1px solid #a68b5a83 }
-#keep-character:is(:hover, :focus) { border-color: var(--gold); color: #f6d89e; background: #be955019 }
-#confirm-delete { font-size: 14px }
-#confirm-delete:disabled {
+:is(#delete-character, #delete-account) .buttons { margin-top: 22px; display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px }
+:is(#keep-character, #delete-account .quiet) { border: 1px solid #a68b5a83 }
+:is(#keep-character, #delete-account .quiet):is(:hover, :focus) { border-color: var(--gold); color: #f6d89e; background: #be955019 }
+:is(#confirm-delete, #delete-account .primary) { font-size: 14px }
+:is(#confirm-delete, #delete-account .primary):disabled {
   border-color: #5a5c55;
   background: #111516;
   box-shadow: var(--inset-shadow);
@@ -167,17 +167,17 @@
   .slot .choose { font-size: 12px; gap: 4px }
   .slot .delete { gap: 3px; padding: 5px; margin-right: -5px }
   .slot .delete svg { width: 13px; height: 13px }
-  #delete-character { padding: 22px }
+  :is(#delete-character, #delete-account) { padding: 22px }
 }
 @media (max-width: 360px) {
   #roster header img, .slot .delete svg { display: none }
-  #delete-character { padding: 16px }
-  #confirm-delete { font-size: 12px }
+  :is(#delete-character, #delete-account) { padding: 16px }
+  :is(#confirm-delete, #delete-account .primary) { font-size: 12px }
 }
 #admin-link { color: var(--gold); margin-left: auto; text-decoration: none; font-size: 14px }
 #admin-link:hover { color: var(--cream) }
 #admin-link:not([hidden]) + button { margin-left: 10px }
-.account-row { border-top: 1px solid var(--rule); display: flex; justify-content: end; padding: 3px 18px }
+.account-row { border-top: 1px solid var(--rule); display: flex; justify-content: space-between; flex-wrap: wrap; padding: 3px 18px }
 .account-copy { font-size: 13px; min-height: 28px; color: var(--muted) }
 .account-copy code { user-select: all; color: var(--cream); font: 13px var(--mono) }
 .account-copy span { font: 12px Tahoma, sans-serif; color: var(--gold) }
@@ -192,3 +192,7 @@
 @media (max-width: 1100px) {
   #slots:has(.slot:nth-child(5)) .delete { font-size: 0; gap: 0 }
 }
+.account-row [data-delete-account] { font-size: 13px; min-height: 28px; color: #d9a996 }
+.account-row [data-delete-account]:hover { color: #ffceba }
+#delete-account bdi { color: #ebc489; font-weight: bold }
+#delete-account .primary:enabled { color: #ffe2ce; background: #642e24; border-color: #b77359 }
