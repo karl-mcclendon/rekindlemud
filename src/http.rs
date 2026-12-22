@@ -296,7 +296,7 @@ async fn accounts(State(app): State<App>, headers: HeaderMap, body: Body<Account
 struct DeleteAccount {
     account_id: String,
     email: String,
-    password: String,
+    password: Option<String>,
     as_admin: bool,
 }
 
@@ -311,17 +311,13 @@ async fn delete_account(
     body: Body<DeleteAccount>,
 ) -> Reply {
     let token = auth::token(&headers).ok_or(SIGN_IN)?;
+    const INVALID: Error = Http(StatusCode::BAD_REQUEST, "Invalid account confirmation.");
     let Json(DeleteAccount {
         account_id,
         email,
         password,
         as_admin,
-    }) = body.map_err(|_| {
-        Http(
-            StatusCode::BAD_REQUEST,
-            "Confirm the account and enter your password.",
-        )
-    })?;
+    }) = body.map_err(|_| INVALID)?;
     let target = staff::decode(&account_id).map_err(|_| ACCOUNT_CHANGED)?;
     let email = email.trim().to_ascii_lowercase();
     let authorize = move |actor: &Account| {
@@ -333,16 +329,27 @@ async fn delete_account(
         }
         Ok(())
     };
-    let credentials = app
-        .authenticated(token, move |db, actor| {
-            authorize(&actor)?;
-            Ok(store::credentials(db, actor.email)?)
-        })
-        .await?;
-    let verified = app
-        .compute(move || auth::verify(&password, credentials))
-        .await?
-        .ok_or(Http(StatusCode::FORBIDDEN, "Incorrect password."))?;
+    let verified = match (as_admin, password) {
+        (true, None) => {
+            app.authenticated(token, move |_, actor| {
+                authorize(&actor)?;
+                Ok(actor.id)
+            })
+            .await?
+        }
+        (false, Some(password)) => {
+            let credentials = app
+                .authenticated(token, move |db, actor| {
+                    authorize(&actor)?;
+                    Ok(store::credentials(db, actor.email)?)
+                })
+                .await?;
+            app.compute(move || auth::verify(&password, credentials))
+                .await?
+                .ok_or(Http(StatusCode::FORBIDDEN, "Incorrect password."))?
+        }
+        _ => return Err(INVALID),
+    };
     let _block = app.game.logins.write().await;
     let confirm = email.clone();
     app.authenticated(token, move |db, actor| {

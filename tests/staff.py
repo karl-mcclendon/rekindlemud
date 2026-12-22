@@ -180,7 +180,8 @@ async def deletion(folder, path):
         player = register(url, 3)
         session = create(url, player, 1, "Sorren")
         target = session["accountId"]
-        confirmation = dict(accountId=target, email=session["email"], password=USERS[3]["password"], asAdmin=False)
+        removal = dict(accountId=target, email=session["email"], asAdmin=True)
+        confirmation = dict(removal, password=USERS[3]["password"], asAdmin=False)
         action = "account/delete"
         lookup = "admin/accounts"
         query = dict(search=target)
@@ -193,7 +194,10 @@ async def deletion(folder, path):
         assert not listing["more"]
         assert {row["accountId"]: row["self"] for row in listing["accounts"]} == {actor: True, target: False}
         api(url, action, confirmation, expected=401)
-        api(url, action, dict(confirmation, asAdmin=True), player, 403)
+        api(url, action, removal, expected=401)
+        api(url, action, removal, player, 403)
+        api(url, action, dict(removal, asAdmin=False), player, 400)
+        api(url, action, dict(removal, accountId=actor, email=USERS[2]["email"]), admin, 409)
         api(url, action, dict(confirmation, accountId=actor), player, 409)
         api(url, action, dict(confirmation, password="invalid password"), player, 403)
         api(url, action, dict(confirmation, email=USERS[2]["email"]), player, 409)
@@ -201,8 +205,7 @@ async def deletion(folder, path):
         assert api(url, lookup, query, admin)[0]["accounts"][0]["characters"] == 2
         client = await enter(url, player)
         await receive(client, lambda f: "me" in f)
-        removal = dict(confirmation, asAdmin=True, password=USERS[2]["password"])
-        api(url, action, dict(confirmation, asAdmin=True), admin, 403)
+        api(url, action, dict(confirmation, asAdmin=True), admin, 400)
         api(url, action, dict(removal, email=USERS[2]["email"]), admin, 409)
         await client.send('{"type":"command","text":"who"}')
         await receive(client, lambda f: "Online (1)" in f.get("text", ""))

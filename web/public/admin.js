@@ -1,8 +1,5 @@
 const dialog = document.querySelector('dialog')
-const dismiss = document.querySelector('#dismiss')
 const remove = document.querySelector('#remove-account')
-const email = remove.querySelector('[type=email]')
-const password = remove.querySelector('[type=password]')
 const cancel = remove.querySelector('[type=button]')
 const submit = remove.querySelector('[type=submit]')
 const failure = remove.querySelector('output')
@@ -13,7 +10,7 @@ async function post(route, data, signal) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data), signal,
   })
-  if (response.status === 401 || (route === 'admin/accounts' && response.status === 403)) location.replace('/')
+  if (response.status === 401 || response.status === 403) location.replace('/')
   const result = await response.json()
   if (!response.ok) throw new Error(result.error)
   return result
@@ -184,7 +181,7 @@ window.addEventListener('pagehide', clearPrivateData)
 window.addEventListener('pageshow', () => active.load())
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) active.load()
-  else if (dismiss.disabled) active.clear()
+  else if (submit.disabled) active.clear()
   else clearPrivateData()
 })
 setInterval(async () => {
@@ -201,37 +198,30 @@ setInterval(async () => {
   }
 }, 5000)
 
-dismiss.onclick = cancel.onclick = () => dialog.close()
-dialog.oncancel = event => { if (dismiss.disabled) event.preventDefault() }
+cancel.onclick = () => dialog.close()
+dialog.oncancel = event => { if (submit.disabled) event.preventDefault() }
 dialog.onclose = () => {
   selected = null
-  remove.reset()
   remove.querySelector('strong').replaceChildren()
   failure.textContent = ''
-  submit.disabled = true
 }
 
-remove.oninput = () => {
-  failure.textContent = ''
-  submit.disabled = dismiss.disabled || email.value.trim().toLowerCase() !== selected.email || !password.value
-}
 remove.onsubmit = async event => {
   event.preventDefault()
   if (!selected || submit.disabled) return
-  submit.disabled = cancel.disabled = dismiss.disabled = true
-  email.readOnly = password.readOnly = true
+  submit.disabled = cancel.disabled = true
+  failure.textContent = ''
   try {
     const { deleted } = await post('account/delete', {
-      accountId: selected.accountId, email: email.value, password: password.value, asAdmin: true,
+      accountId: selected.accountId, email: selected.email, asAdmin: true,
     }, AbortSignal.timeout(14000))
     dialog.close()
     history.reset()
     accounts.load('Deleted account ' + deleted + '. ')
   } catch (error) {
     failure.textContent = error.message
-    password.focus()
   } finally {
-    password.value = ''
-    email.readOnly = password.readOnly = cancel.disabled = dismiss.disabled = false
+    submit.disabled = cancel.disabled = false
+    if (dialog.open) cancel.focus()
   }
 }

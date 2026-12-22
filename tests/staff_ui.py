@@ -88,7 +88,6 @@ def check_staff(browser, output):
             expect(audit.locator("tbody tr")).to_have_count(1)
             expect(audit.locator("#history tbody")).to_contain_text("Set Mining")
             visitor = browser.new_context(base_url=url)
-            admin_password = credentials["password"]
             credentials = {"email": "player@example.test", "password": "Player-test-00097"}
             assert visitor.request.post("/api/register", data=credentials).ok
             avatar = dict(slot=0, name="Kara Reed", skin=1, style=1, cloak=1)
@@ -166,9 +165,17 @@ def check_staff(browser, output):
             rows.get_by_role("button").click()
             removal = audit.locator("#remove-account")
             expect(removal).to_contain_text(empty)
+            expect(removal).to_contain_text(credentials["email"])
+            expect(removal.locator("input")).to_have_count(0)
+            expect(removal.get_by_role("button", name="Cancel")).to_be_focused()
             capture(audit, "delete-admin")
-            removal.get_by_label("Retype the account email").fill(credentials["email"])
-            removal.get_by_label("Your administrator password").fill(admin_password)
+            audit.keyboard.press("Enter")
+            expect(removal).to_be_hidden()
+            assert visitor.request.get("/api/session").json()["accountId"] == empty
+            rows.get_by_role("button").click()
+            audit.keyboard.press("Escape")
+            expect(removal).to_be_hidden()
+            rows.get_by_role("button").click()
             removal.get_by_role("button", name="Delete account").click()
             expect(accounts.locator("output")).to_contain_text("Deleted account " + empty)
             expect(accounts.locator("output")).to_contain_text("No matching accounts")

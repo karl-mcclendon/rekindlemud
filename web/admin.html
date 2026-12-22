@@ -44,15 +44,13 @@
       <footer><output aria-live="polite"></output><button disabled>Previous</button><button disabled>Next</button></footer>
     </section>
   </main>
-  <dialog aria-labelledby="account-heading">
-    <header><h2 id="account-heading">Delete account?</h2><button id="dismiss">Close</button></header>
-    <form method="post" id="remove-account">
-      <strong></strong>
-      <div>This signs the player out and permanently deletes the account, all characters, items and progress. Audit history remains.</div>
-      <label>Retype the account email<input type="email" autocomplete="off" spellcheck="false" maxlength="254" required autofocus></label>
-      <label>Your administrator password<input type="password" autocomplete="current-password" required></label>
+  <dialog aria-labelledby="account-heading" aria-describedby="account-target account-impact">
+    <header><h2 id="account-heading">Delete this account?</h2></header>
+    <form method="dialog" id="remove-account">
+      <strong id="account-target"></strong>
+      <div id="account-impact">This signs the player out and permanently deletes the account, all characters, items and progress. Audit history remains.</div>
       <output role="alert"></output>
-      <div><button type="button">Cancel</button><button type="submit" disabled>Delete account</button></div>
+      <div><button type="button" autofocus>Cancel</button><button type="submit">Delete account</button></div>
     </form>
   </dialog>
 </body>
