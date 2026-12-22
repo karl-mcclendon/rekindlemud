@@ -1,0 +1,19 @@
+#interaction-tip, #placement-hint {
+  max-width: calc(100vw - 10px);
+  background: #101210ed;
+  border: 1px solid #817051;
+  box-shadow: 0 1px 4px #0006;
+  padding: 3px 7px;
+  color: var(--cream);
+  text-shadow: none;
+  font: 13px/1.3 Tahoma, Arial, sans-serif;
+  pointer-events: none;
+}
+
+#placement-hint {
+  position: absolute;
+  left: 50%;
+  top: 14%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}

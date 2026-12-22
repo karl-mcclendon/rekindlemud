@@ -1,0 +1,7 @@
+{
+  "scenario": "crowd",
+  "mode": "websocket",
+  "players": 500,
+  "seconds": 30,
+  "seed": 70236105
+}

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="edge" x2=".3" y2="1">
+      <stop stop-color="#b09a73"/>
+      <stop offset=".53" stop-color="#79694d"/>
+      <stop offset="1" stop-color="#534934"/>
+    </linearGradient>
+    <g id="corner" fill="#38362d" stroke="#95805d" stroke-width="1">
+      <path d="M.5 13.5V.5h13l-2 3H7L3.5 7v4.5Z"/>
+      <path d="M4 8.5h3L8.5 7V4" fill="none" stroke="#62563e"/>
+      <path d="M4 2 6 4 4 6 2 4Z" fill="#c0a576" stroke="#191611"/>
+    </g>
+  </defs>
+  <g fill="none">
+    <rect x=".5" y=".5" width="63" height="63" stroke="#100f0b"/>
+    <rect x="1.5" y="1.5" width="61" height="61" stroke="url(#edge)"/>
+    <rect x="2.5" y="2.5" width="59" height="59" stroke="#171712"/>
+    <rect x="4.5" y="4.5" width="55" height="55" stroke="#807456" opacity=".56"/>
+  </g>
+  <use href="#corner"/>
+  <use href="#corner" transform="rotate(90 32 32)"/>
+  <use href="#corner" transform="rotate(180 32 32)"/>
+  <use href="#corner" transform="rotate(270 32 32)"/>
+</svg>

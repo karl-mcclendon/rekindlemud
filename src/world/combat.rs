@@ -1,0 +1,765 @@
+use super::{Character, Grid, Plan, Resident, Species, TICK_MS, Tile, Weapon, Work, World};
+
+const DISENGAGE: u64 = 5_000 / TICK_MS;
+const RESPAWN: u64 = 45_000 / TICK_MS;
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Combat {
+    pub strike: u64,
+    ready: u64,
+    until: u64,
+    grace: u64,
+}
+
+impl Combat {
+    pub fn active(self, now: u64) -> bool {
+        now < self.until
+    }
+
+    pub fn revive(&mut self, now: u64) {
+        if !self.active(now) {
+            self.grace = now + DISENGAGE;
+        }
+    }
+
+    fn hit(&mut self, now: u64, delay: u64) {
+        self.strike = now;
+        self.ready = now + delay;
+        self.until = now + DISENGAGE;
+    }
+}
+
+impl Species {
+    pub(super) fn max_hp(self) -> u16 {
+        match self {
+            Self::Villager => 1,
+            Self::Deer => 18,
+            Self::Bear => 84,
+        }
+    }
+}
+
+impl Character {
+    fn reach(&self) -> u16 {
+        if matches!(self.gear.weapon, Some(Weapon::Spear)) {
+            2
+        } else {
+            1
+        }
+    }
+
+    fn damage(&self) -> u16 {
+        let power = match self.gear.weapon {
+            Some(Weapon::Sword) => 18,
+            Some(Weapon::Spear) => 13,
+            Some(Weapon::Pickaxe) => 9,
+            None if self.axe => 9,
+            None => 3,
+        };
+        power
+            + u16::from(self.stats.str.saturating_sub(10)) / 3
+            + self.skill("Melee") / 100
+            + self.skill("Tactics") / 200
+    }
+
+    fn recover(&mut self, now: u64, fighting: bool) -> bool {
+        let before = (self.hp, self.stamina);
+        if !fighting && now.is_multiple_of(3_000 / TICK_MS) {
+            self.hp = self.hp.saturating_add(1).min(self.max_hp());
+        }
+        self.stamina = self
+            .stamina
+            .saturating_add(if fighting { 1 } else { 5 })
+            .min(self.max_stamina());
+        before != (self.hp, self.stamina)
+    }
+}
+
+fn midpoint(from: Tile, target: Tile) -> Tile {
+    from.offset((target.x - from.x) / 2, (target.z - from.z) / 2)
+}
+
+fn within_reach(grid: &Grid, from: Tile, target: Tile, reach: u16) -> bool {
+    match from.distance(target) {
+        1 => grid.can_step(from, target),
+        2 if reach == 2 => {
+            let mid = midpoint(from, target);
+            !grid.occupied(mid) && grid.can_step(from, mid) && grid.can_step(mid, target)
+        }
+        _ => false,
+    }
+}
+
+fn bear_can_hit(grid: &Grid, bear: &Resident, target: Tile) -> bool {
+    let range = grid.spawns[bear.group].range;
+    let cornered = bear.hp < Species::Bear.max_hp() && !range.contains(midpoint(bear.tile, target));
+    within_reach(grid, bear.tile, target, if cornered { 2 } else { 1 })
+}
+
+impl World {
+    pub(super) fn attack(&mut self, conn: u64, target: &str) {
+        let p = &self.players[&conn];
+        let target = target.trim();
+        let nearest = self
+            .residents
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| {
+                let spawn = &self.grid.spawns[r.group];
+                let distance = p.position().distance(r.tile);
+                let matches = target.is_empty()
+                    || r.id.eq_ignore_ascii_case(target)
+                    || spawn.display().eq_ignore_ascii_case(target);
+                (matches
+                    && r.alive()
+                    && spawn.kind != Species::Villager
+                    && p.sees(&self.grid, r.tile))
+                .then_some((distance, i))
+            })
+            .min();
+        let Some((_, i)) = nearest else {
+            self.line(conn, "error", "Choose a deer or bear within sight.");
+            return;
+        };
+        if p.plan.hunt != Some(i) {
+            self.players.get_mut(&conn).unwrap().combat.grace = 0;
+            self.chase(conn, i);
+        }
+    }
+
+    pub(super) fn chase(&mut self, conn: u64, i: usize) {
+        let p = &self.players[&conn];
+        let from = p.position();
+        let r = &self.residents[i];
+        if !r.alive() || !p.sees(&self.grid, r.tile) {
+            self.plan(conn, Plan::default());
+            return;
+        }
+        let reach = p.character.reach();
+        let Some(path) = self.grid.approach(from, r.tile, reach, |tile| {
+            self.grid.outdoors(tile)
+                && !self.taken(conn, tile)
+                && within_reach(&self.grid, tile, r.tile, reach)
+        }) else {
+            self.plan(conn, Plan::default());
+            self.line(conn, "error", "You cannot reach that animal.");
+            return;
+        };
+        self.plan(
+            conn,
+            Plan {
+                path,
+                hunt: Some(i),
+                running: true,
+                ..Plan::default()
+            },
+        );
+    }
+
+    pub(super) fn fight(&mut self) {
+        if self.now.is_multiple_of(1_000 / TICK_MS) {
+            for p in self.players.values_mut() {
+                if p.character.recover(self.now, p.combat.active(self.now)) {
+                    p.save = true;
+                    p.needs_state = true;
+                }
+            }
+        }
+        let hunting: Vec<_> = self
+            .players
+            .iter()
+            .filter_map(|(&conn, p)| Some((conn, p.plan.hunt?)))
+            .collect();
+        for (conn, i) in hunting {
+            let p = &self.players[&conn];
+            let r = &self.residents[i];
+            if !r.alive() || !p.sees(&self.grid, r.tile) {
+                self.plan(conn, Plan::default());
+                continue;
+            }
+            if p.step_at > self.now {
+                continue;
+            }
+            let end = p.plan.path.back().copied().unwrap_or(p.position());
+            if !within_reach(&self.grid, end, r.tile, p.character.reach()) {
+                self.chase(conn, i);
+            } else if p.plan.path.is_empty() && self.now >= p.combat.ready {
+                if p.character.stamina < 8 {
+                    self.plan(conn, Plan::default());
+                    self.line(conn, "error", "You're too tired to keep fighting.");
+                } else {
+                    self.strike(conn, i);
+                }
+            }
+        }
+    }
+
+    fn strike(&mut self, conn: u64, i: usize) {
+        let p = self.players.get_mut(&conn).unwrap();
+        let r = &mut self.residents[i];
+        let from = p.position();
+        let c = &mut p.character;
+        p.facing = Tile::new(r.tile.x - from.x, r.tile.z - from.z);
+        let haste = u64::from(c.stats.dex.saturating_sub(10) / 5).min(6);
+        p.combat.hit(self.now, 900 / TICK_MS - haste);
+        p.plan.engaged = true;
+        p.save = true;
+        p.needs_state = true;
+        c.stamina -= 8;
+        let damage = c.damage().min(r.hp);
+        c.train("Melee");
+        c.train("Tactics");
+        r.hp -= damage;
+        r.combat.until = self.now + DISENGAGE;
+        self.actors_changed = true;
+        let spawn = &self.grid.spawns[r.group];
+        let name = spawn.display().to_ascii_lowercase();
+        if r.alive() {
+            if spawn.kind == Species::Deer {
+                r.target = Some(c.id);
+            }
+            self.line(conn, "system", format!("You hit the {name} for {damage}."));
+        } else {
+            self.ground.leave_corpse(r, spawn.kind, c.id, self.now);
+            self.ground.slain.push(r.id.clone());
+            r.combat.until = self.now + RESPAWN;
+            self.grid.set_occupied(r.tile, false);
+            for hunter in self.players.values_mut().filter(|p| p.plan.hunt == Some(i)) {
+                hunter.plan = Plan::default();
+                hunter.needs_state = true;
+            }
+            self.line(
+                conn,
+                "system",
+                format!("You killed the {name}. Use a blade to skin it."),
+            );
+        }
+    }
+
+    pub(super) fn wildlife(&mut self, i: usize) -> bool {
+        let r = &self.residents[i];
+        let spawn = &self.grid.spawns[r.group];
+        if spawn.kind == Species::Villager
+            || spawn.kind == Species::Deer && r.hp == spawn.kind.max_hp()
+        {
+            return false;
+        }
+        if !r.alive() {
+            if !r.combat.active(self.now) {
+                self.repopulate(i);
+            }
+            return true;
+        }
+        let from = r.tile;
+        let kind = spawn.kind;
+        let target = self
+            .players
+            .iter()
+            .filter_map(|(&conn, p)| {
+                let distance = from.distance(p.position());
+                let known = r.target == Some(p.character.id);
+                let recovering = p.combat.grace > self.now
+                    || p.plan.job.is_some_and(|job| {
+                        job.work == Work::Recover && p.position().distance(job.target) <= 5
+                    });
+                if recovering && !known && !p.combat.active(self.now) {
+                    return None;
+                }
+                let threatened = match kind {
+                    Species::Bear => {
+                        (distance <= 4 || known && distance <= 7)
+                            && p.position().distance(self.grid.spawn) > 2
+                            || p.plan.hunt == Some(i) && distance <= 2
+                    }
+                    _ => known && distance <= 5 && r.combat.active(self.now),
+                };
+                (threatened && self.grid.outdoors(p.position())).then_some((!known, distance, conn))
+            })
+            .min();
+        let Some((_, _, conn)) = target else {
+            let r = &mut self.residents[i];
+            r.target = None;
+            if !r.combat.active(self.now) && r.hp < kind.max_hp() {
+                r.hp = kind.max_hp();
+                self.actors_changed = true;
+            }
+            return false;
+        };
+        if kind == Species::Bear {
+            self.face_bear(conn, i);
+        }
+        if self.residents[i].target.is_some() && self.residents[i].step_at <= self.now {
+            self.pursue(conn, i);
+        }
+        true
+    }
+
+    fn pursue(&mut self, conn: u64, i: usize) {
+        let from = self.residents[i].tile;
+        let spawn = &self.grid.spawns[self.residents[i].group];
+        let target = self.players[&conn].position();
+        let free = |tile| {
+            spawn.range.contains(tile)
+                && tile != self.grid.spawn
+                && self.grid.roaming_tile(tile)
+                && !self.grid.occupied(tile)
+                && !self.players.values().any(|p| {
+                    p.position() == tile
+                        || p.plan.path.front() == Some(&tile)
+                        || p.plan.path.back() == Some(&tile)
+                })
+        };
+        let next = if spawn.kind == Species::Deer {
+            self.grid
+                .neighbors(from)
+                .filter(|&tile| free(tile) && tile.distance(target) > from.distance(target))
+                .max_by_key(|tile| tile.x.abs_diff(target.x) + tile.z.abs_diff(target.z))
+        } else {
+            if bear_can_hit(&self.grid, &self.residents[i], target) {
+                return;
+            }
+            let direct = from.offset((target.x - from.x).signum(), (target.z - from.z).signum());
+            if self.grid.can_step(from, direct) && free(direct) {
+                Some(direct)
+            } else {
+                self.grid
+                    .route(from, target)
+                    .and_then(|mut path| path.pop_front())
+                    .filter(|&tile| free(tile))
+            }
+        };
+        let r = &mut self.residents[i];
+        if let Some(next) = next {
+            r.advance(self.now, next);
+            self.grid.move_resident(from, next);
+            self.actors_changed = true;
+        } else {
+            r.step_at = self.now + 250 / TICK_MS;
+        }
+    }
+
+    fn face_bear(&mut self, conn: u64, i: usize) {
+        let p = self.players.get_mut(&conn).unwrap();
+        let r = &mut self.residents[i];
+        let pos = p.position();
+        if r.target != Some(p.character.id) {
+            r.target = Some(p.character.id);
+            r.facing = Tile::new((pos.x - r.tile.x).signum(), (pos.z - r.tile.z).signum());
+            self.actors_changed = true;
+            r.combat.ready = r.combat.ready.max(self.now + 800 / TICK_MS);
+            p.combat.until = self.now + DISENGAGE;
+            self.line(conn, "system", "A bear growls and turns toward you.");
+            return;
+        }
+        if self.now < r.combat.ready || self.now < r.step_at || !bear_can_hit(&self.grid, r, pos) {
+            return;
+        }
+        let c = &mut p.character;
+        let damage = 27 - 8 * u16::from(c.gear.armor) - 7 * u16::from(c.gear.shield);
+        r.facing = Tile::new(pos.x - r.tile.x, pos.z - r.tile.z);
+        r.combat.hit(self.now, 1_300 / TICK_MS);
+        p.combat.until = self.now + DISENGAGE;
+        c.hp = c.hp.saturating_sub(damage);
+        p.save = true;
+        p.needs_state = true;
+        self.actors_changed = true;
+        let dead = c.hp == 0;
+        if dead {
+            r.target = None;
+        }
+        self.line(conn, "system", format!("The bear hits you for {damage}."));
+        if dead {
+            self.defeat(conn);
+        }
+    }
+
+    fn repopulate(&mut self, i: usize) {
+        let r = &self.residents[i];
+        let spawn = &self.grid.spawns[r.group];
+        let tile = spawn.area.tiles(i).find(|&tile| {
+            tile != self.grid.spawn
+                && self.grid.outdoors(tile)
+                && !self.grid.occupied(tile)
+                && !self
+                    .players
+                    .values()
+                    .any(|p| p.position() == tile || p.plan.path.back() == Some(&tile))
+        });
+        if let Some(tile) = tile {
+            self.residents[i] = Resident::new(i, r.group, tile, spawn);
+            self.grid.set_occupied(tile, true);
+            self.actors_changed = true;
+        } else {
+            self.residents[i].combat.until = self.now + 1_000 / TICK_MS;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::{Input, Look};
+    use serde_json::json;
+
+    #[test]
+    fn gm_stat_range_keeps_combat_and_crafting_curves() {
+        for (level, maximum, damage, delay, work) in [
+            (10, 100, 3, 900, 1200),
+            (40, 220, 13, 600, 900),
+            (100, 460, 33, 600, 500),
+        ] {
+            let mut world = meadow("bear", false);
+            let mut gm = Character::new(1, "Aldric".into(), Look::default());
+            gm.gm = true;
+            world.join(1, gm);
+            for field in ["Strength", "Intelligence", "Dexterity"] {
+                world.gm_set(1, 1, field, level.into());
+            }
+            let c = &world.players[&1].character;
+            assert_eq!((c.hp, c.stamina), (100, 100));
+            assert_eq!((c.max_hp(), c.max_stamina()), (maximum, maximum));
+            assert_eq!(c.work_ticks("Baking") * TICK_MS, work);
+            assert_eq!(c.damage(), damage);
+            world.strike(1, 0);
+            assert_eq!(
+                (world.players[&1].combat.ready - world.now) * TICK_MS,
+                delay
+            );
+        }
+    }
+
+    #[test]
+    fn natural_skill_gains_cap_each_stat_independently() {
+        let mut c = Character::new(1, "Orin".into(), Look::default());
+        for skill in crate::world::SKILLS {
+            for _ in 0..20 {
+                c.advance_skill(skill, 50);
+            }
+        }
+        assert_eq!((c.stats.str, c.stats.dex, c.stats.int), (100, 100, 100));
+    }
+
+    fn meadow(kind: &str, roaming: bool) -> World {
+        let area = json!({"x":6,"z":5,"w":1,"h":1});
+        let range = if roaming {
+            json!({"x":2,"z":2,"w":9,"h":9})
+        } else {
+            area.clone()
+        };
+        World::parse(json!({
+            "version":1, "name":"Meadow", "spawn":{"x":2,"z":5},
+            "terrain":vec!["gggggggggggg";12], "objects":[],
+            "spawns":[{"kind":kind,"name":"Wild","count":1,"area":area,"range":range}]
+        }))
+        .unwrap()
+    }
+
+    fn hunter(id: i64) -> Character {
+        let mut c = Character::new(id, format!("Hunter{id}"), Look::default());
+        c.axe = true;
+        c
+    }
+
+    #[test]
+    fn reconnect_and_retarget_do_not_reset_swing_or_recall_timers() {
+        let mut world = meadow("deer", false);
+        world.join_at(1, hunter(1), Some((5, 5)));
+        world.attack(1, "deer");
+        world.tick();
+        assert_eq!(world.residents[0].hp, 9);
+        let hunter = world.leave(1).unwrap();
+        world.join(2, hunter);
+        world.recall(2);
+        assert_eq!(world.players[&2].position(), Tile::new(5, 5));
+        let next = world.players[&2].combat.ready;
+        while world.now + 1 < next {
+            world.input(2, Input::Stop);
+            world.attack(2, "n1");
+            world.tick();
+            assert_eq!(world.residents[0].hp, 9);
+        }
+        world.tick();
+        assert!(!world.residents[0].alive());
+        let c = &world.players[&2].character;
+        assert!(c.skill("Melee") > 0 && c.skill("Tactics") > 0);
+        assert_eq!(c.skill("Skinning"), 0);
+        assert!(!c.skills().contains_key("Hunting"));
+    }
+
+    #[test]
+    fn a_contested_kill_pays_once_and_spawns_only_on_clear_ground() {
+        let mut world = meadow("deer", false);
+        world.join_at(1, hunter(1), Some((5, 5)));
+        world.join_at(2, hunter(2), Some((6, 4)));
+        world.attack(1, "n1");
+        world.attack(2, "n1");
+        world.tick();
+        let tile = Tile::new(6, 5);
+        assert!(!world.grid.occupied(tile));
+        assert!(world.players.values().all(|p| p.plan.hunt.is_none()));
+        for p in world.players.values() {
+            assert_eq!(
+                p.character.inventory.count("hide") + p.character.inventory.count("meat"),
+                0
+            );
+        }
+        assert_eq!(world.ground.resources.corpses.len(), 1);
+        let id = world.ground.resources.corpses[0].id;
+        world.skin(1, id);
+        assert!(world.players[&1].plan.job.is_none());
+        world.skin(2, id);
+        world.tick();
+        assert!(world.players[&2].plan.activity.is_some());
+        world.input(2, Input::Stop);
+        world.join_at(3, hunter(3), Some((6, 5)));
+        world.now += RESPAWN;
+        world.tick();
+        assert!(!world.residents[0].alive());
+        world.leave(3);
+        world.now += 1_000 / TICK_MS;
+        world.tick();
+        assert!(world.grid.occupied(tile));
+        assert_eq!(world.residents[0].hp, Species::Deer.max_hp());
+        for conn in [1, 2] {
+            world
+                .players
+                .get_mut(&conn)
+                .unwrap()
+                .character
+                .tenths
+                .insert("Skinning".into(), 1000);
+            world.skin(conn, id);
+        }
+        world.tick();
+        for conn in [1, 2] {
+            assert!(world.players[&conn].plan.activity.is_some());
+        }
+        for _ in 0..40 {
+            world.tick();
+        }
+        assert!(world.ground.resources.corpses.is_empty());
+        let c = &world.players[&1].character;
+        assert!((1..=2).contains(&c.inventory.count("hide")));
+        assert_eq!(c.inventory.count("meat"), 2);
+        assert_eq!(world.players[&2].character.inventory.count("hide"), 0);
+        world.skin(1, id);
+        assert!(world.players[&1].plan.job.is_none());
+    }
+
+    #[test]
+    fn carcasses_survive_respawn_and_expire_independently_during_work() {
+        let mut world = meadow("deer", false);
+        let mut c = hunter(1);
+        c.axe = false;
+        c.gear.weapon = Some(Weapon::Sword);
+        world.join_at(1, c, Some((5, 5)));
+        world.join_at(2, hunter(2), Some((6, 4)));
+        world.attack(1, "n1");
+        world.tick();
+        let id = world.ground.resources.corpses[0].id;
+        world.now += 30_000 / TICK_MS - 1;
+        world.skin(2, id);
+        assert!(world.players[&2].plan.job.is_none());
+        world.tick();
+        world.skin(2, id);
+        world.tick();
+        assert!(world.players[&2].plan.activity.is_some());
+        world.equip(2, false);
+        assert!(world.players[&2].plan.job.is_none());
+        world.equip(2, true);
+        world.now += RESPAWN;
+        world.tick();
+        world.attack(1, "n1");
+        world.tick();
+        let second = world.ground.resources.corpses[1].id;
+        assert_ne!(id, second);
+        world.now = world.ground.resources.corpses[0].expires - 2;
+        world.skin(2, id);
+        world.tick();
+        assert!(world.players[&2].plan.activity.is_some());
+        world.tick();
+        assert!(world.players[&2].plan.job.is_none());
+        assert_eq!(world.players[&2].character.inventory.count("meat"), 0);
+        assert_eq!(world.ground.resources.corpses.len(), 1);
+        assert_eq!(world.ground.resources.corpses[0].id, second);
+    }
+
+    #[test]
+    fn a_hunt_marks_the_animal_as_engaged_only_when_the_first_strike_begins() {
+        let mut world = meadow("deer", false);
+        world.join_at(1, hunter(1), Some((4, 5)));
+        world.attack(1, "n1");
+        world.tick();
+        let player = &world.players[&1];
+        assert!(player.plan.path.is_empty() && player.step_at > world.now);
+        assert_eq!(
+            json!(player.plan.goal(&world.residents)),
+            json!({"target":"n1", "working":false})
+        );
+        while world.now < world.players[&1].step_at {
+            world.tick();
+        }
+        let player = &world.players[&1];
+        assert_eq!(player.combat.strike, world.now);
+        assert_eq!(
+            json!(player.plan.goal(&world.residents)),
+            json!({"target":"n1", "working":true})
+        );
+    }
+
+    #[test]
+    fn a_wounded_deer_flees_and_the_hunter_can_break_off() {
+        let mut world = meadow("deer", true);
+        world.join_at(1, hunter(1), Some((5, 5)));
+        world.attack(1, "n1");
+        world.tick();
+        assert!(world.residents[0].tile.distance(Tile::new(5, 5)) > 1);
+        world.input(1, Input::Stop);
+        for _ in 0..DISENGAGE {
+            world.tick();
+        }
+        assert!(world.residents[0].alive());
+        assert_eq!(world.players[&1].position(), Tile::new(5, 5));
+        world.attack(1, "deer");
+        for _ in 0..120 {
+            world.tick();
+        }
+        assert!(!world.residents[0].alive());
+    }
+
+    #[test]
+    fn an_exhausted_hunter_cannot_attack_or_train_until_rested() {
+        let mut world = meadow("deer", false);
+        let mut c = hunter(1);
+        c.stamina = 7;
+        world.join_at(1, c, Some((5, 5)));
+        world.attack(1, "deer");
+        world.tick();
+        let p = &world.players[&1];
+        assert!(p.plan.hunt.is_none());
+        assert_eq!(p.character.skill("Melee"), 0);
+        assert_eq!(world.residents[0].hp, Species::Deer.max_hp());
+        world.now = 1_000 / TICK_MS - 1;
+        world.tick();
+        world.attack(1, "deer");
+        world.tick();
+        assert_eq!(world.residents[0].hp, 9);
+    }
+
+    #[test]
+    fn a_hunter_cannot_thrust_through_walls_or_safely_camp_a_bears_boundary() {
+        let blocked = World::parse(json!({
+            "version":1, "name":"Wall", "spawn":{"x":1,"z":1},
+            "terrain":vec!["gggggggggggg";12], "objects":[{"kind":"wall","x":7,"z":5}]
+        }))
+        .unwrap();
+        assert!(!within_reach(
+            &blocked.grid,
+            Tile::new(8, 5),
+            Tile::new(6, 5),
+            2
+        ));
+        let mut world = meadow("bear", false);
+        let mut c = hunter(1);
+        c.axe = false;
+        c.gear.weapon = Some(Weapon::Spear);
+        world.join_at(1, c, Some((8, 5)));
+        world.attack(1, "bear");
+        for _ in 0..30 {
+            world.tick();
+        }
+        assert_eq!(world.players[&1].character.hp, 73);
+        assert_eq!(world.residents[0].tile, Tile::new(6, 5));
+    }
+
+    #[test]
+    fn recovering_a_grave_protects_the_return_but_not_an_attack_or_active_pursuit() {
+        for pursued in [false, true] {
+            let mut world = meadow("bear", false);
+            world.join_at(1, hunter(1), Some((7, 5)));
+            world.defeat(1);
+            if pursued {
+                world.move_to(1, Tile::new(5, 5), true);
+                for _ in 0..12 {
+                    world.tick();
+                }
+                assert!(world.players[&1].combat.active(world.now));
+            }
+            world.recover(1);
+            for _ in 0..35 {
+                world.tick();
+            }
+            let p = &world.players[&1];
+            assert!(p.character.grave.is_none());
+            assert_eq!(p.character.inventory.axes, 1);
+            assert_eq!(p.character.hp < 100, pursued);
+            if !pursued {
+                assert!(world.residents[0].target.is_none());
+                world.attack(1, "bear");
+                world.tick();
+                assert_eq!(world.residents[0].target, Some(1));
+            }
+        }
+    }
+
+    #[test]
+    fn a_bear_closes_the_gap_and_defeats_an_unarmored_hunter() {
+        for gm in [false, true] {
+            let mut world = meadow("bear", true);
+            let mut character = hunter(1);
+            character.gm = gm;
+            world.join_at(1, character, Some((9, 5)));
+            world.tick();
+            assert_eq!(world.residents[0].tile.distance(Tile::new(9, 5)), 2);
+            assert!(world.players[&1].combat.active(world.now));
+            world.attack(1, "bear");
+            for _ in 0..120 {
+                world.tick();
+            }
+            let p = &world.players[&1];
+            assert!(p.character.grave.is_some());
+            assert_eq!(p.position(), world.grid.spawn);
+            assert!(!p.combat.active(world.now));
+            assert!(world.residents[0].alive());
+            assert_eq!(p.character.gm, gm);
+        }
+    }
+
+    #[test]
+    fn a_spear_reaches_over_clear_ground_and_protective_gear_reduces_damage() {
+        let mut world = meadow("bear", true);
+        let mut c = hunter(1);
+        c.axe = false;
+        c.gear.weapon = Some(Weapon::Spear);
+        c.gear.armor = true;
+        c.gear.shield = true;
+        world.join_at(1, c, Some((8, 5)));
+        world.attack(1, "n1");
+        world.tick();
+        assert_eq!(world.residents[0].hp, Species::Bear.max_hp() - 13);
+        for _ in 0..16 {
+            world.tick();
+        }
+        assert_eq!(world.players[&1].character.hp, 88);
+        for _ in 0..110 {
+            world.tick();
+        }
+        let p = &world.players[&1];
+        assert!(p.character.grave.is_none());
+        assert!(!world.residents[0].alive());
+        assert_eq!(p.character.inventory.count("hide"), 0);
+        let id = world.ground.resources.corpses[0].id;
+        world.skin(1, id);
+        assert!(world.players[&1].plan.job.is_none());
+        let c = &mut world.players.get_mut(&1).unwrap().character;
+        c.gear.weapon = Some(Weapon::Sword);
+        c.tenths.insert("Skinning".into(), 1000);
+        world.skin(1, id);
+        for _ in 0..60 {
+            world.tick();
+        }
+        let c = &world.players[&1].character;
+        assert_eq!(c.inventory.count("meat"), 4);
+        assert!((1..=2).contains(&c.inventory.count("hide")));
+    }
+}

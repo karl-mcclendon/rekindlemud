@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Audit history · RekindleMUD</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/admin.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="/mark.svg" width="54" height="45" alt="">
+      <div><p>RekindleMUD · Administration</p><h1>Audit history</h1></div>
+      <a href="/">Character selection</a>
+    </header>
+    <form>
+      <label>Account or character<input name="search" type="search" maxlength="64" autocomplete="off" placeholder="Account ID or name"></label>
+      <label>Action<select name="action"><option value="">All actions</option></select></label>
+      <label>Date (UTC)<input name="date" type="date"></label>
+      <button>Search</button><button type="reset">Clear</button>
+    </form>
+    <table>
+      <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Target</th><th>Action</th><th>Before</th><th>After</th><th>Outcome</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <footer><output aria-live="polite"></output><button id="newer" disabled>Newer</button><button id="older" disabled>Older</button></footer>
+  </main>
+</body>
+</html>

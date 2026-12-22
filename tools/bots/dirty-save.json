@@ -1,0 +1,8 @@
+{
+  "scenario": "dirty-save",
+  "mode": "in-process",
+  "players": 500,
+  "seconds": 5,
+  "seed": 70236105,
+  "limits": {"tick_ms.p95": {"warn": 50}}
+}

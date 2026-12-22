@@ -1,0 +1,194 @@
+#gate.choosing { padding-block: 32px 62px }
+#gate.choosing::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 45% 38% at 65% 91%, #050d15 22%, transparent),
+    linear-gradient(120deg, #05101ab0, #03091245);
+}
+#roster {
+  width: min(93vw, 1040px);
+  padding: 6px;
+  margin: auto;
+  background: var(--metal);
+  border: 1px solid #877450;
+  border-image: var(--frame);
+  box-shadow: 0 15px 70px #000c;
+}
+#roster header { display: flex; align-items: center; gap: 14px; padding: 14px 24px }
+#roster header button { margin-left: auto; gap: 8px; color: #d0c4aa; white-space: nowrap }
+#roster header button:hover { color: #fff4d3 }
+#roster header svg { width: 16px; height: 16px }
+#roster-error { margin: 10px 20px }
+#slots {
+  --height: clamp(218px, 40vh, 350px);
+  --controls: 46px;
+  --inset: 20px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  isolation: isolate;
+  border-top: 1px solid var(--rule);
+  overflow: hidden;
+}
+#slots::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  z-index: -2;
+  filter: saturate(.4) brightness(.65) blur(1.5px);
+  background: url(/title.jpg) center 43% / cover;
+}
+#slots::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(0deg, #0d1012 18%, #272a2abe 34%, #292e33ae 54%, #151f2aa3 85%, #0a0e13e6);
+}
+.slot {
+  position: relative;
+  display: grid;
+  grid-template-rows: 42px var(--height) minmax(58px, auto) var(--controls);
+  padding-inline: var(--inset);
+  container-type: inline-size;
+  background: radial-gradient(ellipse 95% 55% at 51% 40%, #c79f6833, #10151832 69%, #0a0f1266);
+}
+.slot + .slot { border-left: 1px solid #a2895c61 }
+.slot:has(.choose:hover) { background-color: #b6965e10; box-shadow: inset 0 0 0 1px #caaf7780 }
+.slot:has(.choose:focus-visible) { outline: 2px solid #e6c788; outline-offset: -3px }
+.slot-number {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  color: #c5bda9;
+  font: 600 13px/1.3 var(--serif);
+  letter-spacing: .065em;
+  margin-top: 10px;
+}
+.slot-number::before, .slot-number::after { content: ''; width: 24px; height: 1px; background: #c4a67565 }
+.slot-stage { display: grid; place-items: center; margin-inline: calc(-1 * var(--inset)) }
+.slot-stage canvas { width: 100%; height: var(--height); object-fit: contain; object-position: center bottom }
+.slot bdi {
+  font: 600 min(19px, 9.3cqw)/1.18 var(--serif);
+  letter-spacing: .03em;
+  text-wrap: balance;
+  text-align: center;
+  align-self: center;
+  overflow-wrap: anywhere;
+  color: #f2dfb9;
+  text-shadow: 0 2px 4px black;
+}
+.slot-controls { display: flex; border-top: 1px solid #b496625c }
+.slot .choose { flex: 1; justify-content: start; color: var(--cream); gap: 11px }
+.slot .choose::before { content: ''; position: absolute; inset: 0 0 var(--controls) }
+.slot .choose::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-top: 1px solid var(--gold);
+  border-right: 1px solid var(--gold);
+  transform: rotate(45deg);
+}
+.slot .choose:is(:hover, :focus-visible) { color: #f6d89e; outline: none }
+.slot .delete {
+  align-self: center;
+  margin-right: -8px;
+  height: 32px;
+  padding-inline: 9px;
+  gap: 5px;
+  color: #b8a59a;
+  font-size: 12px;
+}
+.slot .delete svg { width: 15px; height: 15px }
+.slot .delete:is(:hover, :focus-visible) { color: #f4a286; background: #82311626 }
+.slot.empty { background: #070d129c }
+.slot.empty:has(.choose:is(:hover, :focus-visible)) { background: #070d1238 }
+.slot.empty .slot-number, .slot.empty bdi { color: #a7a397 }
+.slot.empty bdi { font-size: 16px }
+.slot.empty .choose { justify-content: center; color: #d8bb89 }
+.empty .slot-stage::before {
+  content: '';
+  width: 43px;
+  aspect-ratio: 1;
+  border: 1px solid #b0906088;
+  background: #070e144d;
+  transform: rotate(45deg);
+}
+.empty .slot-stage::after {
+  content: '';
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  background: linear-gradient(#d3b37a, #d3b37a) center / 100% 1px no-repeat,
+    linear-gradient(#d3b37a, #d3b37a) center / 1px 100% no-repeat;
+}
+.empty:has(.choose:is(:hover, :focus-visible)) .slot-stage::before { border-color: #dfbd82; background: #c2975017 }
+#delete-character { width: min(418px, 94vw); padding: 26px }
+#delete-character h2 { margin: 0; font-size: 21px }
+#delete-character p { font-size: 14px; line-height: 1.5; margin-block: 13px 18px; color: #d1cabb }
+#delete-character label { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; text-wrap: balance }
+#target-name { color: #ebc489; font-weight: bold }
+#delete-character .buttons { margin-top: 22px; display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px }
+#keep-character { border: 1px solid #a68b5a83 }
+#keep-character:is(:hover, :focus) { border-color: var(--gold); color: #f6d89e; background: #be955019 }
+#confirm-delete { font-size: 14px }
+#confirm-delete:disabled {
+  border-color: #5a5c55;
+  background: #111516;
+  box-shadow: var(--inset-shadow);
+  color: #8e908b;
+  opacity: 1;
+  cursor: not-allowed;
+}
+#disconnected-characters { margin-right: 22px }
+@media (max-height: 740px) {
+  #gate.choosing { padding-block: 15px 50px }
+  #roster header { padding-block: 11px }
+  .slot { grid-template-rows: 36px var(--height) minmax(58px, auto) var(--controls) }
+}
+@media (max-width: 1000px) {
+  #slots { --inset: 12px }
+}
+@media (max-width: 815px) {
+  #roster { width: min(96vw, 580px) }
+  #roster header { padding: 10px 12px; gap: 8px }
+  #roster header img { width: 28px; height: 24px }
+  #roster h2 { font-size: 17px }
+  #roster header button { gap: 5px; font-size: 12px }
+  #slots { grid-template-columns: repeat(2, minmax(0, 1fr)); --height: clamp(120px, 24vh, 208px); --controls: 39px; --inset: 9px }
+  .slot { grid-template-rows: 32px var(--height) minmax(42px, auto) var(--controls) }
+  .slot:nth-child(3) { border-left: 0 }
+  .slot:nth-child(n+3) { border-top: 1px solid var(--rule) }
+  .slot-number { margin-top: 5px; font-size: 12px }
+  .slot bdi { font-size: min(14px, 9cqw) }
+  .slot .choose { font-size: 12px; gap: 4px }
+  .slot .delete { gap: 3px; padding: 5px; margin-right: -5px }
+  .slot .delete svg { width: 13px; height: 13px }
+  #delete-character { padding: 22px }
+}
+@media (max-width: 360px) {
+  #roster header img, .slot .delete svg { display: none }
+  #delete-character { padding: 16px }
+  #confirm-delete { font-size: 12px }
+}
+#admin-link { color: var(--gold); margin-left: auto; text-decoration: none; font-size: 14px }
+#admin-link:hover { color: var(--cream) }
+#admin-link:not([hidden]) + button { margin-left: 10px }
+.account-row { border-top: 1px solid var(--rule); display: flex; justify-content: end; padding: 3px 18px }
+.account-copy { font-size: 13px; min-height: 28px; color: var(--muted) }
+.account-copy code { user-select: all; color: var(--cream); font: 13px var(--mono) }
+.account-copy span { font: 12px Tahoma, sans-serif; color: var(--gold) }
+#settings > button.account-copy { font-size: 13px; gap: 9px }
+@media (min-width: 816px) {
+  #roster:has(.slot:nth-child(5)) { width: min(96vw, 1230px) }
+  #slots:has(.slot:nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); --inset: clamp(8px, 1vw, 16px) }
+  #slots:has(.slot:nth-child(5)) .choose { font-size: 13px; gap: 6px }
+}
+.slot:nth-child(5) { border-left-color: var(--gold); box-shadow: inset 0 2px #bb945b }
+.slot:nth-child(5) .slot-number { color: #eccd93 }
+@media (max-width: 1100px) {
+  #slots:has(.slot:nth-child(5)) .delete { font-size: 0; gap: 0 }
+}

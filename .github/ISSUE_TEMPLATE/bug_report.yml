@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a reproducible problem with the game, server or map editor.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Omit save databases, account details and session cookies. For a suspected
+        vulnerability, use the private reporting link in SECURITY.md.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the map, location and actions or commands needed to reproduce the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Commit and operating system
+      description: For rendering issues, include the browser version and GPU.

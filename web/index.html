@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="theme-color" content="#171a19">
+  <link rel="icon" type="image/svg+xml" href="/mark.svg">
+  <link rel="preload" href="/title.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/title.jpg" as="image">
+  <title>RekindleMUD</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.ts"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="mail" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2"/><path d="m3 6 9 7 9-7"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="2"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 15v2"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18m-4-3Q9 23 2 12q2-3 4-4m3-3q7-2 13 7l-3 4m-9-6a3 3 0 0 0 4 4"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v14q6-1 10 2 4-3 10-2V4Q16 3 12 6v14"/></symbol>
+    <symbol id="player" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.5"/><path d="M3.5 21C4 11 20 11 20.5 21Z"/></symbol>
+    <symbol id="figure-1" viewBox="0 0 36 46"><path d="M15 2H21L23 5L22 10L21 12V14L32 17L35 20L36 41H32L29 25L26 34V44H10V34L7 25L4 41H0L1 20L4 17L15 14V12L14 10L13 5Z"/></symbol>
+    <symbol id="figure-2" viewBox="0 0 36 46"><path d="M15 2H21L23 5L22 10L21 12V15L28 18L30 21L33 41H30L26 23L24 28L23 32L28 40V44H8V40L13 32L12 28L10 23L6 41H3L6 21L8 18L15 15V12L14 10L13 5Z"/></symbol>
+    <symbol id="pack-icon" viewBox="0 0 24 24"><path d="M9 5V4a3 3 0 0 1 6 0v1M4 11v9q0 2 2 2h12q2 0 2-2v-9M5 5h14l2 6-9 3-9-3Z"/><rect x="10" y="12" width="4" height="5" rx="1" fill="#18232c"/><path d="M7 13v8m10-8v8"/></symbol>
+    <symbol id="empty-hand" viewBox="0 0 32 32"><path d="M9 19V7a2 2 0 0 1 4 0v8V4a2 2 0 0 1 4 0v11V6a2 2 0 0 1 4 0v10-6a2 2 0 0 1 4 0v9q0 4-3 8v2H11v-2L4 17c-2-3 1-4 3-1Z"/></symbol>
+    <symbol id="sound-on" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 9q3 3 0 6m3-9q5 6 0 12"/></symbol>
+    <symbol id="sound-off" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 10l5 5m0-5-5 5"/></symbol>
+    <symbol id="leave" viewBox="0 0 24 24"><path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/></symbol>
+    <symbol id="stairway" viewBox="0 0 24 24"><path d="M2 21h5v-5h5v-5h5V6h5M3 11l8-8M5 3h6v6"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14m-14 0L19 5"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="M21 5v10H4m6-6-6 6 6 6"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M3 12h18M10 5l-7 7 7 7"/></symbol>
+    <symbol id="quill" viewBox="0 0 24 24"><path d="m3 21 13-13M6 18 9 9l5-4 7-3-2 7-4 1 2 1-3 4-8 3Z"/><path d="M9 21h11"/></symbol>
+    <symbol id="pin-bank" viewBox="0 0 24 24"><path d="M2 8h20L12 3ZM3 21h18M5 18h14M6 11v7m6-7v7m6-7v7"/></symbol>
+    <symbol id="pin-bakery" viewBox="0 0 24 24"><path d="M3 12C-2 1 26 1 21 12l-2 1v6a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-6ZM9 5 8 9m5-4-1 4m5-3-1 3"/></symbol>
+    <symbol id="pin-clinic" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z"/></symbol>
+    <symbol id="pin-forge" viewBox="0 0 24 24"><path d="m6 6 4-4 8 8 1-1 3 3-6 6-3-3 1-1ZM10 10l-8 9 3 3 9-9"/></symbol>
+    <symbol id="pin-hall" viewBox="0 0 24 24"><path d="M5 22V3m0 1c6-5 8 5 15 0v10c-7 5-9-5-15 0"/></symbol>
+    <symbol id="pin-greathall" viewBox="0 0 24 24"><path d="M2 12 12 3l10 9M4 11v10h16V11M9 21v-5a3 3 0 0 1 6 0v5M12 8v1M4 4v2m16-2v2"/></symbol>
+    <symbol id="pin-lodge" viewBox="0 0 24 24"><path d="M2 5v15m0-4h20v4m0-4v-3a4 4 0 0 0-4-4h-6v7"/><circle cx="7" cy="11" r="2.5"/></symbol>
+    <symbol id="pin-stall" viewBox="0 0 24 24"><path d="M3 10l2-6h14l2 6q-3 5-6 0-3 5-6 0-3 5-6 0Zm6 0 1-6m5 6-1-6M5 13v7h14v-7M5 16h14"/></symbol>
+    <symbol id="pin-store" viewBox="0 0 24 24"><path d="M5 8h14l2 13H3ZM8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="pin-well" viewBox="0 0 24 24"><path d="M12 2q7 8 7 12a7 7 0 0 1-14 0q0-4 7-12ZM8 14q0 3 3 3"/></symbol>
+    <symbol id="pin-sawbench" viewBox="0 0 24 24"><path d="M2 12h20v3H2zM6 15l-2 7m14-7 2 7M5 9l12-6 2 4-5 2-2-1-2 2z"/></symbol>
+    <symbol id="pin-tannery" viewBox="0 0 24 24"><path d="m3 6 4-4q5 6 10 0l4 4q-6 6 0 12l-4 4q-5-6-10 0l-4-4q6-6 0-12Z"/></symbol>
+    <symbol id="pin-loom" viewBox="0 0 24 24"><path d="M4 2v20M20 2v20M1 5h22M1 18h22M8 5v13m4-13v13m4-13v13M5 10h14m-14 4h14"/></symbol>
+    <symbol id="pin-anvil" viewBox="0 0 24 24"><path d="M2 6h20v4l-6 2-2 4 4 3H6l4-3-2-4q-4 0-6-6Z"/></symbol>
+    <symbol id="pin-hearth" viewBox="0 0 24 24"><path d="M10 2q10 5 9 14a7 7 0 0 1-14-1l1-6 3 3q4-4 1-10Zm2 11q-5 8 0 9 5-1 0-9Z"/></symbol>
+    <symbol id="pin-mill" viewBox="0 0 24 24"><path d="m12 11-8-6 3-3 5 9 6-8 3 3-9 5 8 6-3 3-5-9-6 8-3-3ZM10 17l-1 5h6l-1-5"/></symbol>
+    <symbol id="pin-oven" viewBox="0 0 24 24"><path d="M3 20V10a9 9 0 0 1 18 0v10ZM7 16v-5a5 5 0 0 1 10 0v5Z"/></symbol>
+    <symbol id="pin-wheat" viewBox="0 0 24 24"><path d="M12 22V3m0 6L6 3m6 6 6-6m-6 11L5 8m7 6 7-6m-7 11-7-6m7 6 7-6"/></symbol>
+    <symbol id="pin-sheep" viewBox="0 0 24 24"><path d="M6 11q-5 0-4-5l5 1q5-7 10 0l5-1q1 5-4 5l-2 8-4 2-4-2Zm3 1v2m6-2v2"/></symbol>
+    <symbol id="pin-deer" viewBox="0 0 24 24"><path d="M10 12 5 8 4 2m2 6-4-1m7 4 1-6m4 7 5-4 1-6m-2 6 4-1m-7 4-1-6m-6 8 4-2 4 2-2 8h-4Z"/></symbol>
+    <symbol id="pin-bear" viewBox="0 0 24 24"><path d="M4 20q-2-5 8-10 10 5 8 10l-8-1ZM3 6l1 4m4-7 1 4m7-4-1 4m6-1-1 4"/></symbol>
+  </svg>
+  <main id="gate">
+    <div class="landscape" aria-hidden="true"></div>
+    <section id="portal">
+      <header class="brand">
+        <img src="/mark.svg" width="108" height="90" alt="">
+        <h1>RekindleMUD</h1>
+        <div class="flourish"><i></i></div>
+      </header>
+      <p id="entering" role="status">Connecting…</p>
+      <div id="auth" hidden></div>
+      <template id="login-template">
+        <form id="login" action="/api/login" method="post" aria-label="Sign in">
+          <label for="email">Email address</label>
+          <div class="field">
+            <svg><use href="#mail"/></svg>
+            <input id="email" name="email" type="email" autocomplete="username" spellcheck="false" autocapitalize="none" maxlength="254" placeholder="you@example.com" required>
+          </div>
+          <label for="password">Password</label>
+          <div class="field">
+            <svg><use href="#lock"/></svg>
+            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter password" maxlength="128" required>
+            <button type="button" id="reveal" aria-label="Show password"><svg><use href="#eye"/></svg></button>
+          </div>
+          <p role="alert" class="error" id="auth-error" hidden></p>
+          <button class="primary" type="submit"><span>Sign in</span></button>
+        </form>
+        <p class="switch">New to RekindleMUD? <button type="button" id="mode">Create account</button></p>
+      </template>
+      <template id="register-template">
+        <form id="register" action="/api/register" method="post" aria-label="Create account">
+          <label for="register-email">Email address</label>
+          <div class="field">
+            <svg><use href="#mail"/></svg>
+            <input id="register-email" name="email" type="email" autocomplete="username" spellcheck="false" autocapitalize="none" maxlength="254" placeholder="you@example.com" required>
+          </div>
+          <label for="new-password">Password</label>
+          <div class="field">
+            <svg><use href="#lock"/></svg>
+            <input id="new-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="At least 8 characters" required>
+          </div>
+          <label for="repeat">Confirm password</label>
+          <div class="field">
+            <svg><use href="#lock"/></svg>
+            <input id="repeat" name="confirm" type="password" autocomplete="new-password" placeholder="Repeat password" maxlength="128" required>
+            <button type="button" id="reveal" aria-label="Show password"><svg><use href="#eye"/></svg></button>
+          </div>
+          <p id="signup-warning"><strong>Early alpha</strong> <span id="alpha-copy"></span></p>
+          <p role="alert" class="error" id="auth-error" hidden></p>
+          <button class="primary" type="submit" aria-describedby="signup-warning"><span>Create account</span></button>
+        </form>
+        <p class="switch">Already have an account? <button type="button" id="mode">Sign in</button></p>
+      </template>
+      <noscript>Enable JavaScript to play RekindleMUD.</noscript>
+    </section>
+
+    <section id="roster" aria-labelledby="roster-title" hidden>
+      <header>
+        <img src="/mark.svg" width="43" height="36" alt="">
+        <h2 id="roster-title">Choose a character</h2>
+        <a href="/admin" target="_blank" rel="noopener" id="admin-link" hidden>Audit history ↗</a>
+        <button class="quiet" type="button" data-logout><svg><use href="#leave"/></svg>Sign out</button>
+      </header>
+      <div id="slots" aria-busy="false"></div>
+      <div class="account-row"><button type="button" class="account-copy" hidden>Account ID <code></code><span>Copy</span></button></div>
+      <p role="alert" class="error" id="roster-error" hidden></p>
+    </section>
+    <section id="creation" hidden>
+      <div class="portrait">
+        <div id="camera" class="options" role="radiogroup" aria-label="Preview">
+          <label><input type="radio" name="camera" id="full-figure" checked>Full figure</label>
+          <label><input type="radio" name="camera" id="portrait-view">Portrait</label>
+        </div>
+        <div class="stage"><canvas id="preview" aria-label="Character preview" aria-describedby="preview-hint"></canvas></div>
+        <div class="rotate">
+          <button id="turn-left" type="button" aria-label="Rotate left"><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12h-1"/></svg></button>
+          <span id="preview-hint" aria-live="polite">Drag to rotate</span>
+          <button id="turn-right" type="button" aria-label="Rotate right"><svg viewBox="0 0 24 24"><path d="m15 4 6 6-6 6m6-6H10a6 6 0 0 0 0 12h1"/></svg></button>
+        </div>
+        <div class="starting"><span>STR <b>10</b></span><span>INT <b>10</b></span><span>DEX <b>10</b></span></div>
+        <p class="caption">You begin with no trained skills.</p>
+      </div>
+      <form id="new-character" autocomplete="off">
+        <h2>Create character</h2>
+        <div class="row">
+          <label for="name">Name</label>
+          <div class="field">
+            <svg><use href="#player"/></svg>
+            <input id="name" name="name" aria-label="Character name" aria-describedby="character-error" placeholder="Choose a name" spellcheck="false" minlength="2" maxlength="20" required>
+          </div>
+        </div>
+        <p role="alert" class="error" id="character-error" hidden></p>
+        <div class="pair">
+          <div class="row"><span id="figure-label">Figure</span><div id="figure" class="options" role="radiogroup" aria-labelledby="figure-label"></div></div>
+          <div class="row"><span id="skin-label">Skin tone</span><div id="skin" class="swatches" role="radiogroup" aria-labelledby="skin-label"></div></div>
+        </div>
+        <div class="row"><span id="style-label">Hair</span><div id="style" class="options" role="radiogroup" aria-labelledby="style-label"></div></div>
+        <div class="row"><span id="hair-label">Hair color</span><div id="hair" class="swatches" role="radiogroup" aria-labelledby="hair-label"></div></div>
+        <div class="row"><span id="facial-hair-label">Facial hair</span><div id="facialHair" class="options" role="radiogroup" aria-labelledby="facial-hair-label"></div></div>
+        <div class="row"><span id="glasses-label">Glasses</span><div id="glasses" class="options" role="radiogroup" aria-labelledby="glasses-label"></div></div>
+        <div class="outfit">
+          <h3>Starting clothes</h3>
+          <label><input type="checkbox" id="hood">Hood up</label>
+        </div>
+        <div class="row"><span id="cloak-label">Cloak</span><div id="cloak" class="swatches" role="radiogroup" aria-labelledby="cloak-label"></div></div>
+        <div class="row"><span id="shirt-label">Shirt</span><div id="shirt" class="swatches" role="radiogroup" aria-labelledby="shirt-label"></div></div>
+        <div class="row"><span id="pants-label">Pants</span><div id="pants" class="swatches" role="radiogroup" aria-labelledby="pants-label"></div></div>
+        <div class="row"><span id="boots-label">Boots</span><div id="boots" class="swatches" role="radiogroup" aria-labelledby="boots-label"></div></div>
+        <p class="caption">You can remove these clothes in Inventory.</p>
+        <div class="row">
+          <button type="button" class="quiet" id="cancel-creation"><svg><use href="#back"/></svg>Back</button>
+          <button class="primary" id="enter"><span>Enter world</span></button>
+        </div>
+      </form>
+    </section>
+    <footer>
+      <div id="status" role="status"><i></i><span>Connecting…</span></div>
+      <nav>
+        <button class="quiet" data-guide><svg><use href="#book"/></svg>How to play</button>
+        <button class="icon" data-sound aria-label="Enable sound"><svg><use href="#sound-off"/></svg></button>
+      </nav>
+    </footer>
+  </main>
+  <main id="game" hidden>
+    <canvas id="world" aria-label="World"></canvas>
+    <div class="vignette"></div>
+    <div id="recall-light" aria-hidden="true"></div>
+    <div id="labels">
+      <div id="action-marker" aria-hidden="true" hidden>
+        <svg viewBox="0 0 20 20">
+          <path d="M10 2 18 10 10 18 2 10Z" fill="#1e1a14aa" stroke="#211b15" stroke-width="3"/>
+          <path d="M10 3 17 10 10 17 3 10Z" stroke="#e7bb68" stroke-width="2"/>
+        </svg>
+      </div>
+    </div>
+    <header id="hud">
+      <button id="profile" class="plaque" aria-label="Character" title="Character (C)" aria-keyshortcuts="C" aria-controls="wardrobe" aria-expanded="false">
+        <img src="/mark.svg" alt="">
+        <span class="condition">
+          <strong id="player-name"></strong>
+          <span id="health" class="gauge" role="meter" aria-label="Health"><i></i></span>
+          <span id="stamina" class="gauge" role="meter" aria-label="Stamina"><i></i></span>
+        </span>
+      </button>
+      <div id="hall-floor" hidden aria-live="polite"></div>
+      <button id="show-map" aria-label="World map" aria-keyshortcuts="M" aria-haspopup="dialog" aria-controls="atlas">
+        <canvas id="minimap" width="304" height="304" aria-hidden="true"></canvas>
+      </button>
+    </header>
+    <div id="actions">
+      <button id="return-grave" class="plaque" hidden>Recover belongings</button>
+      <button id="halt" class="plaque" hidden>Stop running</button>
+      <button id="stairs" class="plaque" hidden><svg aria-hidden="true"><use href="#stairway"/></svg><span>Upstairs</span></button>
+    </div>
+    <section id="journal">
+      <div id="log" role="log" aria-label="World messages" tabindex="0"></div>
+      <div id="journal-bar" class="plaque">
+        <button type="button" id="toggle-journal" aria-label="Hide journal" aria-controls="log composer" aria-expanded="true"><svg aria-hidden="true"><use href="#quill"/></svg></button>
+        <form id="composer">
+          <button id="gm-open" type="button" hidden title="GM commands (F2)" aria-label="GM commands" aria-keyshortcuts="F2">GM</button>
+          <input id="command" aria-label="Command" enterkeyhint="send" autocapitalize="none" autocomplete="off" placeholder="Say" maxlength="240">
+          <button type="submit" aria-label="Send" title="Send (Enter)"><svg><use href="#send"/></svg></button>
+          <button type="button" id="expand-log" aria-label="Expand log" aria-controls="log" aria-expanded="false"><svg><use href="#expand"/></svg></button>
+        </form>
+      </div>
+    </section>
+    <section id="wardrobe" class="panel" aria-labelledby="doll-name" hidden>
+      <header>
+        <h2 id="doll-name"></h2>
+        <button id="open-craft" aria-controls="crafting" aria-keyshortcuts="K" title="Crafting (K)">
+          <svg aria-hidden="true"><use href="#pin-forge"/></svg>Craft
+        </button>
+        <button id="back-pack" aria-controls="inventory-pane" hidden><svg aria-hidden="true"><use href="#pack-icon"/></svg>Inventory</button>
+        <button class="icon" id="close-pack" aria-label="Close character panel" title="Close (Esc)"><svg><use href="#cross"/></svg></button>
+      </header>
+      <div id="character-tabs" role="tablist" aria-label="Character">
+        <button id="inventory-tab" role="tab" aria-controls="inventory-pane" aria-keyshortcuts="I" title="Inventory (I)" aria-selected="true">Inventory</button>
+        <button id="details-tab" role="tab" aria-controls="details-pane" aria-selected="false" tabindex="-1">Stats &amp; Skills</button>
+      </div>
+      <div id="inventory-pane" role="tabpanel" aria-labelledby="inventory-tab">
+        <div id="paper-doll" role="group" aria-label="Paper doll">
+          <canvas id="doll" aria-label="Character preview" title="Drag to rotate"></canvas>
+          <div id="equipment" role="group" aria-label="Equipment"></div>
+        </div>
+        <div id="pack" role="group" aria-label="Backpack">
+          <div id="contents"></div>
+          <div id="pack-tools">
+            <h3><svg aria-hidden="true"><use href="#pack-icon"/></svg>Backpack</h3>
+            <span id="pack-coins" title="Coins"></span>
+            <button id="give-item">Give</button>
+            <button id="drop-item">Drop</button>
+          </div>
+          <div id="item-info"><strong></strong><span></span></div>
+          <form id="transfer" hidden>
+            <div>
+              <label>Item<select id="transfer-item" required></select></label>
+              <label>Quantity<input id="transfer-count" type="number" min="1" value="1" required></label>
+            </div>
+            <label id="recipient">Player within 3 tiles<select id="transfer-to" required></select></label>
+            <span id="drop-note">Stand on an empty outdoor tile. Anyone can take dropped items for 15 minutes.</span>
+            <div>
+              <button type="button" id="cancel-transfer">Cancel</button>
+              <button type="submit" id="confirm-transfer" class="primary"></button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div id="crafting" hidden>
+        <nav aria-label="Recipes">
+          <select id="station-filter" aria-label="Filter recipes"></select>
+          <div id="recipes"></div>
+        </nav>
+        <section aria-label="Selected recipe">
+          <div id="recipe-detail"></div>
+          <div id="work-order">
+            <span id="craft-site"></span>
+            <button class="primary" id="craft-submit"></button>
+          </div>
+        </section>
+      </div>
+      <div id="details-pane" role="tabpanel" aria-labelledby="details-tab" tabindex="0" hidden>
+        <div id="stats"></div>
+        <h3>Skills</h3>
+        <div id="skills"></div>
+      </div>
+    </section>
+    <div id="axe-drag" aria-hidden="true" hidden><img src="/wood-axe.svg" alt=""><span></span></div>
+    <div id="alerts" role="status"></div>
+    <div id="work-progress" role="status" hidden><span></span><i></i></div>
+  </main>
+  <dialog id="gm" class="panel" aria-labelledby="gm-title">
+    <button class="close icon" aria-label="Close"><svg><use href="#cross"/></svg></button>
+    <h2 id="gm-title">GM commands</h2>
+    <form id="gm-form">
+      <input id="gm-input" aria-label="Private GM command" role="combobox" aria-controls="gm-options" aria-autocomplete="list" aria-expanded="false" placeholder="Set skill or stat" autocomplete="off" spellcheck="false" maxlength="100" autofocus>
+      <button type="submit" disabled>Apply</button>
+    </form>
+    <div id="gm-options" role="listbox"></div>
+    <p id="gm-hint" aria-live="polite"></p>
+  </dialog>
+  <dialog id="delete-character" class="panel" aria-labelledby="delete-title" aria-describedby="delete-impact">
+    <h2 id="delete-title">Delete character?</h2>
+    <p id="delete-impact">All items and progress in slot <span id="delete-slot"></span> will be lost permanently.</p>
+    <label for="delete-name">Type <bdi id="target-name"></bdi> to confirm</label>
+    <div class="field">
+      <svg><use href="#quill"/></svg>
+      <input id="delete-name" autocomplete="off" spellcheck="false" autocapitalize="none">
+    </div>
+    <div class="buttons">
+      <button class="quiet" id="keep-character" type="button" autofocus>Cancel</button>
+      <button class="primary" id="confirm-delete" type="button" disabled>Delete character</button>
+    </div>
+  </dialog>
+  <dialog id="market" class="panel" aria-labelledby="merchant">
+    <button class="close icon" aria-label="Close"><svg><use href="#cross"/></svg></button>
+    <h2 id="merchant">Trader</h2>
+    <div id="market-bar">
+      <button id="market-buy">Buy</button>
+      <button id="market-sell">Sell</button>
+      <span id="balance"></span>
+    </div>
+    <div id="offers"></div>
+    <output id="receipt"></output>
+  </dialog>
+  <dialog id="settings" class="panel" aria-labelledby="settings-title">
+    <button class="close icon" aria-label="Close"><svg><use href="#cross"/></svg></button>
+    <h2 id="settings-title">Settings</h2>
+    <div id="volume-control">
+      <button class="icon" data-sound aria-label="Enable sound"><svg><use href="#sound-off"/></svg></button>
+      <label for="volume">Volume</label>
+      <output id="volume-value" for="volume">0%</output>
+      <input id="volume" type="range" min="0" max="100" value="0">
+    </div>
+    <button class="account-copy" hidden>Account ID <code></code><span>Copy</span></button>
+    <button data-guide><svg><use href="#book"/></svg>How to play</button>
+    <button id="switch-character" hidden><svg><use href="#player"/></svg>Switch character</button>
+    <button data-logout><svg><use href="#leave"/></svg><span>Log out</span></button>
+  </dialog>
+  <dialog id="guide" class="panel" aria-labelledby="guide-title">
+    <button class="close icon" aria-label="Close"><svg><use href="#cross"/></svg></button>
+    <h2 id="guide-title">How to play</h2>
+    <h3>Movement</h3>
+    <dl>
+      <dt>Walk</dt><dd><kbd>WASD</kbd>, arrow keys or click open ground.</dd>
+      <dt>Run</dt><dd>Hold <kbd>Shift</kbd> while moving.</dd>
+      <dt>Follow cursor</dt><dd>Hold the right mouse button. Move farther to run.</dd>
+      <dt>Keep moving</dt><dd>Left-click while holding right. Right-click to stop.</dd>
+    </dl>
+    <h3>Interaction</h3>
+    <dl>
+      <dt>Character</dt><dd><kbd>I</kbd> for inventory. <kbd>C</kbd>, click your name or double-click your character for the character window.</dd>
+      <dt>Items</dt><dd>Double-click a ground axe to pick it up or drag it to your character to equip it. Click a dropped bag to take it.</dd>
+      <dt>Equipment</dt><dd>Click an item to equip or stow it.</dd>
+      <dt>Crafting</dt><dd>Press <kbd>K</kbd> or click a workshop. Select an ingredient to find its source. Craft walks you to the required station.</dd>
+      <dt>Fire</dt><dd>Select a campfire kit and click open ground beside you. Fires last 15 minutes. Recipes find campfires within sight for roasting meat or making charcoal. Hearths, ovens and fireplaces can cook meat too.</dd>
+      <dt>Harvesting</dt><dd>Double-click a tree with an axe or a mountain with a pickaxe. Each double-click attempts one harvest. Traders sell pickaxes. Click sheep or wheat to gather.</dd>
+      <dt>Combat</dt><dd>Click a deer or bear to pursue and attack. Move to break off. Bears chase you. Armor and shields reduce damage.</dd>
+      <dt>Skinning</dt><dd>Equip an axe or sword and double-click the carcass for hides and meat. Only the killer can skin it for the first 30 seconds.</dd>
+      <dt>Recovery</dt><dd>Use food or bandages from your backpack. Death leaves your gear and supplies at a cairn. Use <code>/recover</code> to return.</dd>
+      <dt>Trade</dt><dd>Speak to a trader to buy or sell. Use Give to transfer items to a nearby player. Dropped items are public for 15 minutes or until restart.</dd>
+      <dt>Doors and stairs</dt><dd>Double-click a door to open or close it. Click an open door to pass through. Click the stairs to change floors.</dd>
+      <dt>Residents</dt><dd>Hover or <kbd>Tab</kbd> for names. Click or <kbd>Enter</kbd> to talk.</dd>
+    </dl>
+    <h3>World</h3>
+    <dl>
+      <dt>Map</dt><dd><kbd>M</kbd> or double-click the minimap. Select Landmarks, Workshops or Resources. Click a destination to travel.</dd>
+      <dt>Journal</dt><dd><kbd>Enter</kbd> to speak, <kbd>/</kbd> for commands, <kbd>↑</kbd> <kbd>↓</kbd> for history.</dd>
+      <dt>Chat</dt><dd>Speech and emotes reach 15 tiles on your floor. Closed doors block them. Use <code>/global</code> to speak to everyone online.</dd>
+      <dt>Commands</dt><dd><code>where</code>, <code>who</code>, <code>look</code>, <code>recall</code>, <code>help</code></dd>
+      <dt>Settings</dt><dd><kbd>Esc</kbd> to cancel, close a window or open Settings.</dd>
+    </dl>
+  </dialog>
+  <dialog id="atlas" class="panel" aria-labelledby="map-title" aria-keyshortcuts="M">
+    <header>
+      <button class="close icon" aria-label="Close"><svg><use href="#cross"/></svg></button>
+      <h2 id="map-title">World map</h2>
+      <button id="map-zoom" hidden></button>
+    </header>
+    <div id="map-frame">
+      <div id="map-view">
+        <canvas id="chart" tabindex="0" aria-label="World map, north up. Use arrow keys and Enter to walk." aria-describedby="map-hint"></canvas>
+        <div id="map-pins" aria-hidden="true"></div>
+        <i id="map-start" title="Starting point"></i>
+        <i id="map-player"></i>
+        <i id="map-cursor" hidden></i>
+      </div>
+    </div>
+    <nav id="directory" aria-labelledby="directory-title" hidden>
+      <h3 id="directory-title">Landmarks</h3>
+      <select id="map-layer" aria-label="Map locations" hidden></select>
+      <div id="destinations"></div>
+    </nav>
+    <div id="map-location">
+      <span id="map-here"></span>
+      <button id="recall" title="Return to your starting point">Recall</button>
+    </div>
+    <output id="map-hint"></output>
+  </dialog>
+  <dialog id="alpha" class="panel" aria-labelledby="alpha-title" aria-describedby="alpha-description">
+    <h2 id="alpha-title">Early alpha</h2>
+    <p id="alpha-description">The game is changing rapidly. We may need to wipe the database. We’ll try to preserve your account, but you could lose your character and all progress.</p>
+    <form method="dialog">
+      <button class="primary" autofocus>I understand</button>
+    </form>
+  </dialog>
+  <dialog id="disconnected" class="panel">
+    <h2 id="notice"></h2><p id="reason" role="alert"></p>
+    <button id="retry" class="primary"><span>Reconnect</span></button>
+    <button id="disconnected-characters" class="quiet" hidden>Characters</button>
+    <button class="quiet" data-logout>Sign out</button>
+  </dialog>
+</body>
+</html>

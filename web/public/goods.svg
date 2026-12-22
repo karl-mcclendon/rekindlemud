@@ -1,0 +1,272 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+  <style>
+    svg>g {display:none}
+    svg>g:target {display:inline}
+    .edge {stroke:#271a18;stroke-width:2;stroke-linejoin:bevel}
+    .iron {stroke:#1a2631;stroke-width:2;stroke-linejoin:bevel}
+  </style>
+  <defs>
+    <g id="plank">
+      <path d="M5 42 49 15l22 6v8L26 57 5 51Z" class="edge" fill="#65472e"/>
+      <path d="m6 43 43-27 20 5-43 27Z" fill="#ad875a"/>
+      <path d="m26 49 44-27v3L26 52Z" fill="#825837"/>
+      <path d="M7 45v5l18 6v-6Z" fill="#946b43"/>
+      <path d="m6 43 20 5 44-27m-54 21 21-13m-7 13 9-6 5-1 13-9" stroke="#c39f72" stroke-width="2" fill="none"/>
+    </g>
+    <g id="kindling">
+      <path d="m9 37 44-18 4 2 11-4 6 11-13 6-6-1-39 16Z" fill="#976844" class="edge"/>
+      <path d="m13 37 39-16-7 6-13 6Z" fill="#c19a62"/>
+      <path d="m9 37 9 1 3 7-5 4Z" fill="#b89367" class="edge"/>
+    </g>
+    <g id="corn">
+      <path d="M40 73V21" stroke="#c88c32" stroke-width="3"/>
+      <path d="m40 16-4-9 4-6 4 6Zm0 9q-10-2-10-14l8 6Zm0 0 2-9 8-5q-1 12-10 14Zm0 10q-10-3-11-14l9 5Zm0 0 2-9 9-5q-1 11-11 14Zm0 10q-10-4-11-14l9 5Zm0 0 2-9 9-5q-1 10-11 14Z" stroke="#844a1b" fill="#af8751" stroke-width="1.4"/>
+      <path d="m32 15 5 5m-5 5 5 5m-5 5 5 5" stroke="#c9af77" stroke-width="2" fill="none"/>
+    </g>
+  </defs>
+  <symbol id="shirt" viewBox="0 0 80 80" fill="currentColor" stroke="none">
+    <path d="M9 21 29 8l11 2 11-2 20 13 5 32-14 4-5-20 3 32-19 5-21-5 3-32-5 20-14-4Z"/>
+    <path fill="#e7dabd" opacity=".28" d="M9 21 29 8l-3 8-12 7-5 23-5 7Zm13 0 4-3 6 31-9-12Zm5 33 6 3-10 11Z"/>
+    <path fill="#07070a" opacity=".44" d="m51 8 20 13 5 32-14 4-5-20-6 20 9 12-19 5 3-19-3-15 10-23ZM15 23l8 14-5 20-4-1Z"/>
+    <path fill="#25211e" d="m28 8 12 1 12-1-2 6-10 10-10-10Z"/>
+    <path fill="#bdb5a4" d="m27 9 3-1 10 12L50 8l3 1-3 9-10 6-10-6Z"/>
+    <path fill="#573824" d="m30 12 6 7-11 5Zm20 0-5 7 9 5ZM5 47l14 4-1 6-14-4Zm56 4 14-4 1 6-14 4Z"/>
+  </symbol>
+  <symbol id="pants" viewBox="0 0 80 80" fill="currentColor" stroke="none">
+    <path d="M20 7h40l4 17-1 19 5 28-18 3-10-39-10 39-18-3 5-28-1-19Z"/>
+    <path fill="#0d0d12" opacity=".43" d="m58 11 6 13-1 19 5 28-9 1-4-25 2-4-5-18ZM40 35 30 74l-7-2 5-26-2-3 4-2 1-10-7-9Z"/>
+    <path fill="#e6dfca" opacity=".26" d="m20 13 13-1-12 15-4 16-1-19Zm-1 30 8 3-11 19Zm22-29h7l1 12-7 7 7 15-9-13Z"/>
+    <path fill="#503629" d="M19 6h42v10H19Z"/>
+    <path fill="#c19a63" d="M33 6h14v11H33Z"/>
+    <path fill="#553525" d="M36 9h8v5h-8Z"/>
+  </symbol>
+  <symbol id="boots" viewBox="0 0 80 80" fill="currentColor" stroke="none">
+    <path d="M9 10h26l-5 29 6 5 12 5 1 10-20 1-11-4-7 1Z"/>
+    <path fill="#e2d8be" opacity=".21" d="M9 10h26l-1 5H15l3 18-5 10Z"/>
+    <path fill="#211d1b" d="M11 51h7l12 4h19v5H29l-12-4h-6Z"/>
+    <path d="M31 18h31l-6 31 10 7 8 4 1 10-9 4H49l-7-4h-9l-1-14 4-10Z"/>
+    <path fill="#100f12" opacity=".5" d="m40 25 9 27-5 9-9-9-3 4 4-10-5-28Zm12 24 4-21 5-3-5 24 10 7Z"/>
+    <path fill="#e3d6be" opacity=".3" d="M31 18h31l-1 5-25 2-2 6Zm12 43 14-4 15 4-7 3-12-2-6 3Z"/>
+    <path fill="#322522" d="m33 63 10 1 8 5h15l9-4v5l-9 4H49l-7-4h-9Z"/>
+    <path fill="#6a442a" d="m31 24 30-2-1 6-27 1Zm3 25 22-4 1 6-24 4Z"/>
+    <path fill="#c99c59" d="m42 47 8-2 2 7-9 2Z"/>
+  </symbol>
+  <symbol id="cloak" viewBox="0 0 80 80" fill="currentColor" stroke="none">
+    <path d="M17 19 26 9l13-4 13 3 12 9 3 16 7 31-11 2-5 8-20-6-17 5-5-7-11-1 7-27Z"/>
+    <path fill="#100e0d" opacity=".44" d="m56 15 8 2 3 16 7 31-11 2-5 8-11-3 2-13-7-31-21 46-5-7 10-34-13 15 13-24Z"/>
+    <path fill="#e6dcc2" opacity=".22" d="m17 19 9-10 13-4 13 3 12 9-19 8-25-1L5 65l7-27Zm14 8L21 73l-5-7Zm12-5 14 6 5 24-8-19 4 41-7-4Z"/>
+    <path fill="#161514" opacity=".76" d="m26 9 13-4 13 3-5 9-8 4-8-5Z"/>
+    <path fill="#bf995b" d="m38 20 6-2 4 5-1 6-7 1-4-4Z"/>
+  </symbol>
+  <g id="bark">
+    <path d="M5 30 39 6l3 5 7-3 8 10-7 30-32 17 3-15Z" class="edge" fill="#924a30"/>
+    <path d="m6 30 33-23 4 5-28 22 4 10Z" fill="#ad8055"/>
+    <path d="M17 41 52 15l-2 5 11-4 5 9-2 10 11 11-4 4 2 4-28 18-6-3-9 4-4-15Z" class="edge" fill="#8d543b"/>
+    <path d="m19 42 35-23-9 10-15 9-3 5 4 8Zm14 13 23-17-2 7-21 13Zm5 12 22-16 4 2Z" fill="#b37642"/>
+    <path d="m27 56 32-26m-25 33 11-8 4 1 16-12M23 40l-3-8 8-5 4 5" fill="none" stroke="#481f18" stroke-width="3"/>
+  </g>
+  <g id="ore">
+    <path d="m4 49 12-26 21-13 22 4 14 26-7 16-34 11-20-6Z" class="iron" fill="#485063"/>
+    <path d="m5 49 12-25 20-13-5 27Z" fill="#7b8991"/>
+    <path d="M17 24 36 11l21 4 9 13-18 3Z" fill="#b1b9af"/>
+    <path d="m15 58 10-11 7-21 13 2-9 16-8 16Zm26-3 8-7 10-20 11 4Z" fill="#5a8f78"/>
+    <path d="m13 56 15-29-7 22Zm17-24 4-8 10 4-8 1-5 13Zm22 11 6-17 7 4-6 2-6 10Z" fill="#ce8957"/>
+    <path d="m27 63 15-19 15-2 17 13-3 10-23 7Z" class="iron" fill="#373c45"/>
+    <path d="m29 62 14-17 13-2 15 12-22 1-6 9Z" fill="#929aa0"/>
+    <path d="m40 52 9-6 6 1-9 9Zm11 16 4-10 14-2-8 5Z" fill="#cd7c43"/>
+  </g>
+  <g id="wool">
+    <path d="M9 34Q7 21 23 20 29 3 48 12q18-1 18 17 15 11 4 24 0 15-19 13-10 12-29 0Q5 66 9 52-1 45 9 34Z" fill="#b4a78a" class="edge"/>
+    <path d="M10 37q7-13 18-9-3-5 5-12l8-4L28 12l-6 9-10 5Zm16 21q8-15 23-9-8-12-17-5-11 1-6 14Zm24-26q10-15 17 2-4-11-11-12Z" fill="#cfc7af"/>
+    <path d="M17 56q-1-12 10-14m16-27q12 2 8 12m-5 32q-6 3-13-2m23-3q12-1 8-14M22 23q-5 12 9 11" stroke="#b7a98e" stroke-width="3" fill="none"/>
+  </g>
+  <g id="wheat">
+    <use href="#corn" transform="rotate(-26 40 54) translate(0 6)"/>
+    <use href="#corn" transform="rotate(29 40 54) translate(0 5)"/>
+    <use href="#corn" transform="translate(0 2)"/>
+    <path d="m20 27 16 21-7-6ZM43 54l22-20-7 12Z" fill="#a8a248"/>
+    <path d="m31 47 18 1-3 10-13-1Z" class="edge" fill="#934726"/>
+    <path d="m31 49 16 6m-15 0 17-6" stroke="#c9aa72" stroke-width="2"/>
+  </g>
+  <g id="hide">
+    <path d="m30 5 18 2 1 11 12 3 10-8 6 12-12 8-5 10 8 10 7-3-2 18-18-6-11 2-5 10-7-11-15 5-10 4-3-16 12-7 2-12L3 26l8-12 14 9 7-7Z" fill="#653522" class="edge"/>
+    <path d="m32 8 13 2v11l13 5 12-9 3 7-10 7-7 13 10 13 6-3-1 10-13-7-17 3-4 7-4-10-14 6-9 6-3-11 11-6 4-17L6 26l5-8 12 9 12-9Z" fill="#8d543b"/>
+    <path d="M13 23 27 30l4-3-5 17-3 8-12 7 3 1 6-9 4-15Zm25-12 5 10 14 8-16-4-4 15 1-17Z" fill="#bb8755"/>
+    <path d="m48 25-7 19 4 12-12-7-3-15 5-9 1 14Z" fill="#6c2d21"/>
+  </g>
+  <g id="meat">
+    <path d="m5 47 12-20 29-15 17 2 10 16-5 16-23 18-19 5L7 60Z" class="edge" fill="#532b29"/>
+    <path d="m6 47 13-20 28-14 16 3 9 14-17 14-28 12Z" fill="#9d5144"/>
+    <path d="m11 43 21-13 11-12-4 14 11-3 12-11-6 14-25 14-8 2Z" fill="#76352f"/>
+    <path d="m14 35 4-8 28-15 17 2 4 7-12-4-17 4-6 5Zm31 13 15-7 11-12-1 8-12 8-15 6-5 6-15 3-14-8 17 3Z" fill="#c7987b"/>
+    <path d="M27 58 47 51 40 62 25 66ZM59 45l8-6-7 11-10 6Z" fill="#814136"/>
+    <path d="M40 28 26 40l-8 2 7-5Zm16 6-8 9-16 4Z" fill="#b47260"/>
+  </g>
+  <g id="pickaxe">
+    <path class="edge" fill="#865631" d="m9 65 48-56 8 7-48 56-7-1Z"/>
+    <path fill="#c2975f" d="m17 62 33-39 3 2-34 39Z"/>
+    <path class="edge" fill="#4b3326" d="m12 62 14-16 7 6-14 16Z"/>
+    <path class="iron" fill="#a25e40" d="m8 10 9-5 17 1 13 5 4-3 13 11-2 5 8 14 3 14-2 17-7-20-11-14-5 1-12-10 1-4-13-7Z"/>
+    <path fill="#e1a875" d="m9 10 9-4 16 1 12 5-4 5-15-6Zm51 16 8 12 3 13v14l-4-19-9-15Z"/>
+    <path fill="#59372d" d="m38 25 13-15 11 9-14 15Z"/>
+    <path fill="#c17b50" d="m39 24 12-13 4 3-12 13Z"/>
+  </g>
+  <g id="spear">
+    <path d="M4 70 48 24l7-10 22-12-11 22-10 7L9 76Z" fill="#734a31" class="edge"/>
+    <path d="m5 70 43-45 5-7 6 5L8 73Z" fill="#a5784a"/>
+    <path d="m53 17 12-9 10-4-11 19-3 2Z" fill="#ac7842"/>
+    <path d="m53 17 12-9 7-3-16 15Z" fill="#c59b65"/>
+    <path d="M62 11 77 2 68 18 63 17Z" fill="#5d3926"/>
+    <path d="m62 11 14-8-12 12Z" fill="#825838"/>
+    <path d="m49 21 4-5 10 9-5 4Zm-5 7 3-4 9 8-4 3ZM18 54l13-13 8 7-14 13Z" fill="#37281e"/>
+    <path d="m51 20 8 8m-13-1 7 6M21 53l10-9 5 4-11 10" fill="none" stroke="#74543b" stroke-width="2"/>
+    <path d="M15 62 8 71l5-9Zm30-31-9 9 4-7Z" fill="#bd9463"/>
+  </g>
+  <g id="campfire">
+    <use href="#kindling" transform="translate(-2 18)"/>
+    <use href="#kindling" transform="translate(11 17) rotate(36 38 35) scale(.83)"/>
+    <use href="#kindling" transform="translate(1 7)"/>
+    <path d="m20 34 3-15 6 9 9-22 5 18 10-8-1 10 8 6-12 6-12 10-7-12Z" fill="#b55e2c" class="edge"/>
+    <path d="m20 31 9-5 9-16 4 21 11-11-6 13-12 9Z" fill="#bc8848"/>
+    <path d="m25 34 17 24m-18-18 12 19m-6-29 16 24" stroke="#503121" stroke-width="5"/>
+    <path d="m25 34 17 24m-18-18 12 19m-6-29 16 24" stroke="#ba9d74" stroke-width="2"/>
+  </g>
+  <g id="cooked">
+    <path d="m6 50 9-22 20-15 20-5 15 7 6 15-4 16-25 19-24 6-12-8Z" class="edge" fill="#55281b"/>
+    <path d="m9 48 7-19 20-15 17-4 16 6 3 12-16 13-17 20-17 7Z" fill="#976844"/>
+    <path d="M9 47q14-32 31-8 7 14-11 25-14 9-20-4Z" stroke="#a37e55" stroke-width="3" fill="#7d4c37"/>
+    <path d="m10 48 11-9 10-2-6 4 9 10-13-4-5 7v-6Z" fill="#9d7055"/>
+    <path d="m29 22 14 5 8 13-11-10Zm9-6 15 5 6 11-12-8Zm12-3 10 3 8 9-12-6Z" fill="#572817"/>
+    <path d="m23 25 16-10 18-4-13 6Z" fill="#b98656"/>
+  </g>
+  <g id="bandage">
+    <path d="M14 38 35 12l27 6 7 12-8 16-4 8 18 8-14 10-20-8-23 5L8 55Z" class="edge" fill="#b4a78a"/>
+    <path d="M18 38 38 14l22 6-17 24-17-7Z" fill="#cdc4af"/>
+    <path d="M17 36q24-3 26 14l-5 14-16 6L8 54Z" class="edge" fill="#bcab8a"/>
+    <path d="M18 41q17-5 20 12-1 18-19 8-11-13 4-15 14 3 6 11-5 3-8-3" fill="none" stroke="#796248" stroke-width="3"/>
+    <path d="M46 58 60 39l-5 16 17 6-12 6Zm-7-37-8 10 4 5 7-7 5 4 6-7-7-3 4-6-5-1Z" fill="#b24432"/>
+    <path d="m44 57 15-17-4 14 15 7-10 6Z" fill="#ad9a7f"/>
+  </g>
+  <g id="boards">
+    <use href="#plank" y="13"/>
+    <use href="#plank" x="4" y="3"/>
+    <use href="#plank" x="1" y="-8"/>
+  </g>
+  <g id="handle">
+    <path d="m8 58 21-15 22-30 14-8 8 11-13 9-23 27-20 21-11-7Z" class="edge" fill="#976844"/>
+    <path d="m10 59 20-15 23-30 11-8-4 11-24 30-23 17Z" fill="#b58b56"/>
+    <path d="m44 42 19-21-3-3ZM17 65l15-12 8-11-20 18Z" fill="#804120"/>
+    <path d="M7 60l10-5 6 7-6 10-11-6Zm43-43 6-7 8 11-5 5Z" class="edge" fill="#74442d"/>
+    <path d="m11 59 7 8m-4-11 7 7M54 13l7 10" stroke="#b58c5f" stroke-width="2"/>
+  </g>
+  <g id="shield">
+    <path d="M40 3 54 6 66 14 74 26 77 40 74 54 66 66 54 74 40 77 26 74 14 66 6 54 3 40 6 26 14 14 26 6Z" class="edge" fill="#613923"/>
+    <path d="M40 6 53 9 64 16 71 27 74 40 71 53 64 64 53 71 40 74 27 71 16 64 9 53 6 40 9 27 16 16 27 9Z" fill="#3d291e" stroke="#b48351" stroke-width="2"/>
+    <path d="M8 40 11 28 19 17v46L11 52Zm54-23 7 11 3 12-3 12-7 11Z" fill="#805439"/>
+    <path d="m21 16 7-5 4-1v60l-4-1-7-5Z" fill="#a66f40"/>
+    <path d="m34 9 6-1 6 1v62l-6 1-6-1Z" fill="#895533"/>
+    <path d="m48 10 4 1 8 5v48l-8 5-4 1Z" fill="#98613a"/>
+    <path d="m16 28-1 17-2-6Zm9 2-1 16-1-10Zm26-5 2 7-1 15Zm4 21 3-15-1 18Z" fill="#643d27"/>
+    <path d="M14 18h52v6H14Zm0 38h52v6H14Z" fill="#412b22"/>
+    <path d="M17 21h4m38 0h4M17 59h4m38 0h4" stroke="#bfa371" stroke-width="3"/>
+    <path d="M35 28h10l7 7v10l-7 7H35l-7-7V35Z" fill="#43271c"/>
+    <path d="M36 30h8l6 6v8l-6 6h-8l-6-6v-8Z" fill="#ae7642"/>
+    <path d="m34 35 8-3 6 5v8l-6 3-9-4Z" fill="#75402c"/>
+    <path d="M31 38l5-8 7 2-7 3Z" fill="#c18d55"/>
+  </g>
+  <g id="charcoal">
+    <path d="m7 53 3-30 18-12 19 8 12 6 11 24-11 13-27 4Z" class="iron" fill="#171f29"/>
+    <path d="M11 23 28 12l15 8-17 6Zm20 7 15-10 14 7-9 9Zm-19-4 9 3-7 22Z" fill="#778292"/>
+    <path d="m26 28 12-7-4 32-13 2Zm18 7 6 3 12-8-7 16-13 8Z" fill="#383f50"/>
+    <path d="m22 62 16-18 16 3 8-9 13 8-4 16-23 9Z" class="iron" fill="#1c202b"/>
+    <path d="m25 61 15-16 15 6-10 6ZM55 49l7-9 10 7-10 4Z" fill="#596779"/>
+    <path d="m26 60 15-13 5 3Zm27 1 5-6 11-3-6 8Z" fill="#87929b"/>
+  </g>
+  <g id="ingot">
+    <path d="M5 47 14 28l38-19 20 7 4 18-41 29-30-9Z" class="iron" fill="#a45d40"/>
+    <path d="m14 29 38-18 17 6-37 18Z" fill="#d48c60"/>
+    <path d="m33 36 37-18 4 15-39 25Z" fill="#74402f"/>
+    <path d="M8 47 15 32l16 5 2 19Z" fill="#b9714b"/>
+    <path d="m15 29 16 6 39-18M33 36l1 19" fill="none" stroke="#e6b588" stroke-width="3"/>
+    <path d="m39 37 28-14-10 10-17 10Z" fill="#9c5b40"/>
+  </g>
+  <g id="sword">
+    <path d="M23 45 58 8l17-4-4 18-38 35Z" class="iron" fill="#a45d40"/>
+    <path d="m25 45 34-36 14-4-43 45Z" fill="#df986c"/>
+    <path d="m31 49 42-43-7 15Z" fill="#824733"/>
+    <path d="M34 53 69 21" stroke="#f3c796" stroke-width="3"/>
+    <path d="m6 65 18-18 9 8-19 19-8-2Z" class="edge" fill="#733b2e"/>
+    <path d="m11 61 2 10m2-14 3 10m3-15 2 9" stroke="#997459" stroke-width="2"/>
+    <path d="m15 30 10 4-2 5 18 18 6-2 4 10-11-1-7-9-11-9-8-8ZM3 66l7-3 7 7-5 7-8-4Z" class="edge" fill="#af8751"/>
+    <path d="m15 34 4 2 2 4 20 20 6-1" stroke="#c7a471" stroke-width="2" fill="none"/>
+  </g>
+  <g id="leather">
+    <path d="M6 45 40 20 69 32l4 19-21 16-30-3Z" class="edge" fill="#8d543b"/>
+    <path d="m7 44 32-22 31 11-26 20-19 7Z" fill="#945d39"/>
+    <path d="m11 38 33-26 15-1 10 9-3 11-34 27Z" class="edge" fill="#8d543b"/>
+    <path d="m12 39 33-26 14-1-36 28Z" fill="#ad7953"/>
+    <path d="M12 36q-15 19 15 27l10-8Q37 29 12 36Z" class="edge" fill="#b17b4a"/>
+    <path d="M28 56Q12 56 15 45q11-7 14 6l-5 1" fill="none" stroke="#75381d" stroke-width="4"/>
+    <path d="m34 20 6-5 10 1 8 9 2 9-6 5-2-10-9-8Z" class="edge" fill="#63301c"/>
+    <path d="m39 18 9 1 7 9" fill="none" stroke="#a7764a" stroke-width="2"/>
+    <path d="m47 59 13-8 10-12" stroke="#ba8f68" stroke-width="2" stroke-dasharray="4 3" fill="none"/>
+  </g>
+  <g id="straps">
+    <path d="M8 55q-7-22 4-39 28-16 37 0l15 38 8 3 4 12-15-3-19-34-18-5-5 31Z" class="edge" fill="#8d543b"/>
+    <path d="M18 23q22-19 36 9l19 13-5 11-18-10-9 22-27-6-6-14Z" class="edge" fill="#8d543b"/>
+    <path d="m12 46 9-22 14-6-8 20-2 14 9 7-3 4-15-5Z" fill="#6d301d"/>
+    <path d="M32 41 44 25l13 11-13 16Z" class="edge" fill="#af8751"/>
+    <path d="m37 40 8-10 8 6-4 6-5-3 3 5-3 3Z" fill="#5d3125"/>
+    <path d="M54 39 69 49M16 22l-3 14" stroke="#44221c" stroke-width="4" stroke-dasharray="3 4"/>
+    <path d="m14 17 12-5 9 1m-6 6-7 7-7 16" fill="none" stroke="#b89362" stroke-width="2"/>
+  </g>
+  <g id="armor">
+    <path d="M11 28 14 10l15-6 9 8 7-1 8-7 15 7 4 18-10 8-5 18 6 13-22 7-25-6 5-18-4-16Z" class="edge" fill="#8d543b"/>
+    <path d="M29 6 41 14 53 6 44 25l-5 8Z" fill="#40221c"/>
+    <path d="m30 8 8 22-9 5-13-10-2-9Zm22 1-9 22 9 5 15-11-1-11Z" fill="#c67c45"/>
+    <path d="m13 24 6 12 12 4 5 15-12-3 1-12-9-4Zm55 0-8 11-13 4-5 14 13-1-1-13 11-7Z" fill="#793321"/>
+    <path d="m16 15 14-6m21 0 15 7M22 29l7 4 6-3M49 34l10-3M21 65l18 5 20-5" stroke="#b28961" stroke-width="2" fill="none"/>
+    <path d="m36 26 9 6-10 5 10 6-10 5 10 6" stroke="#b88c60" stroke-width="2" fill="none"/>
+    <path d="M18 50q21 6 43 0v10q-21 7-42 0Z" class="edge" fill="#51251a"/>
+    <path d="M34 52h13v10H34Z" class="edge" fill="#af8751"/>
+    <path d="M37 55h7v4h-7Z" fill="#74432c"/>
+  </g>
+  <g id="yarn">
+    <path d="M8 48Q4 23 23 14q28-16 43 9l4 15q-1 26-24 27-25 9-38-17Z" class="edge" fill="#8d543b"/>
+    <path d="M12 40Q40 35 58 16m-47 32q29-6 53-27M12 54q32-4 54-28M18 59q34-8 50-25M25 63q22-5 39-19M15 25l9 10m-4-17 11 14m-4-17 10 14m-4-17 11 12m-3-13 10 10" stroke="#c1996e" stroke-width="3" fill="none"/>
+    <path d="M9 37q23-5 46-22M20 62q8-2 14 4 10 12 26-2l16-1" stroke="#88563b" stroke-width="5" fill="none"/>
+    <path d="M11 41q19-3 36-15m-30 21 18-6m2 28 10 3 12-7" stroke="#c7a578" stroke-width="2.5" fill="none"/>
+  </g>
+  <g id="thread" transform="rotate(29 40 40)">
+    <path d="M18 12 34 5l22 1 6 7-8 10v34l9 6-2 6-22 4-18-4-4-5 7-8V22Z" class="edge" fill="#976844"/>
+    <path d="M23 20q17 6 33 0l2 37q-15 12-37 0Z" class="edge" fill="#9f9a82"/>
+    <path d="M22 25q16 7 35 0m-35 5q14 9 35 0m-35 6q17 7 35 0m-35 6q16 8 35 0m-35 6q14 7 35 0m-35 6q14 8 35 0" stroke="#c0b394" stroke-width="3" fill="none"/>
+    <path d="M20 14q18-10 40 0-22 10-40 0Z" fill="#ba945c"/>
+    <ellipse cx="40" cy="13" rx="7" ry="3" fill="#512819"/>
+    <path d="M27 28q12 11 23 17 16 7 23 1" stroke="#ccbd99" stroke-width="2" fill="none"/>
+  </g>
+  <g id="cloth">
+    <path d="M8 35 42 12 68 20l6 35-26 13L8 54l-3-6Z" class="iron" fill="#3f6370"/>
+    <path d="m10 31 29-21 30 8 3 26-28 17L7 49Z" class="iron" fill="#627783"/>
+    <path d="m9 31 33-22 28 10-18 29Z" fill="#8fa1a1"/>
+    <path d="M7 32q17-9 40 9l25-22-5 23-14 17-11-7-22-7Z" class="iron" fill="#647881"/>
+    <path d="m10 32 22 2 15 7L69 23M12 50l33 11 27-14" stroke="#bfad81" stroke-width="3" fill="none"/>
+    <path d="m17 32 23-16 15 1 4 6-10 7Zm33 11 16-15-4 8Z" fill="#abb9b8"/>
+  </g>
+  <g id="flour">
+    <path d="M21 7q14 4 34-1l-8 16 14 11 9 23-3 10-17 6-32-3L9 61l2-19 18-20Z" class="edge" fill="#b4a78a"/>
+    <path d="M24 16l12 8-13 19-10 8 6-16 12-14Zm9 9 8 16 4-16 15 15-6-7-2 21-2-15-15-13Z" fill="#907150"/>
+    <path d="m28 16 21 1-1 8-21-2Z" class="edge" fill="#9c5128"/>
+    <path d="m28 19 18 3m-5-5 11 4 7 14" stroke="#b08a55" stroke-width="2" fill="none"/>
+    <path d="M14 54q2-12 12-15l-5 13 4 9 17 3-16 2-11-4Z" fill="#c7b597"/>
+    <path d="M37 43h12l1 14-8 4-8-6Z" fill="#916442"/>
+    <path d="m36 45 6 6 6-6m-12 5 6 6 6-6m-6-7v16" fill="none" stroke="#b39566" stroke-width="2"/>
+  </g>
+  <g id="bread">
+    <path d="M5 50Q10 23 34 14 61 4 72 26l3 14-13 17-25 12-19-3Z" class="edge" fill="#955025"/>
+    <path d="M6 48q5-21 27-32Q64 3 73 28L54 49 30 61l-15-1Z" fill="#976844"/>
+    <path d="M15 41q21-4 25 14L25 46Zm9-14q20-2 29 17L35 32Zm14-10q23-1 27 16L53 22Z" fill="#c3a46f"/>
+    <path d="m13 44 19 5 6 8-8-5Zm10-14 19 6 10 11-14-9Zm14-10 20 6 7 10-12-9Z" fill="#8e421b"/>
+    <path d="m20 63 12 1 22-9m11-14 7-9" stroke="#a07652" stroke-width="2" fill="none"/>
+  </g>
+</svg>

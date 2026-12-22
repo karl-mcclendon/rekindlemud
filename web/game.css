@@ -1,0 +1,332 @@
+#game {
+  --inset: clamp(12px, 1.1vw, 18px);
+  --bottom: max(var(--inset), env(safe-area-inset-bottom));
+  --top: max(var(--inset), env(safe-area-inset-top));
+  --badge-height: 54px;
+  --bar-height: 32px;
+  --outline: -1px -1px 1px #070603, 1px -1px 1px #070603, -1px 1px 1px #070603, 1px 1px 1px #070603, 0 2px 4px #000;
+  position: fixed;
+  overflow: hidden;
+  isolation: isolate;
+  inset: 0;
+  background: #101c24;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#game[inert], #game[inert] * { visibility: hidden !important }
+#world, .vignette, #labels { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none }
+#world { cursor: url(/pointer.svg) 1 1, default }
+.vignette {
+  --journal-shade: #06070793;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 495px 180px at left bottom, var(--journal-shade), transparent),
+    radial-gradient(ellipse 80% 78% at center, transparent 50%, #06090a66 100%);
+}
+.vignette:has(~ #journal #composer[hidden]) { --journal-shade: transparent }
+#labels { pointer-events: none; overflow: hidden; isolation: isolate }
+#action-marker {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  filter: drop-shadow(0 1px 1px #100f0b);
+}
+#action-marker svg { display: block; width: 20px; height: 20px }
+#action-marker.working svg { fill: #e7bb68 }
+.nametag, .speech {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  text-shadow: var(--outline);
+  font: bold 13px/1.25 Tahoma, Arial, sans-serif;
+  padding: 2px 5px;
+  color: #f7edda;
+  width: max-content;
+  max-width: 200px;
+}
+.traveler { color: #b4d7dc; overflow: hidden }
+.quarry {
+  box-shadow: 0 1px #21100b;
+  background: linear-gradient(to right, #ca5441 var(--hp), #3e2e28 var(--hp)) bottom / 100% 3px no-repeat;
+  padding-bottom: 6px;
+}
+.nametag.villager {
+  opacity: 0;
+  pointer-events: none;
+  color: #ecd49d;
+  max-width: min(270px, 70vw);
+  min-height: 24px;
+}
+.nametag.villager.revealed { opacity: 1; pointer-events: auto }
+.villager.revealed::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  width: 36px;
+  height: 14px;
+}
+.villager span { overflow: hidden; text-overflow: ellipsis }
+.villager:hover, .villager:focus-visible { color: #fff4cc }
+@media (pointer: coarse) { .nametag.villager { min-height: 36px } }
+.speech {
+  max-width: min(70vw,260px);
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: block;
+  text-align: center;
+  border: 0;
+  font: 16px/1.25 Georgia, serif;
+  padding: 4px 7px;
+  color: #fff7df;
+}
+.plaque {
+  background: var(--metal);
+  border: 1px solid #817051;
+  box-shadow: 0 0 0 1px #0b0b09, 0 2px 4px #0006, inset 0 0 0 1px #0c0d0e, inset 0 2px #b9b7a52e;
+}
+#hud {
+  display: flex;
+  gap: 8px;
+  position: absolute;
+  align-items: start;
+  pointer-events: none;
+  left: var(--inset);
+  right: var(--inset);
+  top: var(--top);
+  justify-content: space-between;
+}
+#hud > button { pointer-events: auto }
+#profile {
+  height: var(--badge-height);
+  padding: 0 14px 0 6px;
+  gap: 8px;
+  color: var(--cream);
+  border-image: url(/frame.svg) 16 / 10px;
+}
+#profile:hover, #profile[aria-expanded=true] { filter: brightness(1.16) }
+#profile img { width: 32px; flex: none; filter: saturate(.55) }
+.condition { display: grid; gap: 4px; text-align: left; min-width: min(122px, 30vw) }
+.gauge {
+  display: block;
+  background: #130f0c;
+  box-shadow: 0 0 0 1px #060808, 0 1px 0 1px #534939;
+}
+.gauge i {
+  display: block;
+  height: 4px;
+  background: linear-gradient(#ce694f, #a33626 60%, #8e2c1d);
+  transform: scaleX(var(--fill, 1));
+  transform-origin: left;
+  transition: transform .16s ease-out;
+}
+#stamina i { height: 3px; background: linear-gradient(#b3bd8b, #648553) }
+#profile.wounded { filter: drop-shadow(0 1px 5px #9f2f21) }
+#work-progress {
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  bottom: 28%;
+  transform: translateX(-50%);
+  font: 600 14px/1.4 var(--serif);
+  color: var(--cream);
+  text-align: center;
+  min-width: 155px;
+  text-shadow: var(--outline);
+  background: linear-gradient(90deg, transparent, #0e0f10a6 20% 80%, transparent);
+  padding: 7px 17px;
+}
+#work-progress i {
+  display: block;
+  margin-top: 5px;
+  height: 3px;
+  background: #dfbd79;
+  box-shadow: 0 0 0 1px #100c08;
+  transform-origin: left;
+}
+#player-name {
+  display: block;
+  max-width: 185px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 16px/1.2 var(--serif);
+  letter-spacing: .02em;
+  text-shadow: 0 1px #070707;
+}
+#hall-floor {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 600 14px/1.4 var(--serif);
+  color: #ffe4a9;
+  text-shadow: 0 1px 3px #060c13, 0 1px 7px #060c13;
+}
+#actions { display: flex; flex-direction: column; align-items: end; gap: 5px; position: absolute; right: var(--inset); bottom: var(--bottom); pointer-events: none }
+#actions button { padding: 0 10px; min-height: 30px; font-size: 13px; color: var(--cream); pointer-events: auto }
+#actions button:is(:hover,:focus-visible) { border-color: var(--gold) }
+#stairs { gap: 6px }
+#stairs svg { color: var(--gold); width: 15px; height: 15px }
+#stairs.descending svg { transform: rotate(180deg) }
+#journal {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  left: var(--inset);
+  bottom: var(--bottom);
+  width: min(405px, 43vw);
+  pointer-events: none;
+  opacity: .88;
+  transition: opacity .16s;
+}
+#journal:has(#composer[hidden]) { max-width: var(--bar-height) }
+#journal.expanded, #journal:has(:focus-visible), #journal:active { opacity: 1 }
+@media (hover: hover) {
+  #journal:hover { opacity: 1 }
+  #journal-bar button:hover { background-color: #e7be741a; color: var(--cream) }
+}
+#log {
+  max-height: min(137px, 22vh);
+  overflow: hidden;
+  padding: 1px 5px;
+  font: 13px/1.4 var(--mono);
+  margin-bottom: 6px;
+  color: #f2ecdb;
+  overflow-wrap: anywhere;
+  text-shadow: var(--outline);
+  scrollbar-width: thin;
+}
+#log p + p { margin-top: 2px }
+#journal:not(.expanded) #log.overflow { mask-image: linear-gradient(transparent, black 17px) }
+#log .look { color: #f6eddb; white-space: pre-wrap; text-wrap: pretty }
+#log .system { color: #e6c68e }
+#log .global strong, #log .say strong { color: #aed8dc; font-weight: 400 }
+#log .resident strong { color: #e5c583 }
+#log button {
+  display: block;
+  padding: 2px 0;
+  color: #e7c27f;
+  text-shadow: inherit;
+  text-decoration: underline;
+  text-decoration-color: #c4a67599;
+  text-underline-offset: 2px;
+  pointer-events: auto;
+}
+#log button:hover { color: var(--cream) }
+#journal:not(.expanded) #log p:not(:last-child) button { display: none }
+#log .emote { color: #efd193; font-style: italic }
+#log .gain { color: #bed8a7 }
+#log .error { color: #ffc4a4; margin: 0 }
+#journal-bar {
+  pointer-events: auto;
+  display: flex;
+  flex: none;
+  height: var(--bar-height);
+  background: linear-gradient(#171b1cfa, #101212ed);
+  border-color: #9d8964a8;
+}
+#journal-bar:focus-within { border-color: var(--gold) }
+#journal-bar button { width: calc(var(--bar-height) - 2px); height: 100%; flex: none; outline-offset: -3px }
+#journal-bar svg { width: 16px; height: 16px }
+#toggle-journal[aria-expanded=true] { border-right: 1px solid var(--rule) }
+#composer { flex: 1; min-width: 0; display: flex; align-items: center; padding-left: 9px }
+#command {
+  font: 13px/1.4 var(--mono);
+  color: var(--cream);
+  text-overflow: ellipsis;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#command::placeholder { color: #ccc1a7 }
+#command:placeholder-shown + button { visibility: hidden }
+#expand-log { border-left: 1px solid var(--rule) }
+#expand-log[aria-expanded=true] svg { transform: rotate(180deg) }
+.expanded #log {
+  background: #111516ec;
+  border: 1px solid #736044;
+  box-shadow: var(--inset-shadow);
+  padding: 10px;
+  pointer-events: auto;
+  overflow: auto;
+  height: 48dvh;
+  max-height: 48dvh;
+  user-select: text;
+  -webkit-user-select: text;
+  text-shadow: none;
+}
+#alerts {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  width: max-content;
+  max-width: 70vw;
+  color: #c2dea9;
+  text-shadow: var(--outline);
+  text-align: center;
+  font: bold 14px/1.3 Tahoma, Arial, sans-serif;
+}
+#alerts:empty { display: none }
+#alerts.warning { color: #f6c896 }
+@media (pointer: coarse) {
+  #game { --bar-height: 40px }
+  #command { font-size: 16px }
+}
+@media (max-width: 745px) {
+  #game { --inset: 12px }
+  #profile { padding-inline: 7px 11px; gap: 7px }
+  #profile img { width: 32px }
+  #player-name { max-width: 140px; font-size: 15px }
+  #hall-floor { top: 56px; font-size: 12px }
+  #log { max-height: min(17dvh,122px); margin-bottom: 9px; font-size: 12px }
+  #journal { width: calc(100vw - var(--inset) * 2) }
+  #actions { bottom: calc(var(--bottom) + 146px) }
+  #game:has(#actions > :not([hidden])) #journal:not(.expanded) #log { max-height: 74px }
+  #actions button { min-height: 38px; padding: 0 12px; font-size: 13px }
+  #actions #stairs { min-height: 44px }
+  #game:has(#journal.expanded) #stairs { display: none }
+  .nametag { font-size: 12px; gap: 4px; padding: 4px 6px }
+  #alerts { font-size: 13px; top: max(18%, calc(var(--top) + 122px)) }
+}
+@media (max-height: 650px) and (orientation: portrait) {
+  #actions:has(#stairs:not([hidden])) { bottom: calc(var(--bottom) + 60px) }
+  #game:has(#stairs:not([hidden])) #journal:not(.expanded) #log { margin-bottom: 70px; max-height: 38px; line-height: 1.5 }
+}
+@media (max-width: 355px) {
+  #game { --inset: 8px }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  #game { --inset: 9px }
+  #log { max-height: 16vh }
+  #journal { width: clamp(310px, 46vw, 460px) }
+  #actions { bottom: var(--bottom) }
+  #alerts { top: 96px }
+}
+@media (max-width: 540px) and (orientation: landscape) {
+  #actions { bottom: calc(var(--bottom) + 52px) }
+  #journal { width: calc(100vw - var(--inset) * 2) }
+  #game:has(#actions > :not([hidden])) #journal:not(.expanded) #log { margin-bottom: 60px; max-height: 20px }
+}
+@media (max-height: 650px) and (orientation: portrait), (max-width: 540px) and (orientation: landscape) {
+  #game:has(#halt:not([hidden]) + #stairs:not([hidden])) #journal:not(.expanded) #log { max-width: calc(100vw - 146px) }
+}
+#journal-bar #gm-open { margin: 0 8px 0 -9px; border-right: 1px solid var(--rule); width: 40px; font: 600 13px var(--serif) }
+#gm { width: min(525px,94vw); padding: 19px 22px; margin: 18vh auto auto; }
+#gm::backdrop { background: #02060852 }
+#gm h2 { font-size: 16px; margin: 0 0 14px }
+#gm-form { display: flex; height: 36px; background: #0e1213; border: 1px solid var(--rule) }
+#gm-form:focus-within { border-color: var(--gold) }
+#gm-input { padding-inline: 10px; font: 14px var(--mono); user-select: text }
+#gm-form button { padding-inline: 14px; border-left: 1px solid var(--rule) }
+#gm-form button:disabled { opacity: .5; cursor: default }
+#gm-options { max-height: min(33vh,225px); overflow-y: auto }
+#gm-options button { width: 100%; justify-content: start; border-bottom: 1px solid var(--rule); padding: 7px 10px; color: var(--cream); font: 14px var(--mono) }
+#gm-options button:is([aria-selected=true],:hover) { background: #c4a67524; color: #ffe4ae }
+#gm-hint { font-size: 13px; color: #cac2ad; margin-top: 12px; white-space: pre-wrap }

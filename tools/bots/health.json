@@ -1,0 +1,11 @@
+{
+  "scenario": "health",
+  "mode": "in-process",
+  "players": 500,
+  "seconds": 12,
+  "seed": 70236105,
+  "limits": {
+    "tick_ms.p95": {"warn": 50},
+    "scheduled.missed": {"warn": 0}
+  }
+}

@@ -1,0 +1,122 @@
+from pathlib import Path
+import os
+import sys
+import tempfile
+from unittest.mock import patch
+
+from playwright.sync_api import expect
+
+from fixture import ROOT, serve
+
+sys.path.insert(0, str(ROOT / "tools"))
+from roles import submit
+
+
+def check_staff(browser, output):
+    with tempfile.TemporaryDirectory(dir="/tmp") as directory:
+        path = Path(directory) / "staff.sock"
+        with patch.dict(os.environ, REKINDLEMUD_STAFF_SOCKET=str(path)), serve(Path(directory)) as url:
+            context = browser.new_context(base_url=url, viewport={"width": 1440, "height": 900})
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            credentials = {"email": "admin@example.test", "password": "Private-test-00099"}
+            request = context.request
+            account = request.post("/api/register", data=credentials).json()["accountId"]
+            page.goto("/")
+            expect(page.locator("#roster code")).to_have_text(account)
+            expect(page.locator("#admin-link")).to_be_hidden()
+            submit(path, account, "admin", "", "12345", "10")
+            assert request.post("/api/login", data=credentials).ok
+            for i, name in enumerate(["Orin", "Brynn", "Tobin Reed", "Signe", "Aldric"]):
+                avatar = dict(slot=i, name=name, skin=i, style=i % 3, cloak=i % 3)
+                assert request.post("/api/character", data=avatar).ok
+            page.reload()
+            expect(page.locator("#slots")).to_have_attribute("aria-busy", "false")
+            expect(page.locator(".slot")).to_have_count(5)
+            expect(page.locator("#admin-link")).to_be_visible()
+
+            def capture(active, name):
+                for width, height in [(1440, 900), (1024, 640)]:
+                    active.set_viewport_size(dict(width=width, height=height))
+                    active.evaluate("document.fonts.ready")
+                    active.wait_for_timeout(350)
+                    active.screenshot(path=output / f"staff-{name}-{width}.png")
+                    assert active.evaluate("document.body.scrollWidth <= innerWidth")
+                active.set_viewport_size(dict(width=1440, height=900))
+
+            capture(page, "roster")
+            with page.expect_popup() as opened:
+                page.locator("#admin-link").click()
+            audit = opened.value
+            expect(audit.locator("tbody tr")).to_have_count(1)
+            page.bring_to_front()
+            page.locator(".slot").last.locator(".choose").click()
+            page.get_by_role("button", name="I understand").click()
+            expect(page.locator("#player-name")).to_have_text("[GM] Aldric", timeout=35000)
+            expect(page.locator("#game")).to_have_js_property("inert", False, timeout=35000)
+            page.keyboard.press("F2")
+            field = page.locator("#gm-input")
+            expect(field).to_be_focused()
+            field.fill("set ski")
+            field.press("Tab")
+            expect(page.locator("#gm-options")).to_contain_text("self")
+            field.press("Tab")
+            field.press_sequentially("Min")
+            field.press("Tab")
+            field.press_sequentially("80.5")
+            field.press("Enter")
+            expect(page.locator("#log")).to_contain_text("[GM] Aldric changed your Mining from 0.0 to 80.5.")
+            page.keyboard.press("i")
+            expect(page.locator("#wardrobe")).to_be_visible()
+            capture(page, "inventory")
+            page.keyboard.press("Escape")
+            page.locator("#gm-open").click()
+            field.fill("set stat self ")
+            expect(page.locator("#gm-options")).to_contain_text("Dexterity")
+            capture(page, "palette")
+            field.press("Escape")
+            page.keyboard.press("Escape")
+            expect(page.locator("#settings code")).to_have_text(account)
+            capture(page, "settings")
+            audit.bring_to_front()
+            audit.reload()
+            expect(audit.locator("tbody tr")).to_have_count(2)
+            capture(audit, "audit")
+            audit.get_by_role("searchbox").fill("Aldric")
+            audit.get_by_role("button", name="Search").click()
+            expect(audit.locator("tbody tr")).to_have_count(1)
+            expect(audit.locator("tbody")).to_contain_text("Set Mining")
+            visitor = browser.new_context(base_url=url)
+            credentials["email"] = "player@example.test"
+            assert visitor.request.post("/api/register", data=credentials).ok
+            avatar = dict(slot=0, name="Kara Reed", skin=1, style=1, cloak=1)
+            assert visitor.request.post("/api/character", data=avatar).ok
+            target = visitor.new_page()
+            target.goto("/")
+            target.locator(".slot").first.locator(".choose").click()
+            target.get_by_role("button", name="I understand").click()
+            expect(target.locator("#player-name")).to_have_text("Kara Reed", timeout=35000)
+            expect(target.locator("#game")).to_have_js_property("inert", False, timeout=35000)
+            target.keyboard.press("F2")
+            expect(target.locator("#gm")).to_be_hidden()
+            page.bring_to_front()
+            page.keyboard.press("Escape")
+            expect(page.locator("#settings")).to_be_hidden()
+            for level in (40, 100, 10):
+                for stat in ("Strength", "Intelligence", "Dexterity"):
+                    page.keyboard.press("F2")
+                    field.fill("set stat Kar")
+                    expect(page.locator("#gm-options")).to_contain_text("Kara Reed")
+                    field.press("Tab")
+                    expect(field).to_have_value('set stat "Kara Reed" ')
+                    field.press_sequentially(f"{stat} {level}")
+                    field.press("Enter")
+                    expect(target.locator("#log p").last).to_contain_text(f"[GM] Aldric changed your {stat}")
+                    expect(target.locator("#log p").last).to_contain_text(f" to {level}.")
+            visitor.close()
+            audit.bring_to_front()
+            submit(path, account, "gm", "", "12345", "11")
+            expect(audit).to_have_url(url + "/", timeout=12000)
+            assert not errors, errors
+            context.close()

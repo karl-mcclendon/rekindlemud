@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest a change to the game, server or map editor.
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Describe the goal and where the current game or tools fall short.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a successful result look like?
+      description: Give an example from the perspective of a player, world builder or server operator.

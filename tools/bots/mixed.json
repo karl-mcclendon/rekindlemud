@@ -1,0 +1,10 @@
+{
+  "scenario": "mixed",
+  "mode": "in-process",
+  "players": 50,
+  "seconds": 90,
+  "seed": 70236105,
+  "mix": {"miner": 3, "lumberjack": 3, "fighter": 1, "wanderer": 2, "idle": 1},
+  "behavior": {"think_ticks": 10, "sell_at": 1, "starting_skill": 500, "starting_coins": 0},
+  "limits": {"tick_ms.p95": {"warn": 50}}
+}

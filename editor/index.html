@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10181e">
+  <link rel="icon" href="/mark.svg">
+  <title>Map editor · RekindleMUD</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.ts"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true">
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M4 10h10a6 6 0 0 1 6 6v3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4M4 16l4 4"/></symbol>
+    <symbol id="i-preview" viewBox="0 0 24 24"><path d="m12 2 10 5v10l-10 5-10-5V7zm0 20V12l10-5M12 12 2 7"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z" fill="currentColor"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.25 8.25 0 1 1 .9 6.4"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M9 3v18m6-18v18M3 9h18M3 15h18"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-spawn" viewBox="0 0 24 24"><path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="3"/></symbol>
+    <symbol id="i-erase" viewBox="0 0 24 24"><path d="m8 20-6-6L14 2l8 8-10 10H8Zm-2-10 8 8m-3 2h10"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 6h8m4 0h6M3 12h3m4 0h11M3 18h10m4 0h4"/><circle cx="13" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></symbol>
+  </svg>
+  <header>
+    <img src="/mark.svg" width="45" height="38" alt="">
+    <h1>RekindleMUD</h1>
+    <span class="subtitle">Map editor</span>
+    <button id="undo" title="Undo (⌘ Z)" aria-label="Undo" disabled><svg><use href="#i-undo"/></svg></button>
+    <button id="redo" title="Redo (⇧ ⌘ Z)" aria-label="Redo" disabled><svg><use href="#i-undo"/></svg></button>
+  </header>
+  <div id="save-error" role="alert" hidden>
+    <span id="failure"></span>
+    <button id="retry">Retry</button>
+  </div>
+  <main hidden>
+    <aside aria-label="Paint tools">
+      <button id="settings" aria-label="Map settings" title="Name and size">
+        <span><strong id="name"></strong><small id="dimensions"></small></span>
+        <svg><use href="#i-settings"/></svg>
+      </button>
+      <div class="segment" id="jump" role="group" aria-label="Jump to tools">
+        <button data-go="ground-tools">Land</button>
+        <button data-go="wilderness">Wilds</button>
+        <button data-go="town">Town</button>
+        <button data-go="actors">Spawns</button>
+      </div>
+      <section id="ground-tools">
+        <div class="segment" id="layers" role="group" aria-label="Terrain">
+          <button data-layer="surface" aria-pressed="true">Surface</button>
+          <button data-layer="height" aria-pressed="false">Height</button>
+        </div>
+        <div id="surface-tools">
+          <div class="palette" id="terrain"></div>
+          <div id="terrain-modes" class="segment" role="group" aria-label="Terrain connections">
+            <button data-mode="auto" title="Connect nearby terrain automatically">Auto</button>
+            <button data-mode="path" title="Join diagonal steps along your stroke">Path</button>
+            <button data-mode="corners" title="Edit individual terrain intersections">Corners</button>
+          </div>
+          <div id="corner-tools" hidden>
+            <div class="segment" role="group" aria-label="Corner shape">
+              <button data-corner="join" title="Connect the selected terrain across the corner">Join dirt</button>
+              <button data-corner="square" title="Keep all four tile corners square">Square</button>
+              <button data-corner="reset" title="Restore the automatic connection">Reset</button>
+            </div>
+            <p id="corner-help">Choose a terrain, then click a dot to join it across that corner.</p>
+          </div>
+        </div>
+        <div id="height-tools" hidden>
+          <div class="palette" role="group" aria-label="Height tools">
+            <button data-height="raise" title="Raise terrain by one step per stroke"><svg viewBox="0 0 48 30"><path class="slope" d="M2 25H7L17 18 24 16 31 18 41 25H46V28H2Z"/><path class="guide" d="M4 25H44"/><path d="M24 12V2M19.5 6.5 24 2l4.5 4.5"/></svg>Raise</button>
+            <button data-height="lower" title="Lower terrain by one step per stroke"><svg viewBox="0 0 48 30"><path class="slope" d="M2 16H8L18 24 24 26 30 24 40 16H46V28H2Z"/><path class="guide" d="M6 16H42"/><path d="M24 2V13M19.5 8.5 24 13l4.5-4.5"/></svg>Lower</button>
+            <button data-height="smooth" title="Soften changes in slope"><svg viewBox="0 0 48 30"><path class="guide" d="M2 22 10 10 17 16 24 4 33 16 37 9 46 22"/><path class="slope" d="M2 22C9 21 13 12 24 12S39 21 46 22V28H2Z"/></svg>Smooth</button>
+            <button data-height="level" title="Match a height or level a building and its entrance"><svg viewBox="0 0 48 30"><path class="guide" d="M5 24 15 12 20 9 27 3 35 16 44 24"/><path class="slope" d="M2 25H6L15 15H33L42 25H46V28H2Z"/><path d="M4 15H44"/></svg>Level</button>
+          </div>
+          <div class="row">
+            <label>Step<input type="number" id="height-step" min="0.05" max="2" step="0.05" value="0.25" aria-label="Height step"></label>
+            <label hidden>Strength<select id="height-strength" aria-label="Smoothing strength">
+              <option>25%</option><option selected>50%</option><option>75%</option><option>100%</option>
+            </select></label>
+            <label hidden>Target<input type="number" id="height-target" step="0.01" value="0" aria-label="Target height"></label>
+            <button id="height-sample" aria-pressed="false" title="Click a corner to sample its height (Alt-click)" hidden>Sample</button>
+          </div>
+          <label class="check"><input type="checkbox" id="contours" checked>Contours</label>
+          <div class="row"><h2>West to east</h2><small id="profile-row"></small></div>
+          <canvas id="profile" aria-label="Elevation along the selected row"></canvas>
+        </div>
+      </section>
+      <section id="wilderness">
+        <h2>Wilderness</h2>
+        <div class="palette" id="objects"></div>
+        <div class="row">
+          <label>Density %<input type="number" id="density" min="1" max="100" value="100"></label>
+          <label>Seed<input type="number" id="seed" min="0" max="999999" value="1"></label>
+        </div>
+        <p>Below 100%, scatter on empty grass only.</p>
+      </section>
+      <section id="town">
+        <h2>Buildings</h2>
+        <div class="palette" id="buildings"></div>
+        <h2>Details</h2>
+        <div class="palette" id="details"></div>
+        <h2>Crafting and resources</h2>
+        <div class="palette" id="sites"></div>
+      </section>
+      <section id="actors">
+        <h2>Spawns</h2>
+        <button data-tool="spawn" title="Set player arrival point or drag an arrival area"><svg><use href="#i-spawn"/></svg>Player start<small id="spawn"></small></button>
+        <div class="segment" id="species">
+          <button data-tool="villager">Villager</button>
+          <button data-tool="deer">Deer</button>
+          <button data-tool="bear">Bear</button>
+        </div>
+        <div id="spawn-options" hidden>
+          <div class="row">
+            <label>Name<input type="text" id="spawn-name" maxlength="40" required></label>
+            <label>Count<input type="number" id="spawn-count" value="1" min="1" max="12" required></label>
+          </div>
+          <div class="row">
+            <button id="area">Area</button>
+            <button id="range">Range</button>
+            <button id="delete-spawn">Delete</button>
+          </div>
+        </div>
+        <p id="spawn-help">Choose a spawn and click or drag on the map. Select a group below to edit it.</p>
+        <h2 id="population"></h2>
+        <div id="groups"></div>
+      </section>
+    </aside>
+    <article>
+      <nav aria-label="Editor controls">
+        <div class="segment" id="modes" role="group" aria-label="Editor mode">
+          <button id="paint" aria-pressed="true"><svg><use href="#i-edit"/></svg>Paint</button>
+          <button id="preview" aria-pressed="false"><svg><use href="#i-preview"/></svg>3D preview</button>
+          <button id="game" aria-pressed="false" title="Play this map"><svg><use href="#i-play"/></svg>Game</button>
+        </div>
+        <label id="play-origin">
+          <span>Start at</span>
+          <select id="play-from" aria-label="Game starting location" title="Choose where to start or restart the game">
+            <option value="spawn" selected>Player spawn</option>
+            <option value="view">View center</option>
+          </select>
+        </label>
+        <div id="map-tools">
+          <button id="zones" title="Show spawn areas and movement ranges" aria-pressed="false">Spawns</button>
+          <button id="access" title="Check walkable land and entrances" aria-pressed="false">Access</button>
+          <button id="grid" title="Toggle grid (G)" aria-pressed="true"><svg><use href="#i-grid"/></svg>Grid</button>
+          <button id="out" title="Zoom out" aria-label="Zoom out"><svg><use href="#i-minus"/></svg></button>
+          <button id="fit" title="Fit map" aria-label="Fit map"><svg><use href="#i-fit"/></svg></button>
+          <button id="in" title="Zoom in" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button>
+        </div>
+        <div id="play-actions">
+          <button id="restart-game" title="Restart from the selected location"><svg><use href="#i-restart"/></svg>Restart</button>
+          <button id="stop-game" title="Stop playing and return to Paint"><svg><use href="#i-stop"/></svg>Stop</button>
+        </div>
+      </nav>
+      <div id="brushbar" class="row">
+        <strong id="current"></strong>
+        <div id="shapes" class="segment" role="group" aria-label="Shape">
+          <button data-shape="brush" title="Freehand">Brush</button>
+          <button data-shape="line" title="Straight line">Line</button>
+          <button data-shape="rect" title="Filled rectangle">Rect</button>
+          <button data-shape="ellipse" title="Filled ellipse">Ellipse</button>
+        </div>
+        <div id="sizes" class="segment" role="group" aria-label="Brush size">
+          <button aria-pressed="true">1</button><button>3</button><button>5</button>
+          <button>9</button><button>15</button><button>31</button>
+        </div>
+        <label id="direction">Facing
+          <select id="facing">
+            <option value="0">↓ South</option>
+            <option value="1">→ East</option>
+            <option value="2">↑ North</option>
+            <option value="3">← West</option>
+          </select>
+        </label>
+        <button data-tool="erase" title="Remove objects or right-click on the map"><svg><use href="#i-erase"/></svg>Erase</button>
+      </div>
+      <div id="viewport">
+        <div id="report" hidden>
+          <output id="summary"></output>
+          <label class="check" title="Highlight reachable tiles with all eight neighbors open in cyan">
+            <input type="checkbox" id="clearance">Show 3×3 clearance
+          </label>
+          <button id="thin" title="Open narrow routes through wilderness objects to isolated land. Undo reverses the whole edit.">Thin woods</button>
+        </div>
+        <canvas id="board" aria-label="Editable map"></canvas>
+        <canvas id="scene" aria-label="Game preview" hidden></canvas>
+      </div>
+      <footer><span id="location"></span><span id="hint">Drag to paint · Space + drag to pan · Scroll to zoom</span></footer>
+    </article>
+  </main>
+  <output id="notice" role="alert" hidden></output>
+  <dialog>
+    <form>
+      <h3>Map settings</h3>
+      <label>World name<input id="title" required maxlength="48"></label>
+      <div class="row">
+        <label>Width<input id="width" type="number" required></label>
+        <label>Height<input id="height" type="number" required></label>
+      </div>
+      <p><span id="size-limits"></span> tiles per side. Resizing adds grass or crops the east and south edges.</p>
+      <label class="check"><input type="checkbox" id="blank">New blank map</label>
+      <p>Clear all tiles, objects and spawns. Start on grass in the center.</p>
+      <output id="error"></output>
+      <div class="row">
+        <button type="button" id="cancel">Cancel</button>
+        <button class="primary">Apply changes</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

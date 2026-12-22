@@ -1,0 +1,50 @@
+#game { --minimap-size: clamp(88px, min(30vw, 27dvh), 160px) }
+#show-map {
+  --rim: clamp(3px, var(--minimap-size) / 16, 9px);
+  --trim: #82704e;
+  position: relative;
+  flex: none;
+  width: var(--minimap-size);
+  height: var(--minimap-size);
+  padding: var(--rim);
+  border-radius: 50%;
+  background:
+    repeating-linear-gradient(118deg, #080b0a24 0 1px, transparent 1px 3px),
+    conic-gradient(#616158, #313533 18%, #464742 27%, #1c201f 43%, #353632 61%, #51544e 79%, #727267 92%, #616158);
+  box-shadow: 0 0 0 1px #10100e, 0 2px 5px #08090899, inset 0 1px #c7bfa566, inset 0 -1px #0b0c0bbd;
+}
+#show-map::before, #show-map::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+#show-map::before {
+  inset: calc(var(--rim) * .36);
+  background:
+    repeating-conic-gradient(from -.75deg, #b39d71 0 1.5deg, transparent 1.5deg 45deg),
+    radial-gradient(closest-side, #171a19 calc(100% - var(--rim) * .4), transparent 100%),
+    repeating-conic-gradient(from -.45deg, #8b826c 0 .9deg, transparent .9deg 11.25deg),
+    #202321;
+  box-shadow: 0 0 0 1px var(--trim);
+}
+#minimap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #202422;
+  filter: saturate(.76);
+  pointer-events: none;
+}
+#show-map::after {
+  inset: var(--rim);
+  box-shadow: 0 0 0 1px #0c0e0d, inset 0 0 0 1px #ab966044, inset 0 1px var(--rim) #060a0f9c;
+}
+@media (hover: hover) {
+  #show-map:hover { --trim: #af986a }
+}
+#show-map:active { --trim: #62563e }
+@media (max-width: 575px) and (orientation: portrait), (max-width: 355px) {
+  #game:has(#wardrobe:not([hidden])) { --minimap-size: var(--badge-height) }
+}

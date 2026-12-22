@@ -1,0 +1,456 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["websockets==15.0.1"]
+# ///
+
+import asyncio
+from contextlib import closing
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+
+from fixture import GRASSLAND, ROOT, serve, write_world
+from network import closed, enter, move, position, receive, register
+
+RECIPES = {r["output"]: r for r in json.loads((ROOT / "data/crafting.json").read_text())["recipes"]}
+AXE = {"x": 20, "z": 19}
+STARTER = {"cloak": 0, "shirt": 0, "pants": 0, "boots": 0}
+
+
+def resident(kind, x, z, name=None):
+    area = {"x": x, "z": z, "w": 1, "h": 1}
+    return {"kind": kind, "name": name or kind.title(), "area": area, "range": area, "count": 1}
+
+
+def actor(state, target=None):
+    return next(a for a in state["actors"] if a["id"] == (target or state["me"]))
+
+
+async def action(socket, verb, **args):
+    await socket.send(json.dumps({"type": verb, **args}))
+
+
+async def until(socket, ready=None):
+    frame = await receive(socket, lambda f: f.get("kind") == "error" or f["type"] == "state" and (not ready or ready(f)))
+    assert frame["type"] == "state", frame
+    return frame
+
+
+async def rejected(socket, verb, **args):
+    before = socket.game_state
+    await action(socket, verb, **args)
+    await receive(socket, lambda f: f.get("kind") == "error", timeout=3)
+    for key in ("inventory", "coins"):
+        assert socket.game_state[key] == before[key], (verb, args)
+
+
+async def exchange(socket, verb, changes, **args):
+    before = socket.game_state["inventory"]
+    expected = dict(before)
+    for item, amount in changes.items():
+        expected[item] = before.get(item, 0) + amount
+        if not expected[item] and item not in ("axes", "logs"):
+            del expected[item]
+    await action(socket, verb, **args)
+    state = await until(socket, lambda f: f["inventory"] != before)
+    assert state["inventory"] == expected, (verb, args, expected, state["inventory"])
+    return state
+
+
+async def harvest(socket, verb, item, minimum, **args):
+    start = socket.game_state["inventory"].get(item, 0)
+    for _ in range(60):
+        before = socket.game_state
+        await action(socket, verb, **args)
+        await until(socket, lambda f: actor(f).get("swing"))
+        state = await until(socket, lambda f: not actor(f).get("swing"))
+        assert state["goal"] is None
+        gained = state["inventory"].get(item, 0) - before["inventory"].get(item, 0)
+        assert 0 <= gained <= 2
+        if not gained:
+            assert state["inventory"] == before["inventory"]
+            assert state["skills"] == before["skills"]
+        if state["inventory"].get(item, 0) >= start + minimum:
+            return state
+    raise AssertionError((verb, args))
+
+
+async def craft(socket, *items):
+    for item in items:
+        recipe = RECIPES[item]
+        previous = socket.game_state["skills"].get(recipe["skill"], 0)
+        changes = {key: -n for key, n in recipe["inputs"].items()}
+        changes[item] = recipe["count"]
+        state = await exchange(socket, "craft", changes, item=item)
+        assert state["skills"][recipe["skill"]] > previous, item
+        assert not state.get("activity")
+
+
+async def workshop(folder):
+    objects = [
+        ("tree", 19, 20), ("aspen", 18, 20), ("sheep", 19, 21), ("wheat", 19, 18),
+        ("fir", 17, 20), ("mill", 19, 17), ("oven", 18, 18),
+        ("loom", 21, 18), ("tannery", 22, 20), ("sawbench", 18, 22),
+        ("hearth", 20, 22), ("anvil", 22, 22),
+    ]
+    terrain = GRASSLAND["terrain"].copy()
+    for z in (19, 21):
+        terrain[z] = "g" * 22 + "m" + "g" * 18
+    world = dict(GRASSLAND, terrain=terrain, axes=[AXE], objects=[dict(kind=k, x=x, z=z) for k, x, z in objects],
+                 spawns=[resident("deer", 21, 19), resident("deer", 21, 21), resident("villager", 18, 19, "Cal the Trader")])
+    path = write_world(folder, world)
+    with serve(folder, path) as url:
+        token = register(url, 0)
+        player = await enter(url, token, world)
+        await until(player)
+        await rejected(player, "craft", item="sword")
+        await rejected(player, "craft", item="invented")
+        await rejected(player, "craft", item="bread", count=999)
+        await rejected(player, "gather", x=-1, z=-1)
+        await rejected(player, "source", item="logs")
+        await rejected(player, "recover")
+        await action(player, "pickup", **AXE, run=True, equip=True)
+        await until(player, lambda f: actor(f).get("axe"))
+        await harvest(player, "chop", "logs", 3, x=17, z=20, run=True)
+        trader = next(a["id"] for a in player.game_state["actors"] if a["name"] == "Cal the Trader")
+        await exchange(player, "trade", {"logs": -3}, id=trader, item="logs", count=3, buy=False)
+        await exchange(player, "trade", {"pickaxe": 1}, id=trader, item="pickaxe", count=1, buy=True)
+        for x in (19, 18):
+            await harvest(player, "chop", "logs", 3, x=x, z=20, run=True)
+        await action(player, "craft", item="spear")
+        active = await until(player, lambda f: f.get("activity"))
+        assert active["activity"]["start"] <= active["tick"] < active["activity"]["end"]
+        await action(player, "stop")
+        stopped = await until(player, lambda f: not f.get("activity"))
+        assert stopped["inventory"] == active["inventory"] == {"axes": 0, "logs": 6, "bark": 3, "pickaxe": 1}
+        await craft(player, "spear")
+        state = await exchange(player, "use", {"spear": -1, "axes": 1}, item="spear")
+        assert actor(state)["gear"]["weapon"] == "spear" and not actor(state).get("axe")
+        prey = [a["id"] for a in state["actors"] if a.get("kind") == "deer"]
+        assert len(prey) == 2
+        for index, target in enumerate(prey):
+            before = player.game_state["inventory"]
+            await action(player, "attack", id=target)
+            state = await until(player, lambda f: any(body["animal"] == target for body in f["corpses"]))
+            assert state["inventory"] == before
+            assert actor(state)["strike"] and not state["hunting"]
+            assert target in player.last_update["slain"]
+            assert all(a["id"] != target for a in state["actors"])
+            assert all(state["skills"][skill] > 0 for skill in ("Melee", "Tactics"))
+            assert "Hunting" not in state["skills"]
+            if index == 0:
+                assert state["skills"]["Skinning"] == 0
+            else:
+                assert state["stamina"] < state["max_stamina"]
+                fed = await exchange(player, "use", {"cooked": -1}, item="cooked")
+                assert fed["stamina"] == fed["max_stamina"]
+                await rejected(player, "use", item="cooked")
+            await rejected(player, "attack", id=target)
+            body, = state["corpses"]
+            await rejected(player, "skin", id=body["id"])
+            await action(player, "equip", equipped=True)
+            await until(player, lambda f: actor(f).get("axe"))
+            state = await harvest(player, "skin", "hide", 1, id=body["id"])
+            assert body not in state["corpses"]
+            assert state["inventory"]["meat"] == 2
+            await exchange(player, "use", {"spear": -1, "axes": 1}, item="spear")
+            if index == 0:
+                await craft(player, "campfire", "cooked")
+        assert player.game_state["inventory"]["campfire"] == 1
+        await move(player, 20, 17)
+        await until(player, lambda f: position(f) == (20, 17))
+        await rejected(player, "place", item="campfire", x=20, z=15)
+        fire = {"x": 20, "z": 16}
+        state = await exchange(player, "place", {"campfire": -1}, item="campfire", **fire)
+        assert state["campfires"] == [fire]
+        assert player.last_update["campfires"] == {"put": [fire]}
+        await exchange(player, "craft", {"meat": -2, "cooked": 2}, item="cooked", at=fire)
+        await rejected(player, "gather", x=22, z=19)
+        await exchange(player, "use", {"pickaxe": -1, "spear": 1}, item="pickaxe")
+        for z in (19, 21):
+            state = await harvest(player, "gather", "ore", 4, x=22, z=z)
+            assert {"x": 22, "z": z} not in state["depleted"]
+        await exchange(player, "gather", {"wool": 2}, x=19, z=21)
+        assert player.last_update["depleted"] == {"put": [{"x": 19, "z": 21}]}
+        await exchange(player, "use", {"spear": -1, "pickaxe": 1}, item="spear")
+        await exchange(player, "source", {"wheat": 2}, item="wheat")
+        assert player.last_update["depleted"] == {"put": [{"x": 19, "z": 18}]}
+        await rejected(player, "gather", x=19, z=18)
+        await rejected(player, "source", item="wheat")
+        await craft(player, "flour", "bread", "yarn", "yarn", "thread", "cloth", "bandage")
+        await craft(player, "leather", "leather", "straps", "armor", "boards", "boards", "handle", "shield")
+        await craft(player, "charcoal", "charcoal", "ingot", "ingot", "ingot", "ingot", "axes", "sword")
+        await craft(player, "handle", "pickaxe")
+        witness = await enter(url, register(url, 1), world)
+        nearby = await until(witness)
+        assert nearby["campfires"] == [fire]
+        assert actor(nearby, player.game_state["me"])["gear"]["weapon"] == "spear"
+        await exchange(player, "use", {"sword": -1, "spear": 1}, item="sword")
+        for item in ("armor", "shield"):
+            state = await exchange(player, "use", {item: -1}, item=item)
+        assert actor(state)["gear"] == {"weapon": "sword", "armor": True, "shield": True, "clothes": STARTER}
+        nearby = await until(witness, lambda f: actor(f, state["me"])["gear"] == actor(state)["gear"])
+        assert nearby["inventory"] == {"axes": 0, "logs": 0}
+        assert not any(nearby["skills"].values())
+        assert {"x": 22, "z": 19} not in nearby["depleted"]
+        print("Gathered every resource, hunted, interrupted a craft, made every recipe and equipped a full kit.")
+    await asyncio.gather(closed(player, 1001), closed(witness, 1001))
+    with serve(folder, path) as url:
+        player = await enter(url, token, world)
+        restored = await until(player)
+        assert not restored["campfires"]
+        for key in ("skills", "stats", "inventory"):
+            assert restored[key] == state[key], key
+        assert actor(restored)["gear"] == actor(state)["gear"]
+        assert position(restored) == position(state)
+        print("Restart preserved crafted equipment, backpack, skills, attributes and position.")
+    await closed(player, 1001)
+
+
+async def trade(folder):
+    world = dict(GRASSLAND, axes=[AXE], arrival={"x": 20, "z": 20, "w": 2, "h": 1},
+                 objects=[{"kind": "wheat", "x": 21, "z": 19}, {"kind": "mill", "x": 20, "z": 18}])
+    path = write_world(folder, world)
+    with serve(folder, path) as url:
+        tokens = [register(url, i) for i in range(2)]
+        players = [await enter(url, token, world) for token in tokens]
+        await asyncio.gather(*(until(s, lambda f: len(f["actors"]) == 2) for s in players))
+        await asyncio.gather(*(action(s, "gather", x=21, z=19) for s in players))
+        await asyncio.gather(*(receive(s, lambda f: f.get("depleted")) for s in players))
+        buyer, farmer = sorted(players, key=lambda s: s.game_state["inventory"].get("wheat", 0))
+        assert farmer.game_state["inventory"]["wheat"] == 2 and "wheat" not in buyer.game_state["inventory"]
+        await action(farmer, "craft", item="flour")
+        await until(farmer, lambda f: f.get("activity"))
+        await exchange(farmer, "give", {"wheat": -2}, item="wheat", count=2, to=buyer.game_state["me"])
+        await receive(buyer, lambda f: f["type"] == "state" and f["inventory"].get("wheat") == 2)
+        await receive(farmer, lambda f: f["type"] == "state" and not f.get("activity"))
+        assert "flour" not in farmer.game_state["inventory"]
+        await asyncio.gather(*(action(s, "pickup", **AXE, run=True, equip=False) for s in players))
+        await asyncio.gather(*(receive(s, lambda f: f.get("axes") == []) for s in players))
+        other, owner = sorted(players, key=lambda s: s.game_state["inventory"]["axes"])
+        assert owner.game_state["inventory"]["axes"] == 1 and not other.game_state["inventory"]["axes"]
+        me, peer = owner.game_state["me"], other.game_state["me"]
+        await rejected(owner, "attack", id=peer)
+        await rejected(owner, "give", to=me, item="axes", count=1)
+        await rejected(owner, "give", to=peer, item="axes", count=2)
+        await rejected(owner, "give", to=peer, item="axes", count=0)
+        await move(other, 25, 20)
+        await receive(other, lambda f: f["type"] == "state" and position(f) == (25, 20))
+        await until(owner, lambda f: position(f, peer) == (25, 20))
+        await rejected(owner, "give", to=peer, item="axes", count=1)
+        await move(other, 20, 21)
+        await until(owner, lambda f: position(f, peer) == (20, 21))
+        await exchange(owner, "give", {"axes": -1}, to=peer, item="axes", count=1)
+        await until(other, lambda f: f["inventory"]["axes"] == 1)
+        await rejected(owner, "give", to=peer, item="axes", count=1)
+        await exchange(other, "use", {"axes": -1}, item="axes")
+        await until(owner, lambda f: actor(f, peer).get("axe"))
+        await rejected(other, "give", to=me, item="axes", count=1)
+        await exchange(other, "use", {"axes": 1}, item="axes")
+        await exchange(other, "drop", {"axes": -1}, item="axes", count=1)
+        drop = {"x": 20, "z": 21, "item": "axes", "count": 1}
+        await until(owner, lambda f: f.get("drops") == [drop])
+        assert owner.last_update["drops"] == {"put": [drop]}
+        await asyncio.gather(*(action(s, "take", x=20, z=21) for s in players))
+        states = await asyncio.gather(*(receive(s, lambda f: f.get("drops") == []) for s in players))
+        assert all(s.last_update["drops"] == {"remove": [{"x": 20, "z": 21}]} for s in players)
+        assert sum(state["inventory"]["axes"] for state in states) == 1
+    await asyncio.gather(*(closed(s, 1001) for s in players))
+    with serve(folder, path) as url:
+        for token, saved in zip(tokens, states, strict=True):
+            player = await enter(url, token, world)
+            assert (await until(player))["inventory"] == saved["inventory"]
+            await player.close()
+        print("Contested nodes, axes and drops awarded only once. Gifts survived restart and prevented double spending.")
+
+
+async def clothing(folder):
+    world = dict(GRASSLAND, arrival={"x": 20, "z": 20, "w": 2, "h": 1})
+    path = write_world(folder, world)
+    dyes = {"cloak": 18, "shirt": 7, "pants": 20, "boots": 3}
+    look = dict(figure=1, style=6, facialHair=5, glasses=1, hair=9, hood=True, **dyes)
+    with serve(folder, path) as url:
+        tokens = [register(url, 0, **look), register(url, 1)]
+        wearer, peer = players = [await enter(url, token, world) for token in tokens]
+        start, nearby = await asyncio.gather(*(until(s, lambda f: len(f["actors"]) == 2) for s in players))
+        me, other = start["me"], nearby["me"]
+        assert actor(start) == actor(nearby, me)
+        assert all(actor(start)[key] == value for key, value in look.items())
+        assert actor(start)["gear"]["clothes"] == dyes
+        assert start["inventory"] == {"axes": 0, "logs": 0}
+        for item in ("shirt", "shirt:07", "shirt:22", "shirt:3", "boots:-1"):
+            await rejected(wearer, "use", item=item)
+        await rejected(wearer, "give", item="shirt:7", count=1, to=other)
+        await rejected(wearer, "drop", item="boots:3", count=1)
+        remaining = dict(dyes)
+        for slot, dye in dyes.items():
+            item = f"{slot}:{dye}"
+            del remaining[slot]
+            state = await exchange(wearer, "use", {item: 1}, item=item)
+            assert actor(state)["gear"]["clothes"] == remaining
+            seen = await until(peer, lambda f: actor(f, me)["gear"]["clothes"] == remaining)
+            assert seen["inventory"] == nearby["inventory"] and "inventory" not in peer.last_update
+        await exchange(wearer, "give", {"shirt:7": -1}, item="shirt:7", count=1, to=other)
+        await until(peer, lambda f: f["inventory"].get("shirt:7") == 1)
+        swapped = await exchange(peer, "use", {"shirt:7": -1, "shirt:0": 1}, item="shirt:7")
+        assert actor(swapped)["gear"]["clothes"] == dict(STARTER, cloak=1, shirt=7)
+        await until(wearer, lambda f: actor(f, other)["gear"] == actor(swapped)["gear"])
+        dropped = await exchange(peer, "drop", {"shirt:0": -1}, item="shirt:0", count=1)
+        x, z = position(dropped)
+        assert dropped["drops"] == [{"x": x, "z": z, "item": "shirt:0", "count": 1}]
+        await exchange(wearer, "take", {"shirt:0": 1}, x=x, z=z)
+        saved = [s.game_state for s in players]
+    await asyncio.gather(*(closed(s, 1001) for s in players))
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db:
+        shirts = db.execute("""
+            SELECT c.name, a.shirt, e.item
+            FROM characters c JOIN character_appearance a ON a.character_id=c.id
+            LEFT JOIN equipment e ON e.character_id=c.id AND e.slot='shirt'
+        """)
+        assert set(shirts) == {(actor(start)["name"], 7, None), (actor(nearby)["name"], 0, "shirt:7")}
+        packed = db.execute("""
+            SELECT c.name, i.item, i.quantity FROM inventory i JOIN characters c ON c.id=i.character_id
+        """)
+        assert set(packed) == {(actor(start)["name"], item, n) for item, n in saved[0]["inventory"].items() if n}
+    with serve(folder, path) as url:
+        for token, previous in zip(tokens, saved, strict=True):
+            player = await enter(url, token, world)
+            restored = await until(player)
+            assert restored["inventory"] == previous["inventory"]
+            assert actor(restored)["gear"] == actor(previous)["gear"]
+            if token == tokens[0]:
+                assert all(actor(restored)[key] == value for key, value in look.items())
+                assert actor(restored)["gear"]["clothes"] == {}
+                for slot, dye in dict(dyes, shirt=0).items():
+                    item = f"{slot}:{dye}"
+                    state = await exchange(player, "use", {item: -1}, item=item)
+                assert actor(state)["gear"]["clothes"] == dict(dyes, shirt=0)
+                assert state["inventory"] == start["inventory"]
+            await player.close()
+        print("Dyes followed clothing through stowing, swapping, gifts, drops and restart. Empty slots stayed empty.")
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db:
+        assert db.execute("SELECT 1 FROM inventory").fetchone() is None
+
+
+async def defeat(folder):
+    world = dict(GRASSLAND, axes=[AXE], spawns=[resident("bear", 24, 20)])
+    path = write_world(folder, world)
+    belongings = {"axes": 1, **{f"{slot}:{dye}": 1 for slot, dye in STARTER.items()}}
+    with serve(folder, path) as url:
+        token = register(url, 0)
+        player = await enter(url, token, world)
+        start = await until(player)
+        assert start["grave"] is None
+        await action(player, "pickup", **AXE, run=True, equip=True)
+        await until(player, lambda f: actor(f).get("axe"))
+        await move(player, 23, 20)
+        hit = await until(player, lambda f: f["vitals"]["hp"] < f["vitals"]["max_hp"])
+        assert position(hit) == (23, 20)
+        await rejected(player, "command", text="recall")
+        fallen = await receive(player, lambda f: f.get("grave"))
+        assert position(fallen) == (20, 20) and fallen["inventory"]["axes"] == 0
+        assert not actor(fallen).get("axe")
+        assert actor(fallen)["gear"]["clothes"] == {}
+        assert fallen["grave"] == {"x": 23, "z": 20}
+    await closed(player, 1001)
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db:
+        assert db.execute("SELECT x, z, floor FROM graves").fetchall() == [(23, 20, 0)]
+        assert dict(db.execute("SELECT item, quantity FROM grave_items")) == belongings
+        assert db.execute("SELECT 1 FROM equipment").fetchone() is None
+    with serve(folder, path) as url:
+        player = await enter(url, token, world)
+        restored = await until(player, lambda f: f["grave"])
+        assert restored["grave"] == fallen["grave"] and restored["inventory"] == fallen["inventory"]
+        witness = await enter(url, register(url, 1), world)
+        assert (await until(witness))["grave"] is None
+        await rejected(witness, "recover")
+        await rejected(witness, "take", **restored["grave"])
+        await witness.close()
+        assert actor(restored)["gear"]["clothes"] == {}
+        recovered = await exchange(player, "recover", belongings)
+        assert recovered["grave"] is None
+        await rejected(player, "recover")
+        print("Bear combat blocked recall. Defeat left a grave that survived restart and could be recovered once.")
+    await closed(player, 1001)
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db:
+        assert db.execute("SELECT 1 FROM graves UNION ALL SELECT 1 FROM grave_items").fetchone() is None
+
+
+async def market(folder):
+    prices = json.loads((ROOT / "data/market.json").read_text())
+    world = dict(GRASSLAND, spawns=[
+        resident("villager", 22, 20, "Cal the Trader"),
+        resident("villager", 20, 22, "Ada the Baker"),
+    ])
+    path = write_world(folder, world)
+    with serve(folder, path) as url:
+        token = register(url, 0, style=2, cloak=4, skin=1)
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
+        db.execute("PRAGMA foreign_keys=ON")
+        character_id, = db.execute("UPDATE characters SET map=?, x=18, z=20 RETURNING id", (world["name"],)).fetchone()
+        db.executemany("INSERT INTO character_skills (character_id, skill, tenths, practice) VALUES (?, ?, ?, ?)", [
+            (character_id, "Healing", 15, 0), (character_id, "Carpentry", 45, 0), (character_id, "Mining", 0, 19),
+        ])
+        db.executemany("INSERT INTO inventory (character_id, item, quantity) VALUES (?, ?, ?)", [
+            (character_id, "axes", 1), (character_id, "logs", 4),
+        ])
+        db.execute("INSERT INTO equipment (character_id, slot, item) VALUES (?, 'weapon', 'axes')", (character_id,))
+    with serve(folder, path) as url:
+        player = await enter(url, token, world)
+        state = await until(player)
+        assert state["inventory"] == {"axes": 1, "logs": 4} and actor(state)["axe"]
+        assert actor(state)["gear"]["clothes"] == dict(STARTER, cloak=4)
+        assert actor(state)["style"] == 2
+        assert position(state) == (18, 20) and state["skills"]["Healing"] == 1.5
+        assert state["vitals"]["hp"] == state["stamina"] == 100
+        await rejected(player, "craft", item="boards")
+        await craft(player, "spear")
+        assert player.game_state["skills"]["Carpentry"] == 5
+        assert player.game_state["stats"] == dict(state["stats"], int=11)
+        print("A saved character retained equipped and spare axes, logs, skill and position and could craft.")
+        ids = {a["name"]: a["id"] for a in state["actors"]}
+        trader = ids["Cal the Trader"]
+        assert state["coins"] == 0
+        await rejected(player, "trade", id=trader, item="bread", count=1, buy=True)
+        await rejected(player, "trade", id=ids["Ada the Baker"], item="logs", count=1, buy=False)
+        await rejected(player, "trade", id=trader, item="axes", count=1, buy=False)
+        await rejected(player, "trade", id=trader, item="logs", count=1, buy=False, price=999)
+        await move(player, 17, 20)
+        await until(player, lambda f: position(f) == (17, 20))
+        await rejected(player, "trade", id=trader, item="logs", count=1, buy=False)
+        await move(player, 18, 20)
+        await until(player, lambda f: position(f) == (18, 20))
+        total = 0
+        for item, count in (("logs", 3), ("spear", 1)):
+            sold = await exchange(player, "trade", {item: -count}, id=trader, item=item, count=count, buy=False)
+            total += count * prices[item]["sell"]
+            assert sold["coins"] == total
+        await rejected(player, "trade", id=trader, item="spear", count=1, buy=False)
+        bought = await exchange(player, "trade", {"bread": 1}, id=trader, item="bread", count=1, buy=True)
+        assert bought["coins"] == total - prices["bread"]["buy"] > 0
+        witness = await enter(url, register(url, 1), world)
+        other = await until(witness)
+        assert other["coins"] == 0
+        paid = await exchange(player, "give", {"bread": -1}, item="bread", count=1, to=other["me"])
+        gift = await until(witness, lambda f: f["inventory"].get("bread") == 1)
+        assert gift["coins"] == 0 and paid["coins"] == bought["coins"]
+    await asyncio.gather(closed(player, 1001), closed(witness, 1001))
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db:
+        trained = db.execute("SELECT skill, tenths, practice FROM character_skills WHERE character_id=?", (character_id,))
+        assert set(trained) == {("Healing", 15, 0), ("Carpentry", 50, 0), ("Mining", 0, 19)}
+        row = db.execute("SELECT int, coins FROM characters WHERE id=?", (character_id,)).fetchone()
+        assert row == (11, paid["coins"])
+    with serve(folder, path) as url:
+        player = await enter(url, token, world)
+        restored = await until(player)
+        for key in ("coins", "inventory", "skills", "stats"):
+            assert restored[key] == paid[key], key
+        print("A trader paid for supplies and crafts. Prices, range, private balances and restart verified.")
+    await closed(player, 1001)
+
+
+if __name__ == "__main__":
+    for scenario in (market, trade, clothing, defeat, workshop):
+        with tempfile.TemporaryDirectory() as temporary:
+            asyncio.run(scenario(Path(temporary)))

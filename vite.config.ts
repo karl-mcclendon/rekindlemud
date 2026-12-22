@@ -1,0 +1,34 @@
+import { readFileSync } from 'node:fs'
+import { defineConfig } from 'vite'
+
+const server = 'http://127.0.0.1:4000'
+
+export default defineConfig({
+  root: 'web',
+  plugins: [{
+    name: 'license-files',
+    apply: 'build',
+    generateBundle() {
+      for (const file of ['LICENSE', 'NOTICE']) {
+        const source = readFileSync(new URL(file, import.meta.url))
+        this.emitFile({ type: 'asset', fileName: `${file}.txt`, source })
+      }
+    },
+  }],
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.endsWith('/three.core.js')) return 'three-core'
+          if (id.endsWith('/three.webgpu.js')) return 'three-webgpu'
+        },
+      },
+    },
+  },
+  server: {
+    host: '127.0.0.1',
+    proxy: { '/api': server, '^/admin$': server, '/ws': { target: server, ws: true } },
+  },
+})

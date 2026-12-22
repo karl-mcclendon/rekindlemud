@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" fill="none">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffebb4"/><stop offset=".48" stop-color="#e5bb75"/><stop offset="1" stop-color="#b68645"/>
+    </linearGradient>
+    <g id="branch" fill="url(#sun)">
+      <path d="M59 81C57 62 50 58 40 53Q26 46 25 30C28 39 31 43 38 46Q36 40 38 34Q38 46 47 50L53 53Q51 44 46 37Q56 45 60 60L60 80Z"/>
+      <path d="M32 44Q19 40 17 32Q25 33 32 44M27 35Q21 28 24 22Q29 27 27 35M31 39Q28 31 32 27Q35 34 31 39M29 25Q27 17 35 14Q35 20 29 25M35 48Q23 45 16 49Q24 53 35 48M44 53Q33 49 27 56Q37 58 44 53M51 59Q45 54 38 61Q44 64 51 59M41 45Q39 37 43 33Q46 40 41 45M38 33Q35 23 41 21Q43 26 38 33M45 32Q40 23 46 19Q49 25 45 32M52 40Q46 32 51 29Q55 34 52 40"/>
+      <path d="M60 67L60 86L53 94L55 84L47 87L39 84L49 83L55 78L43 80L28 73L43 76L53 70Z"/>
+    </g>
+    <g id="rays" stroke="#d3a868">
+      <path d="M52 11A38 38 0 0 0 37 81M50 5A45 45 0 0 0 19 29M17 55Q21 74 40 87"/>
+      <path d="M14 34L11 33M14 51L8 52M16 60L8 63M21 69L17 72M30 78L25 84M40 84L39 88"/>
+      <path d="M2 43L10 42L13 39L15 42L21 43L15 44L13 47L10 44Z" stroke="none" fill="#e5bb75"/>
+    </g>
+  </defs>
+  <use href="#rays"/><use href="#rays" transform="translate(120)scale(-1 1)"/>
+  <use href="#branch"/><use href="#branch" transform="translate(120)scale(-1 1)"/>
+  <path d="M60 0L62 11L69 13L62 15L60 26L58 15L51 13L58 11ZM60 29L63 40L60 56L57 40ZM60 52L64 69L60 86L56 69Z" fill="url(#sun)"/>
+</svg>
