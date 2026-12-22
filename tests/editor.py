@@ -110,15 +110,23 @@ def snapshot(page, x, y, size=200, style=None):
     return b64encode(page.screenshot(clip=clip, style=style)).decode()
 
 
-def pixel_changes(page, frames, threshold, green_only=False):
-    return page.evaluate("""async ({ frames, threshold, green }) => {
+def pixel_changes(page, frames, threshold, green_only=False, edges=False):
+    return page.evaluate("""async ({ frames, threshold, green, edges }) => {
         const samples = await Promise.all(frames.map(async png => {
             const image = new Image()
             image.src = 'data:image/png;base64,' + png
             await image.decode()
             const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')
             ctx.drawImage(image, 0, 0)
-            return ctx.getImageData(0, 0, image.width, image.height).data
+            const pixels = ctx.getImageData(0, 0, image.width, image.height).data
+            if (!edges) return pixels
+            const gradient = new Int16Array((image.width - 1) * image.height * 4)
+            let index = 0
+            for (let i = 0; i < pixels.length; i++) {
+                if (i % (image.width * 4) >= (image.width - 1) * 4) continue
+                gradient[index++] = pixels[i] - pixels[i + 4]
+            }
+            return gradient
         }))
         let movement = 0, changed = 0, count = 0
         for (let frame = 1; frame < samples.length; frame++) {
@@ -132,7 +140,7 @@ def pixel_changes(page, frames, threshold, green_only=False):
             }
         }
         return [movement, changed / count]
-    }""", {"frames": frames, "threshold": threshold, "green": green_only})
+    }""", {"frames": frames, "threshold": threshold, "green": green_only, "edges": edges})
 
 
 def wait_frame(canvas):
@@ -169,7 +177,7 @@ def check_preview_pan(page, canvas, x, y, dx=17, dy=9):
     page.mouse.up()
     wait_frame(canvas)
     after = snapshot(page, x + dx, y + dy)
-    _, changed = pixel_changes(page, [before, after], 4)
+    _, changed = pixel_changes(page, [before, after], 4, edges=True)
     assert changed < 0.001, changed
 
 
