@@ -7,7 +7,7 @@ import {
   Float32BufferAttribute,
   IcosahedronGeometry,
   Matrix4,
-  MeshStandardMaterial,
+  MeshStandardNodeMaterial,
   Skeleton,
   SkinnedMesh,
   Sphere,
@@ -54,7 +54,7 @@ export class Rig {
   }
 
   mesh(base?: BufferGeometry) {
-    const material = new MeshStandardMaterial({
+    const material = new MeshStandardNodeMaterial({
       vertexColors: true,
       flatShading: true,
       roughness: 0.96,

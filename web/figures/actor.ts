@@ -28,6 +28,7 @@ export function actorFigure(actor: Model, self: boolean, height?: Height) {
     root: figure.root,
     dispose: figure.dispose,
     setShorn: 'setShorn' in figure ? figure.setShorn : undefined,
+    appear: 'appear' in figure ? figure.appear : undefined,
     setEquipment(axe: boolean, gear: Gear) {
       if ('setGear' in figure) figure.setGear(gearIds(axe, gear), gear.clothes)
     },

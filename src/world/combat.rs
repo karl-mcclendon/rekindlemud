@@ -378,16 +378,23 @@ impl World {
     fn repopulate(&mut self, i: usize) {
         let r = &self.residents[i];
         let spawn = &self.grid.spawns[r.group];
-        let tile = spawn.area.tiles(i).find(|&tile| {
-            tile != self.grid.spawn
-                && self.grid.outdoors(tile)
-                && !self.grid.occupied(tile)
-                && !self
-                    .players
-                    .values()
-                    .any(|p| p.position() == tile || p.plan.path.back() == Some(&tile))
-        });
-        if let Some(tile) = tile {
+        let available: Vec<_> = spawn
+            .range
+            .tiles(0)
+            .filter(|&tile| {
+                tile != self.grid.spawn
+                    && !self.grid.occupied(tile)
+                    && self.grid.reachable_from_spawn(tile)
+                    && self.grid.roaming_tile(tile)
+                    && !self.players.values().any(|p| {
+                        p.position() == tile
+                            || p.plan.path.front() == Some(&tile)
+                            || p.plan.path.back() == Some(&tile)
+                    })
+            })
+            .collect();
+        if !available.is_empty() {
+            let tile = available[super::draw(available.len() as u32) as usize];
             self.residents[i] = Resident::new(i, r.group, tile, spawn);
             self.grid.set_occupied(tile, true);
             self.actors_changed = true;
@@ -581,6 +588,28 @@ mod tests {
         assert!(c.skill("Melee") > 0 && c.skill("Tactics") > 0);
         assert_eq!(c.skill("Skinning"), 0);
         assert!(!c.skills().contains_key("Hunting"));
+    }
+
+    #[test]
+    fn wildlife_can_return_in_sight_anywhere_in_its_range() {
+        for kind in ["deer", "sheep", "bear"] {
+            let mut world = meadow(kind, false);
+            world.grid.spawns[0].range.x = 5;
+            world.grid.spawns[0].range.w = 3;
+            let only_free = Tile::new(7, 5);
+            world.join_at(1, hunter(1), Some((5, 5)));
+            world.residents[0].hp = 1;
+            world.attack(1, "n1");
+            world.tick();
+            assert!(!world.residents[0].alive());
+            world.join_at(2, hunter(2), Some((6, 5)));
+            world.now += RESPAWN;
+            world.tick();
+            assert!(world.players[&1].sees(&world.grid, only_free));
+            assert_eq!(world.residents[0].tile, only_free, "{kind}");
+            assert!(world.grid.occupied(only_free));
+            assert_eq!(world.residents[0].hp, world.grid.spawns[0].kind.max_hp());
+        }
     }
 
     #[test]

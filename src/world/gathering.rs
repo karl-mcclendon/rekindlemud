@@ -1,5 +1,6 @@
-use super::{Character, Ground, Job, Plan, Resident, Species, TICK_MS, Tile, Weapon, Work, World};
-use rand_core::{OsRng, RngCore};
+use super::{
+    Character, Ground, Job, Plan, Resident, Species, TICK_MS, Tile, Weapon, Work, World, draw,
+};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -77,16 +78,6 @@ impl Ground {
             expires: now + 120_000 / TICK_MS,
         });
         self.changed.push(animal.tile);
-    }
-}
-
-fn draw(limit: u32) -> u32 {
-    let threshold = limit.wrapping_neg() % limit;
-    loop {
-        let value = OsRng.next_u32();
-        if value >= threshold {
-            return value % limit;
-        }
     }
 }
 

@@ -206,7 +206,7 @@ function play(
       input.wake()
     }
     if (models.changed.length || models.removed.length || targetsChanged) {
-      actors.sync(current.me, models, targets)
+      actors.sync(current.me, models, targets, delta?.added)
       input.wake()
     }
     if (!targetsChanged && delta && Object.keys(delta).every(key => actorFields.has(key))) return

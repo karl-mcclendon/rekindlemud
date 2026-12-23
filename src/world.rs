@@ -21,6 +21,7 @@ pub use grid::Tile;
 use grid::{Door, Grid};
 use harvest::{Ground, Job, Swing, Work};
 use population::{Resident, Species};
+use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -52,6 +53,16 @@ pub const SKILLS: &[&str] = &[
     "Tanning",
     "Weaving",
 ];
+
+fn draw(limit: u32) -> u32 {
+    let threshold = limit.wrapping_neg() % limit;
+    loop {
+        let value = OsRng.next_u32();
+        if value >= threshold {
+            return value % limit;
+        }
+    }
+}
 
 fn is_zero(value: &u8) -> bool {
     *value == 0

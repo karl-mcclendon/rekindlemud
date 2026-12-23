@@ -10,10 +10,12 @@ import type { ActorChanges } from './visibility'
 export type Town = ReturnType<typeof buildTown>
 export type Point = { x: number; y: number }
 
-function spawn(actor: Actor, self: boolean, town: Town) {
+function spawn(actor: Actor, self: boolean, town: Town, returning: boolean) {
   let floor = actor.floor ?? 0
   const figure = actorFigure(actor, self, town.graded ? (x, z) => town.height(x, z, floor) : undefined)
   const root = figure.root
+  let appear = returning ? figure.appear : undefined
+  const arrived = appear ? performance.now() * 0.001 : 0
   const label = element('div')
   const text = element('span')
   const name = element(actor.kind === 'villager' ? 'button' : 'span')
@@ -95,6 +97,7 @@ function spawn(actor: Actor, self: boolean, town: Town) {
   }
 
   function move(dt: number, time: number, reduced: boolean, fall = 0) {
+    if (appear && !appear(reduced ? Infinity : time - arrived)) appear = undefined
     const pose = travel.sample(time)
     const { x, z, moving, running } = pose
     const angle = pose.angle - root.rotation.y
@@ -123,7 +126,7 @@ function spawn(actor: Actor, self: boolean, town: Town) {
     figure.update(dt, time, moving, running, swing && {
       elapsed, skinning: swing.tile.skinning, diagonal: swing.tile.x !== target.x && swing.tile.z !== target.z,
     }, striking ? attack : undefined, fall)
-    return moving || !!swing || striking || Math.abs(Math.sin(angle / 2)) > 0.005
+    return moving || !!appear || !!swing || striking || Math.abs(Math.sin(angle / 2)) > 0.005
   }
 
   function project(time: number, center: Tile) {
@@ -291,7 +294,7 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
     return nearest
   }
 
-  function sync(me: string, { changed, removed }: ActorChanges, targets: ActorChanges) {
+  function sync(me: string, { changed, removed }: ActorChanges, targets: ActorChanges, added?: Actor[]) {
     for (const id of removed) {
       figures.get(id)?.dispose()
       figures.delete(id)
@@ -300,7 +303,7 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
       const figure = figures.get(actor.id)
       if (figure) figure.arrive(actor)
       else {
-        figures.set(actor.id, spawn(actor, actor.id === me, town))
+        figures.set(actor.id, spawn(actor, actor.id === me, town, !!added?.includes(actor)))
       }
     }
     for (const id of targets.removed) figures.get(id)?.setInView(false)

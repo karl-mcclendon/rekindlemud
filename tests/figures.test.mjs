@@ -490,6 +490,22 @@ test('shearing removes just the fleece from the moving sheep and its carcass', (
   figure.dispose()
 })
 
+test('returning wildlife and its ground shadow fade in together', () => {
+  for (const kind of ['deer', 'bear', 'sheep']) {
+    const figure = actorFigure({ id: 'n1', name: kind, kind, x: 0, z: 0 }, false)
+    const [body, shadow] = figure.root.children
+    assert.equal(body.material.transparent, false)
+    for (const [elapsed, opacity] of [[0, 0], [0.4, 0.5], [0.8, 1]]) {
+      assert.equal(figure.appear(elapsed), opacity < 1)
+      assert.equal(body.material.opacity, opacity)
+      assert.equal(shadow.material.opacity, opacity)
+      assert.equal(body.material.transparent, opacity < 1)
+      assert.equal(!!body.material.castShadowNode, opacity < 1)
+    }
+    figure.dispose()
+  }
+})
+
 test('falling wildlife folds to ground level inside its culling volume', () => {
   for (const [kind, index] of [['deer', 1], ['deer', 2], ['bear', 1]]) {
     const figure = wildlife(kind, index)

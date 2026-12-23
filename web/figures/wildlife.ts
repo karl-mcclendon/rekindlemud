@@ -1,4 +1,5 @@
 import { Float32BufferAttribute, Group, MathUtils, Mesh, MeshBasicMaterial, RingGeometry, Vector3 } from 'three/webgpu'
+import { reference, vec4 } from 'three/tsl'
 import { Joint, Rig, shade, type Point } from './rig.ts'
 import type { Height } from './model.ts'
 
@@ -216,6 +217,22 @@ export function wildlife(kind: 'deer' | 'bear' | 'sheep', index: number, height?
   model.boundingSphere!.radius = stag ? 2.6 : 2.1
   model.renderOrder = 3
   const shadow = contact()
+  function appear(elapsed: number) {
+    const material = model.material
+    if (!material.transparent) {
+      material.transparent = true
+      material.forceSinglePass = true
+      material.castShadowNode = vec4(0, 0, 0, reference('opacity', 'float', material))
+    }
+    const opacity = MathUtils.smoothstep(elapsed, 0, 0.8)
+    material.opacity = shadow.material.opacity = opacity
+    if (opacity === 1) {
+      material.transparent = false
+      material.castShadowNode = null
+      material.needsUpdate = true
+    }
+    return opacity < 1
+  }
   shadow.scale.set(heavy ? 0.981 : 0.637, 1, heavy ? 1.5 : 1.125)
   shadow.position.y = 0.037
   const root = new Group()
@@ -285,5 +302,5 @@ export function wildlife(kind: 'deer' | 'bear' | 'sheep', index: number, height?
     shadow.geometry.dispose()
     shadow.material.dispose()
   }
-  return { root, update, dispose, setShorn }
+  return { root, update, dispose, setShorn, appear }
 }
