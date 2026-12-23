@@ -3,7 +3,7 @@ import { impact, pickstrike, woodstrike } from './audio'
 import { actorFigure } from './figures/actor'
 import { wildlife } from './figures/wildlife'
 import { movement } from './movement'
-import type { Actor, Corpse, Goal, Tile } from './protocol'
+import type { Actor, Corpse, Goal, NextStep, Tile } from './protocol'
 import type { buildTown } from './town'
 import type { ActorChanges } from './visibility'
 
@@ -156,6 +156,7 @@ function spawn(actor: Actor, self: boolean, town: Town) {
     root,
     setInView,
     arrive,
+    travel,
     move,
     project,
     speak,
@@ -357,7 +358,7 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
       moving = true
     }
     const acting = goal && 'target' in goal
-    const animating = town.render(dt, time, pos, acting ? null : hover, acting ? null : goal)
+    const animating = town.render(dt, time, pos, acting ? null : hover, acting ? null : goal, player.actor)
     follow(pos, player.root.rotation.y, town.defaultGroundDiagonal)
     for (const figure of figures.values()) figure.project(time, pos)
     markAction(goal)
@@ -395,6 +396,9 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
 
   return {
     sync,
+    plan: (next: NextStep | null) => player?.travel.plan(next, performance.now() * 0.001),
+    stop: () => player?.travel.stop(performance.now() * 0.001),
+    reset: () => player?.travel.reset(player.actor),
     draw,
     residentAt,
     corpseAt,

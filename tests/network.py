@@ -443,10 +443,12 @@ async def player_visibility(folder):
         assert observer.last_update["removed"] == [visible["me"]]
         await move(traveler, 36, 33)
         await at(traveler, 35, 33)
-        assert traveler.last_update.keys() == {"type", "base", "tick", "moves"}
+        assert traveler.last_update.keys() == {"type", "base", "tick", "moves", "next_step"}
+        assert traveler.last_update["next_step"] == {"x": 36, "z": 33, "step_ms": 200, "running": True}
         assert traveler.last_update["moves"] == [[visible["me"], 35, 33, 0, 1, 0, 200, True]]
         await at(traveler, 36, 33)
         assert traveler.last_update["goal"] is None
+        assert traveler.last_update["next_step"] is None
 
         for verb, text in [("say", "Across the valley"), ("emote", "waves from afar")]:
             await command(traveler, f"{verb} {text}")

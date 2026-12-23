@@ -2,6 +2,7 @@ import type { Species, WorldMap } from './world'
 
 export type Tile = { x: number; z: number }
 export type Position = Tile & { floor?: number }
+export type NextStep = Position & { running: boolean; step_ms: number }
 export type Goal = Position | { target: Position | string; working: boolean }
 
 export type Clothes = { cloak?: number; shirt?: number; pants?: number; boots?: number }
@@ -62,6 +63,7 @@ type Snapshot = {
   skills: Record<string, number>
   area: string
   goal: Goal | null
+  next_step: NextStep | null
   inventory: Inventory
   coins: number
   vitals: Vitals
@@ -108,6 +110,7 @@ export type Delta = {
   axes?: TileChanges
   stumps?: TileChanges
   goal?: Goal | null
+  next_step?: NextStep | null
   doors?: TileChanges
 }
 
@@ -162,6 +165,7 @@ export function applyFrame(state: State | undefined, frame: Snapshot | Delta) {
   for (const actor of changed) state.actors.set(actor.id, actor)
   state.tick = frame.tick
   if (frame.goal !== undefined) state.goal = frame.goal
+  if (frame.next_step !== undefined) state.next_step = frame.next_step
   if (frame.doors) state.doors = updateTiles(state.doors ?? [], frame.doors)
   if (frame.inventory) state.inventory = frame.inventory
   if (frame.coins !== undefined) state.coins = frame.coins

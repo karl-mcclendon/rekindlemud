@@ -859,7 +859,8 @@ fn sixteen_travelers_share_one_map_and_start_untrained_on_distinct_tiles() {
     assert_eq!(first["hunting"], false);
     assert_eq!(first["coins"], 0);
     assert_eq!(first["corpses"], json!([]));
-    assert_eq!(first.as_object().unwrap().len(), 22);
+    assert_eq!(first.get("next_step"), Some(&Value::Null));
+    assert_eq!(first.as_object().unwrap().len(), 23);
     assert!(world.tick().is_empty());
 }
 
@@ -957,11 +958,20 @@ fn held_movement_buffers_one_step_and_interrupts_travel_without_losing_a_tap() {
     for _ in 0..10 {
         world.input(1, walk());
     }
-    for _ in 0..WALK_TICKS - 1 {
+    let queued = world.tick();
+    assert_eq!(
+        messages(&queued, 1)[0]["next_step"],
+        json!({"x":6,"z":4,"step_ms":400,"running":false})
+    );
+    for _ in 0..WALK_TICKS - 2 {
+        world.input(1, walk());
         assert!(messages(&world.tick(), 1).is_empty());
         assert_eq!(pos(&world), Tile::new(5, 4));
     }
-    world.tick();
+    assert_eq!(
+        messages(&world.tick(), 1)[0].get("next_step"),
+        Some(&Value::Null)
+    );
     assert_eq!(pos(&world), Tile::new(6, 4));
     assert!(world.players[&1].plan.path.is_empty());
     world.command(1, "go 0 0");
@@ -1137,6 +1147,50 @@ fn route_searches_recheck_doors_and_stairs_after_success_and_failure() {
     assert!(grid.route(top, door.outside).unwrap().contains(&bottom));
     assert!(grid.route(top, top).unwrap().is_empty());
     assert_eq!(grid.route(door.outside, top).unwrap(), original);
+}
+
+#[test]
+fn step_previews_wait_at_room_and_floor_boundaries_in_both_directions() {
+    let mut world = World::new(parse(&great_hall(0)).unwrap());
+    let door = world.grid.doors[0];
+    world.grid.set_door(door, true);
+    let outside = Tile::new(9, 18);
+    let upstairs = Tile::new(3, 11).on(1);
+    world.join_at(1, character(1), Some((outside.x, outside.z)));
+    world.tick();
+    for destination in [upstairs, outside] {
+        world.go(1, destination, false);
+        let mut transitions = 0;
+        let mut preview = Value::Null;
+        for _ in 0..400 {
+            let output = world.tick();
+            for frame in messages(&output, 1) {
+                if let Some(next) = frame.get("next_step") {
+                    preview = next.clone();
+                }
+            }
+            let player = &world.players[&1];
+            let Some(&to) = player.plan.path.front() else {
+                break;
+            };
+            let from = player.position();
+            if from.floor != to.floor
+                || from == door.outside && to == door.threshold
+                || from == door.threshold && to == door.outside
+            {
+                assert!(preview.is_null());
+                if player.step_at == world.now + 1 {
+                    transitions += 1;
+                }
+            } else {
+                assert_eq!(preview["x"], to.x);
+                assert_eq!(preview["z"], to.z);
+            }
+        }
+        assert_eq!(world.players[&1].position(), destination);
+        assert_eq!(transitions, 2);
+        assert!(preview.is_null());
+    }
 }
 
 #[test]
@@ -1471,7 +1525,8 @@ fn deltas_skip_idle_ticks_and_use_each_viewers_last_delivered_tick() {
     assert_eq!(
         messages(&planned, 1),
         [json!({
-            "type":"delta", "base":3, "tick":6, "goal":{"x":9,"z":4}
+            "type":"delta", "base":3, "tick":6, "goal":{"x":9,"z":4},
+            "next_step":{"x":6,"z":4,"step_ms":200,"running":true}
         })]
     );
     assert!(messages(&planned, 2).is_empty());
@@ -1489,6 +1544,36 @@ fn deltas_skip_idle_ticks_and_use_each_viewers_last_delivered_tick() {
 }
 
 #[test]
+fn held_step_replacements_and_cancellations_are_private() {
+    let mut world = start();
+    world.join_at(2, character(2), Some((2, 1)));
+    world.tick();
+    world.command(1, "east");
+    world.tick();
+    for (dx, dz, run) in [(1, 0, false), (0, 1, false), (0, 1, true)] {
+        world.step(1, dx, dz, run);
+        let output = world.tick();
+        assert!(messages(&output, 2).is_empty());
+        let frame = &messages(&output, 1)[0];
+        assert!(frame.get("moves").is_none() && frame.get("goal").is_none());
+        assert_eq!(
+            frame["next_step"],
+            json!({
+                "x":5+dx,"z":4+dz,"running":run,"step_ms":if run { 200 } else { 400 }
+            })
+        );
+    }
+    world.grid.set_occupied(Tile::new(5, 5), true);
+    let blocked = settle(&mut world);
+    assert_eq!(
+        messages(&blocked, 1)[0].get("next_step"),
+        Some(&Value::Null)
+    );
+    assert!(messages(&blocked, 2).is_empty());
+    assert_eq!(world.players[&1].position(), Tile::new(5, 4));
+}
+
+#[test]
 fn a_private_goal_only_updates_its_owner_until_they_move() {
     let mut world = start();
     world.join(2, character(2));
@@ -1497,10 +1582,15 @@ fn a_private_goal_only_updates_its_owner_until_they_move() {
     world.command(1, "go 9 4");
     let planned = world.tick();
     assert_eq!(messages(&planned, 1)[0]["goal"]["x"], 9);
+    assert_eq!(messages(&planned, 1)[0]["next_step"]["x"], 6);
     assert!(messages(&planned, 2).is_empty());
     world.command(1, "stop");
     let stopped = world.tick();
     assert_eq!(messages(&stopped, 1)[0].get("goal"), Some(&Value::Null));
+    assert_eq!(
+        messages(&stopped, 1)[0].get("next_step"),
+        Some(&Value::Null)
+    );
     assert!(messages(&stopped, 2).is_empty());
     assert!(world.tick().is_empty());
 }
@@ -1655,11 +1745,13 @@ fn diagonal_steps_exchange_projected_edges_and_keep_actors_during_small_reversal
     assert_eq!(messages(&moved, 2)[0]["moves"][0][0], "p1");
     assert_eq!(messages(&moved, 3)[0]["added"][0]["id"], "p1");
     let back = command(&mut world, "northwest");
-    assert!(messages(&back, 1)[0].get("added").is_none());
-    assert!(messages(&back, 1)[0].get("removed").is_none());
+    for frame in messages(&back, 1) {
+        assert!(frame.get("added").is_none());
+        assert!(frame.get("removed").is_none());
+    }
     let out = command(&mut world, "northwest");
     assert_eq!(messages(&out, 3)[0]["removed"], json!(["p1"]));
-    assert_eq!(messages(&out, 1)[0]["removed"], json!(["p3"]));
+    assert_eq!(messages(&out, 1).last().unwrap()["removed"], json!(["p3"]));
     assert!(messages(&out, 4).is_empty());
 }
 

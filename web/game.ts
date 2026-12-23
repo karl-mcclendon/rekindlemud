@@ -16,7 +16,7 @@ import { applyFrame, type Actor, type Delta, type State, type Action, type Messa
 import { cameraBounds, visibleActors, type ActorChanges } from './visibility'
 import type { WorldMap } from './world'
 
-const actorFields = new Set(['type', 'tick', 'base', 'added', 'removed', 'slain', 'moves', 'hands', 'effects'])
+const actorFields = new Set(['type', 'tick', 'base', 'added', 'removed', 'slain', 'moves', 'hands', 'effects', 'next_step'])
 
 async function readMap(hash: string, pending: AbortSignal) {
   try {
@@ -127,6 +127,7 @@ function play(
   function send(action: Action) {
     if (!state || socket.readyState !== WebSocket.OPEN) return
     if (resizeTimer) reportViewport()
+    if (action.type === 'stop') actors.stop()
     if (action.type === 'move' || action.type === 'door' || action.type === 'stairs' ||
         action.type === 'attack' || action.type === 'gather' || action.type === 'craft' ||
         action.type === 'recover' || action.type === 'take' || action.type === 'place' ||
@@ -236,9 +237,14 @@ function play(
       if (message.type === 'state') {
         resize()
         sync(state, me)
+        actors.reset()
       } else {
         const moved = previous?.x !== me.x || previous.z !== me.z || previous.floor !== me.floor
         sync(state, me, moved ? undefined : update, message)
+      }
+      if (message.next_step !== undefined) {
+        actors.plan(message.next_step)
+        input.wake()
       }
       if (me !== previous || message.type === 'state' || message.inventory || message.stats || message.skills ||
           message.vitals || message.stamina !== undefined || message.activity !== undefined || message.grave !== undefined || message.hunting !== undefined) {
@@ -251,6 +257,7 @@ function play(
     ui.write(message, actor)
     if (actor && message.kind === 'say') actors.speak(actor.id, message.text)
     if (message.sound === 'recall') {
+      actors.reset()
       town.snapCamera()
       chime()
       ui.recall()

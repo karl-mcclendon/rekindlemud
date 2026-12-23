@@ -9,7 +9,7 @@ const me = {
 const deer = { ...me, id: 'a1', name: 'Deer', kind: 'deer', x: 6 }
 const initial = {
   type: 'state', tick: 10, me: me.id, actors: [me, deer], area: 'Vale',
-  stats: { str: 10, dex: 10, int: 10 }, skills: {}, goal: null,
+  stats: { str: 10, dex: 10, int: 10 }, skills: {}, goal: null, next_step: null,
   axes: [], stumps: [], depleted: [], drops: [], campfires: [],
 }
 
@@ -32,6 +32,20 @@ test('movement replaces only named actors, retaining appearance and absolute flo
   assert.equal(state.actors.get('a2'), bear)
   applyFrame(state, { type: 'delta', base: 18, tick: 25, moves: [['p1', 10, 12, 0, 1, 0, 400, false]] })
   assert.deepEqual(state.actors.get('p1'), { ...me, floor: 0, dx: 1, dz: 0, step_ms: 400 })
+})
+
+test('private step updates leave the confirmed actor and goal intact', () => {
+  const { state } = applyFrame(undefined, initial)
+  const next = { x: 11, z: 12, running: true, step_ms: 200 }
+  const plan = applyFrame(state, { type: 'delta', base: 10, tick: 11, next_step: next })
+  assert.deepEqual(plan.changed, [])
+  assert.equal(state.actors.get(me.id), me)
+  assert.equal(state.goal, null)
+  applyFrame(state, { type: 'delta', base: 11, tick: 12, coins: 1 })
+  assert.equal(state.next_step, next)
+  applyFrame(state, { type: 'delta', base: 12, tick: 13, next_step: null })
+  assert.equal(state.next_step, null)
+  assert.equal(state.actors.get(me.id), me)
 })
 
 test('omitted goals and doors persist until explicit clears', () => {

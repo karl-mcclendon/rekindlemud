@@ -297,6 +297,10 @@ enum Goal {
 }
 
 impl Plan {
+    fn step_ticks(&self) -> u64 {
+        if self.running { RUN_TICKS } else { WALK_TICKS }
+    }
+
     fn goal(&self, residents: &[Resident]) -> Option<Goal> {
         if self.key_at.is_some() {
             return None;
@@ -351,7 +355,7 @@ impl Player {
         self.facing = Tile::new(next.x - from.x, next.z - from.z);
         self.character.tile = next;
         self.running = self.plan.running;
-        self.step_at = tick + if self.running { RUN_TICKS } else { WALK_TICKS };
+        self.step_at = tick + self.plan.step_ticks();
         self.position_dirty = true;
     }
 }
@@ -640,6 +644,8 @@ impl World {
         let player = self.players.get_mut(&conn).unwrap();
         self.actors_changed |= player.plan.swing.is_some();
         player.needs_state |= player.plan.goal(&self.residents) != plan.goal(&self.residents)
+            || player.plan.path.front() != plan.path.front()
+            || player.plan.running != plan.running
             || player.plan.activity != plan.activity
             || player.plan.hunt != plan.hunt;
         player.plan = plan;

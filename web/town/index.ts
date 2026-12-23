@@ -117,7 +117,7 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
     fires.group.visible = !houses.current
   }
 
-  function render(dt: number, time: number, player: Tile & { y?: number }, hover: Tile | null, goal: Position | null) {
+  function render(dt: number, time: number, player: Tile & { y?: number }, hover: Tile | null, goal: Position | null, confirmed = player) {
     if (document.hidden || !canvas.clientHeight || !canvas.clientWidth) return false
     if (width !== canvas.clientWidth || height !== canvas.clientHeight || density !== devicePixelRatio) {
       width = canvas.clientWidth
@@ -126,7 +126,7 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
       light.resize(width, height, density)
     }
     const lift = player.y === undefined ? 0 : Math.max(0, player.y - heightAt(map, player.x, player.z) - ground)
-    view.follow(player, dt, width, height, canvas.width, canvas.height, lift)
+    view.follow(player, dt, width, height, canvas.width, canvas.height, lift, confirmed)
     const outside = !houses.current && !reduced.matches
     const animating = wood.update(time, outside ? time : 0)
     const elapsed = reduced.matches ? 0 : time

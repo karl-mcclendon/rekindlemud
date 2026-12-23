@@ -49,9 +49,9 @@ export class Projection {
     return Math.hypot(this.width, this.height) / (SCALE * this.baseZoom)
   }
 
-  follow(player: Tile, dt: number, width: number, height: number, pixelsWide = width, pixelsHigh = height, lift = 0) {
-    this.player.x = Math.round(player.x)
-    this.player.z = Math.round(player.z)
+  follow(player: Tile, dt: number, width: number, height: number, pixelsWide = width, pixelsHigh = height, lift = 0, confirmed = player) {
+    this.player.x = Math.round(confirmed.x)
+    this.player.z = Math.round(confirmed.z)
     const previousZoom = this.zoom
     const target = this.point.set(player.x, heightAt(this.map, player.x, player.z) + 1 + lift, player.z)
     if (this.mode === 'preview') {

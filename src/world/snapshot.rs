@@ -1,6 +1,6 @@
 use super::{
-    Activity, Actor, Gear, Goal, Grid, Ground, Inventory, Player, Stats, Swing, Tile, Vitals,
-    crafting::Pile, gathering::Corpse,
+    Activity, Actor, Gear, Goal, Grid, Ground, Inventory, Player, Stats, Swing, TICK_MS, Tile,
+    Vitals, crafting::Pile, gathering::Corpse,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, btree_map::Entry};
@@ -52,6 +52,35 @@ struct Sector<'a> {
     stumps: Vec<&'a Tile>,
 }
 
+#[derive(Clone, Copy, PartialEq, Serialize)]
+struct NextStep {
+    #[serde(flatten)]
+    tile: Tile,
+    running: bool,
+    step_ms: u64,
+}
+
+fn next_step(player: &Player, grid: &Grid, tick: u64) -> Option<NextStep> {
+    let tile = *player.plan.path.front()?;
+    let from = player.position();
+    if tick >= player.step_at
+        || tile.floor != from.floor
+        || !grid.can_step(from, tile)
+        || grid.occupied(tile)
+        || grid
+            .doors
+            .iter()
+            .any(|door| door.contains(from) != door.contains(tile))
+    {
+        return None;
+    }
+    Some(NextStep {
+        tile,
+        running: player.plan.running,
+        step_ms: player.plan.step_ticks() * TICK_MS,
+    })
+}
+
 #[derive(Serialize)]
 struct State<'a> {
     #[serde(rename = "type")]
@@ -63,6 +92,7 @@ struct State<'a> {
     skills: BTreeMap<&'a str, f32>,
     area: &'a str,
     goal: Option<Goal>,
+    next_step: Option<NextStep>,
     inventory: &'a Inventory,
     coins: u32,
     vitals: Vitals,
@@ -127,6 +157,8 @@ struct Delta<'a> {
     grave: Option<Option<Tile>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     goal: Option<Option<Goal>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_step: Option<Option<NextStep>>,
     #[serde(flatten)]
     ground: GroundDelta<'a>,
 }
@@ -380,6 +412,7 @@ impl Actors {
 pub(super) struct View {
     tick: u64,
     goal: Option<Goal>,
+    next_step: Option<NextStep>,
     viewer: Option<Tile>,
     known: HashMap<String, u64>,
     doors: Layer<Tile>,
@@ -553,6 +586,8 @@ impl View {
         }
         let base = self.tick;
         let goal_changed = goal != self.goal;
+        let next_step = next_step(player, grid, tick);
+        let step_changed = next_step != self.next_step;
         let inventory_changed = self.inventory != player.character.inventory;
         let c = &player.character;
         let coins_changed = self.coins != c.coins;
@@ -576,6 +611,7 @@ impl View {
             && moves.is_empty()
             && removed.is_empty()
             && !goal_changed
+            && !step_changed
             && changes.is_empty()
             && hands.is_empty()
             && !inventory_changed
@@ -592,6 +628,7 @@ impl View {
             return None;
         }
         self.tick = tick;
+        self.next_step = next_step;
         if goal_changed {
             self.goal.clone_from(&goal);
         }
@@ -618,6 +655,7 @@ impl View {
                 skills: player.character.skills(),
                 area: &grid.name,
                 goal,
+                next_step,
                 doors: initial(changes.doors),
                 inventory: &self.inventory,
                 coins: self.coins,
@@ -662,6 +700,7 @@ impl View {
             stamina: stamina_changed.then_some(c.stamina),
             max_stamina: dex_changed.then_some(c.max_stamina()),
             goal: goal_changed.then_some(goal),
+            next_step: step_changed.then_some(next_step),
             ground: changes,
         };
         Some(serde_json::to_string(&delta).unwrap())
