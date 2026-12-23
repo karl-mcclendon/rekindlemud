@@ -118,6 +118,60 @@ def check_connection(browser, url):
     page.close()
 
 
+def check_update(browser, url):
+    context = browser.new_context(base_url=url, viewport={"width": 1440, "height": 900})
+    api = context.request
+    credentials = {"email": "update@example.test", "password": secrets.token_urlsafe(18)}
+    assert api.post("/api/register", data=credentials).ok
+    page = context.new_page()
+    writes = []
+    page.on("request", lambda r: writes.append(r.url) if r.method == "POST" else None)
+    page.goto("/")
+    page.get_by_role("button", name="Create character in slot 3").click()
+    page.get_by_label("Character name", exact=True).fill("Astrid")
+    page.route("**/assets/game-*.js", lambda route: route.fulfill(status=404))
+    page.route("**/healthz", lambda route: route.fulfill(status=503), times=1)
+    page.get_by_role("button", name="Enter world").click()
+    check_loading(page, "World temporarily offline. Retrying…")
+    page.unroute("**/assets/game-*.js")
+    for width, height in [(1440, 900), (1024, 640)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        page.screenshot(path=OUTPUT / f"update-{width}.png")
+    page.get_by_role("button", name="I understand").click()
+    expect(page.locator("#player-name")).to_have_text("Astrid", timeout=30000)
+    expect(page.locator("#game")).to_have_js_property("inert", False, timeout=30000)
+    assert writes == [url + "/api/character"], writes
+    assert page.evaluate("history.state") is None
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Switch character").click()
+    expect(page.locator("#roster")).to_be_visible()
+
+    page.reload()
+    enter = page.get_by_role("button", name="Enter world as Astrid")
+    expect(enter).to_be_visible()
+    page.route("**/assets/game-*.css", lambda route: route.fulfill(status=404), times=2)
+    enter.click()
+    expect(page.locator("#notice")).to_have_text("Game files unavailable")
+    expect(page.locator("#reason")).not_to_contain_text("/assets/")
+    page.screenshot(path=OUTPUT / "update-unavailable.png")
+    page.get_by_role("button", name="Reload game").click()
+    expect(page.locator("#alpha")).to_be_visible()
+    page.reload()
+    expect(enter).to_be_visible()
+
+    page.route("**/api/session", lambda route: route.abort(), times=1)
+    pending = []
+    page.route("**/healthz", lambda route: pending.append(route), times=1)
+    with page.expect_request("**/healthz"):
+        enter.click()
+    character = api.get("/api/session").json()["characters"][2]
+    assert api.post("/api/character/delete", data=dict(slot=2, id=character["id"], name="Astrid")).ok
+    pending[0].continue_()
+    expect(page.locator("#roster-error")).to_contain_text("slot has changed")
+    expect(page.locator("#alpha")).to_be_hidden()
+    context.close()
+
+
 def check_password_forms(browser, url):
     page = browser.new_page()
     page.goto(url)
@@ -1427,6 +1481,7 @@ def play(browser, folder):
     with serve(folder, path) as url:
         check_unsupported(browser, url)
         check_connection(browser, url)
+        check_update(browser, url)
         check_password_forms(browser, url)
         desktop = Player(browser, url, "Rowan", password)
         desktop.enter(create=True)

@@ -20,13 +20,17 @@ const alpha = byId<HTMLDialogElement>('alpha')
 const switchCharacter = byId<HTMLButtonElement>('switch-character')
 const back = byId<HTMLButtonElement>('cancel-creation')
 const disconnectedCharacters = byId('disconnected-characters')
+const retry = byId('retry')
 const defaults: Required<Appearance> = {
   figure: 0, skin: 1, style: 0, hair: 0, facialHair: 0, glasses: 0,
   hood: false, cloak: 0, shirt: 0, pants: 0, boots: 0,
 }
 const look = { ...defaults }
 
-let account: string | null = null
+type Target = number | 'create'
+type Entry = { accountId: string; slot: number; target: Target }
+
+let account: Pick<Session, 'accountId' | 'email'> | undefined
 let selected = 0
 let active: number | undefined
 let acknowledged = false
@@ -34,6 +38,8 @@ let selection: ReturnType<typeof roster> | undefined
 let portrait: Awaited<ReturnType<typeof import('./figures').preview>> | undefined
 let connection: Awaited<ReturnType<typeof import('./game').start>> | undefined
 let changing = false
+const failedImports = new WeakSet<Error>()
+window.addEventListener('vite:preloadError', event => failedImports.add(event.payload))
 
 function showError(id: string, text: string) {
   const error = byId(id + '-error')
@@ -87,6 +93,8 @@ class RequestError extends Error {
   }
 }
 
+class Unavailable extends Error {}
+
 async function api(route: string, data?: object): Promise<Session> {
   const response = await fetch('/api/' + route, {
     method: data ? 'POST' : 'GET',
@@ -95,9 +103,9 @@ async function api(route: string, data?: object): Promise<Session> {
     cache: 'no-store',
     signal: AbortSignal.timeout(14000),
   }).catch(() => undefined)
-  if (!response || !response.headers.get('content-type')?.includes('application/json')) {
+  if (!response || [502, 503, 504].includes(response.status) || !response.headers.get('content-type')?.includes('application/json')) {
     online(false)
-    throw new Error('The server is unreachable. Check your connection and try again.')
+    throw new Unavailable('The server is unreachable. Check your connection and try again.')
   }
   online(true)
   const result = await response.json()
@@ -190,7 +198,8 @@ function disconnect(code: number) {
         : code === 4001
           ? 'Sign in again to return to RekindleMUD.'
           : 'The connection to the server was interrupted.'
-  byId('retry').querySelector('span')!.textContent = code === 4001 ? 'Sign in' : 'Reconnect'
+  retry.querySelector('span')!.textContent = code === 4001 ? 'Sign in' : 'Reconnect'
+  retry.onclick = () => void transition('session', undefined, { target: active })
   if (!notice.open) notice.showModal()
 }
 
@@ -212,7 +221,7 @@ function show(view: HTMLElement) {
 }
 
 function signIn() {
-  account = null
+  account = undefined
   active = undefined
   selected = 0
   acknowledged = false
@@ -269,14 +278,13 @@ function deleteAccount(accountId: string, email: string) {
   dialog.showModal()
 }
 
-function choose(session: Session, error = '') {
-  if (!session.email) return signIn()
+function prepareAccount(session: Session) {
   auth.remove()
-  if (account !== session.email) {
+  if (account?.accountId !== session.accountId) {
     selected = Math.max(0, session.characters.findIndex(character => character !== null))
     acknowledged = false
   }
-  account = session.email
+  account = { accountId: session.accountId, email: session.email }
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-delete-account]')) {
     button.onclick = () => deleteAccount(session.accountId!, session.email!)
   }
@@ -297,19 +305,24 @@ function choose(session: Session, error = '') {
       setTimeout(() => { feedback.textContent = 'Copy' }, 1800)
     }
   }
+}
+
+function choose(session: Session, error = '') {
+  if (!session.email) return signIn()
+  prepareAccount(session)
   active = undefined
   show(characters)
   showError('roster', error)
   selection = roster(session.characters, selected, {
     create(slot) {
-      void transition('session', undefined, slot, 'create')
+      void transition('session', undefined, { slot, target: 'create' })
     },
     enter(slot) {
-      void transition('session', undefined, slot, session.characters[slot]!.id)
+      void transition('session', undefined, { slot, target: session.characters[slot]!.id })
     },
     remove(slot) {
       const { id, name } = session.characters[slot]!
-      void transition('character/delete', { slot, id, name }, slot)
+      void transition('character/delete', { slot, id, name }, { slot })
     },
   })
 }
@@ -337,10 +350,10 @@ async function enterWorld(session: Session, id: number) {
   })
 }
 
-async function display(session: Session, target?: number | 'create') {
+async function display(session: Session, target?: Target) {
   if (!session.email || target === undefined) return choose(session)
   const character = session.characters[selected]
-  if (session.email !== account || (target === 'create' ? character !== null : character?.id !== target)) {
+  if (session.accountId !== account?.accountId || (target === 'create' ? character !== null : character?.id !== target)) {
     return choose(session, 'This slot has changed. Choose a character slot again.')
   }
   if (target !== 'create') return enterWorld(session, target)
@@ -359,8 +372,40 @@ function setBusy(busy: boolean) {
   for (const button of characters.querySelectorAll<HTMLButtonElement>('.delete')) button.disabled = busy
 }
 
-async function transition(route: string, data?: object, slot = selected, target?: number | 'create') {
+async function refreshGame(entry: Entry) {
+  show(entering)
+  entering.textContent = 'Checking for game updates…'
+  const deadline = AbortSignal.timeout(30000)
+  while (!deadline.aborted) {
+    const response = await fetch('/healthz', {
+      cache: 'no-store', signal: AbortSignal.any([deadline, AbortSignal.timeout(3000)]),
+    }).catch(() => undefined)
+    if (response?.ok) {
+      history.replaceState({ entry }, '')
+      location.reload()
+      return true
+    }
+    online(false)
+    entering.textContent = 'World temporarily offline. Retrying…'
+    await new Promise(resolve => setTimeout(resolve, 2000))
+  }
+  unavailableGame(entry, 'World unavailable')
+  return false
+}
+
+function unavailableGame(entry: Entry, title: string) {
+  show(entering)
+  disconnect(4000)
+  byId('notice').textContent = title
+  byId('reason').textContent = 'The game may be updating. Wait a moment, then reload.'
+  retry.querySelector('span')!.textContent = 'Reload game'
+  retry.onclick = () => void refreshGame(entry)
+}
+
+async function transition(route: string, data?: object, entry: Partial<Entry> = {}) {
   if (changing) return
+  const { slot = selected, accountId: resumeAccountId } = entry
+  let { target } = entry
   selected = slot
   setBusy(true)
   const label = creation.hidden ? auth.querySelector('button[type=submit] span') : enter.querySelector('span')
@@ -380,8 +425,22 @@ async function transition(route: string, data?: object, slot = selected, target?
       return
     }
     if (route === 'character') target = session.characters[slot]!.id
+    if (resumeAccountId) {
+      if (!session.email || resumeAccountId !== session.accountId) return choose(session)
+      prepareAccount(session)
+      selected = slot
+    }
     await display(session, target)
   } catch (error) {
+    const unavailable = route === 'session' && error instanceof Unavailable
+    const failedImport = error instanceof Error && failedImports.has(error)
+    const accountId = resumeAccountId ?? account?.accountId
+    if ((unavailable || failedImport) && accountId && target !== undefined) {
+      const attempt: Entry = { accountId, slot, target }
+      if (resumeAccountId) unavailableGame(attempt, failedImport ? 'Game files unavailable' : 'World unavailable')
+      else navigating = await refreshGame(attempt)
+      return
+    }
     if (error instanceof RequestError && error.code === 'slot_changed') {
       try {
         choose(await api('session'), error.message)
@@ -396,7 +455,7 @@ async function transition(route: string, data?: object, slot = selected, target?
     } else if (notice.open || !game.hidden || active !== undefined) {
       disconnect(4000)
       byId('reason').textContent = message(error)
-      byId('retry').querySelector('span')!.textContent = 'Retry'
+      retry.querySelector('span')!.textContent = 'Retry'
     } else if (!characters.hidden) {
       showError('roster', message(error))
     } else if (!creation.hidden) {
@@ -416,7 +475,7 @@ async function transition(route: string, data?: object, slot = selected, target?
 name.oninput = () => showError('character', '')
 create.onsubmit = (event) => {
   event.preventDefault()
-  void transition('character', { slot: selected, email: account, name: name.value.trim(), ...look })
+  void transition('character', { slot: selected, email: account?.email, name: name.value.trim(), ...look })
 }
 back.onclick = () => void transition('session')
 window.addEventListener('keydown', event => {
@@ -437,7 +496,6 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-logout]
 }
 bindDialogs()
 alpha.oncancel = notice.oncancel = (event) => event.preventDefault()
-byId('retry').onclick = () => void transition('session', undefined, selected, active)
 
 function deviceLost() {
   connection?.dispose()
@@ -457,7 +515,9 @@ async function boot() {
     for (const field of auth.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button')) field.disabled = true
     return
   }
-  await transition('session')
+  const resume = history.state?.entry
+  if (resume) history.replaceState(null, '')
+  await transition('session', undefined, resume)
 }
 
 byId('preview').addEventListener('gpulost', deviceLost)

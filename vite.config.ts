@@ -33,6 +33,6 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
-    proxy: { '/api': server, '^/admin$': server, '/ws': { target: server, ws: true } },
+    proxy: { '/api': server, '/healthz': server, '^/admin$': server, '/ws': { target: server, ws: true } },
   },
 })
