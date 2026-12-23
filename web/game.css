@@ -29,7 +29,7 @@
   position: absolute;
   top: -10px;
   left: -10px;
-  filter: drop-shadow(0 1px 1px #100f0b);
+  will-change: transform;
 }
 #action-marker svg { display: block; width: 20px; height: 20px }
 #action-marker.working svg { fill: #e7bb68 }

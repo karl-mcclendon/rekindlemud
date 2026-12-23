@@ -1,4 +1,4 @@
-import { Box3, Matrix4, OrthographicCamera, Ray, Vector3, WebGPUCoordinateSystem, type Object3D } from 'three/webgpu'
+import { Box3, Matrix4, OrthographicCamera, Ray, Vector3, WebGPUCoordinateSystem, type Object3D, type Vector2 } from 'three/webgpu'
 import type { Tile } from '../protocol.ts'
 import { heightAt, maxHeight, minHeight } from '../elevation.ts'
 import { doorway, footprint, hasFront, inside, objectCells, open, threshold, type MapObject, type WorldMap } from '../world.ts'
@@ -13,7 +13,7 @@ type Hit = { tile: Tile; building?: MapObject; stairs?: 'Upstairs' | 'Downstairs
 
 export class Projection {
   readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 220)
-  readonly anchor = new Vector3()
+  private anchor = new Vector3()
   private tracking = new Vector3()
   private player = { x: 0, z: 0 }
   readonly center = new Vector3()
@@ -72,14 +72,19 @@ export class Projection {
     }
     this.width = width
     this.height = height
-    const x = this.tracking.x - this.anchor.x
-    const z = this.tracking.z - this.anchor.z
-    const scaleX = (TILE * this.zoom * pixelsWide) / width
-    const scaleY = (TILE * this.zoom * pixelsHigh) / height
-    const across = Math.round((x - z) * 0.5 * scaleX) / scaleX
-    const down = Math.round((x + z) * 0.5 * scaleY) / scaleY
-    const rise = (Math.round(((this.tracking.y - 1) * scaleY) / Math.SQRT2) * Math.SQRT2) / scaleY
-    this.center.set(this.anchor.x + down + across, 1 + rise, this.anchor.z + down - across)
+    this.center.copy(this.tracking)
+    if (this.mode === 'preview') {
+      const x = this.tracking.x - this.anchor.x
+      const z = this.tracking.z - this.anchor.z
+      const scaleX = (TILE * this.zoom * pixelsWide) / width
+      const scaleY = (TILE * this.zoom * pixelsHigh) / height
+      const across = (x - z) * 0.5
+      const down = (x + z) * 0.5 - (this.tracking.y - this.anchor.y) / Math.SQRT2
+      const dx = Math.round(across * scaleX) / scaleX - across
+      const dy = Math.round(down * scaleY) / scaleY - down
+      this.center.x += dy + dx
+      this.center.z += dy - dx
+    }
     const { camera } = this
     camera.right = width / (2 * SCALE)
     camera.left = -camera.right
@@ -90,6 +95,16 @@ export class Projection {
     camera.lookAt(this.center)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
+  }
+
+  alignToBuffer(width: number, height: number, offset: Vector2) {
+    const origin = this.point.copy(this.anchor).project(this.camera)
+    const x = origin.x * width * 0.5
+    const y = origin.y * height * 0.5
+    const dx = x - Math.round(x)
+    const dy = y - Math.round(y)
+    this.camera.setViewOffset(width, height, dx, -dy, width, height)
+    offset.set(-dx / width, dy / height)
   }
 
   project(x: number, y: number, z: number) {

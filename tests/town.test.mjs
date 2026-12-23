@@ -186,7 +186,7 @@ test('large worlds keep the last row and column selectable at native scale', () 
   assert.equal(hit(383, 384), null)
 })
 
-test('editor pans and player tracking translate scenery by whole render pixels at fixed zoom', () => {
+test('editor preview pans translate scenery by whole display pixels at fixed zoom', () => {
   for (const [width, height, pixelsWide, pixelsHigh] of [
     [870, 614, 870, 614],
     [390, 844, 780, 1688],

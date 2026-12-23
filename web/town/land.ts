@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import { output, texture, vec4 } from 'three/tsl'
+import { float, Fn, output, texture, vec4 } from 'three/tsl'
 import { underBridges } from '../bridges.ts'
 import { heightAt, maxHeight } from '../elevation.ts'
 import { fenceLinks } from '../fence-links.ts'
@@ -153,10 +153,15 @@ function surface(world: WorldMap, terrain: string[], ground: Surface, buildings:
     }
     geometry.setAttribute('color', colors)
   }
-  const surface = { map, roughness: 1, alphaTest: 0.5, shadowSide: T.DoubleSide, vertexColors: !!world.heights } as const
-  const material = world.heights ? new T.MeshStandardNodeMaterial(surface) : new T.MeshStandardMaterial(surface)
+  const surface = { map, roughness: 1, shadowSide: T.DoubleSide, vertexColors: !!world.heights } as const
+  const material = world.heights ? new T.MeshStandardNodeMaterial(surface) : new T.MeshStandardMaterial({ ...surface, alphaTest: 0.5 })
   if (material instanceof T.MeshStandardNodeMaterial) {
-    material.castShadowNode = vec4(0, 0, 0, texture(map).a)
+    material.alphaTestNode = float(0.5)
+    material.castShadowNode = Fn(() => {
+      const alpha = texture(map).a
+      alpha.lessThanEqual(0.5).discard()
+      return vec4(0, 0, 0, alpha)
+    })()
     material.outputNode = vec4(output.rgb, .67)
   }
   const mesh = new T.Mesh(geometry, material)

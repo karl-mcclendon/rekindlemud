@@ -1,7 +1,41 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Vector2 } from 'three/webgpu'
 import { animationClock } from '../web/frame-time.ts'
 import { Projection } from '../web/town/projection.ts'
+
+test('sloped walks keep a steady screen velocity while the scene moves by whole render pixels', () => {
+  const map = {
+    terrain: Array(40).fill('g'.repeat(40)), objects: [],
+    heights: Array.from({ length: 41 }, (_, z) => Array(41).fill(z * 0.12)),
+  }
+  for (const [width, height, w, h] of [[1024, 587, 1024, 587], [1728, 1064, 2207, 1359]]) {
+    const view = new Projection(map)
+    const offset = new Vector2()
+    const wall = () => view.project(19, 3.5, 17)
+    let first, previous
+    for (let i = 0; i < 240; i++) {
+      view.follow({ x: 20, z: 12 + 2.5 * i / 60 }, 1 / 60, width, height)
+      const point = wall()
+      view.alignToBuffer(w, h, offset)
+      const scene = wall()
+      first ??= scene
+      for (const [axis, scale, pixels] of [['x', width, w], ['y', height, h]]) {
+        const travel = (scene[axis] - first[axis]) * pixels / scale
+        assert.ok(Math.abs(travel - Math.round(travel)) < 1e-7)
+        assert.ok(Math.abs(scene[axis] - offset[axis] * scale - point[axis]) < 1e-7)
+        if (i > 90) {
+          const speed = axis === 'x' ? 0.5 : -0.5 + 0.12 / Math.SQRT2
+          const expected = speed * 44 * view.camera.zoom * 2.5 / 60
+          assert.ok(Math.abs(point[axis] - previous[axis] - expected) < 0.001)
+        }
+      }
+      view.camera.clearViewOffset()
+      assert.deepEqual(wall(), point)
+      previous = point
+    }
+  }
+})
 
 test('uneven frame timestamps keep a steady walk within one pixel of the expected travel per frame', () => {
   const view = new Projection({ terrain: Array(80).fill('g'.repeat(80)), objects: [] })

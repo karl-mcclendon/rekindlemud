@@ -238,6 +238,15 @@ test('the land mesh and sampled ground agree across both sides of the NE–SW di
   }
 })
 
+test('terrain cuts water out of both passes without changing the shared shadow alpha threshold', () => {
+  const map = field(8, 8, 0)
+  map.terrain[4] = 'wwwwwwww'
+  const land = landscape(map).children.find(mesh => mesh.material?.map)
+  assert.ok(land.castShadow)
+  assert.equal(land.material.alphaTest, 0)
+  assert.ok(land.material.alphaTestNode && land.material.castShadowNode)
+})
+
 test('cut paving follows both terrain triangles through a diagonal join', () => {
   const map = field(8, 8, 0)
   map.terrain = map.terrain.map((row, z) => row.slice(0, z) + 'p' + row.slice(z + 1))

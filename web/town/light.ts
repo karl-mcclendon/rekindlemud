@@ -2,7 +2,9 @@ import { flicker } from './flames.ts'
 import * as T from 'three/webgpu'
 import { renderOutput, screenCoordinate, screenUV, texture, uniform, wgslFn } from 'three/tsl'
 import { heightAt } from '../elevation.ts'
-import { localTile, type MapObject, type WorldMap } from '../world.ts'
+import { localTile, type MapObject } from '../world.ts'
+import type { Projection } from './projection.ts'
+import { sceneryPatches } from './warmup.ts'
 import { SUN } from './world.ts'
 import shader from './lighting.wgsl?raw'
 
@@ -19,7 +21,9 @@ function quad(color: T.Node, screen = false) {
   return { draw: (renderer: T.WebGPURenderer) => mesh.render(renderer), dispose: () => material.dispose() }
 }
 
-export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, camera: T.OrthographicCamera, map: WorldMap) {
+export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Projection, world: T.Group) {
+  const { camera, map, center } = view
+  const cull = sceneryPatches(world)
   renderer.outputColorSpace = T.LinearSRGBColorSpace
   renderer.depth = false
   renderer.shadowMap.enabled = true
@@ -127,11 +131,8 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, camera: T.O
     clock,
     cloudSun
   )
-  const direct = quad(shaded, true)
   const intermediate = quad(shaded)
   const display = quad(texture(image.texture, screenUV.add(offset)), true)
-  const origin = new T.Vector3()
-  let upscale = false
 
   function resize(width: number, height: number, density: number) {
     const area = width * height
@@ -139,19 +140,7 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, camera: T.O
     const output = density / Math.ceil(density * Math.sqrt(area / displayPixels))
     renderer.setDrawingBufferSize(Math.round(width * output), Math.round(height * output), 1)
     buffer.setSize(Math.round(width * scale), Math.round(height * scale))
-    upscale = buffer.width !== renderer.domElement.width || buffer.height !== renderer.domElement.height
-    image.setSize(upscale ? buffer.width : 1, upscale ? buffer.height : 1)
-  }
-
-  function alignToBuffer(anchor: T.Vector3) {
-    const { width, height } = buffer
-    origin.copy(anchor).project(camera)
-    const x = origin.x * width * 0.5
-    const y = origin.y * height * 0.5
-    const dx = x - Math.round(x)
-    const dy = y - Math.round(y)
-    camera.setViewOffset(width, height, dx, -dy, width, height)
-    offset.value.set(-dx / width, dy / height)
+    image.setSize(buffer.width, buffer.height)
   }
 
   async function warmup(meshes: T.Mesh[]) {
@@ -195,9 +184,9 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, camera: T.O
     await Promise.all([compiled, renderer.waitForGPU()])
   }
 
-  function draw(anchor: T.Vector3, center: T.Vector3, time: number, ahead?: T.Mesh) {
+  function draw(time: number, ahead?: T.Mesh) {
     clock.value = time
-    if (upscale) alignToBuffer(anchor)
+    view.alignToBuffer(buffer.width, buffer.height, offset.value)
     pitch.value
       .set((camera.right - camera.left) / buffer.width, (camera.top - camera.bottom) / buffer.height)
       .divideScalar(camera.zoom)
@@ -218,24 +207,23 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, camera: T.O
         target.addScaledVector(axis, Math.round(distance / pitch) * pitch - distance)
       }
       sun.position.addVectors(target, direction)
+      sun.updateMatrixWorld()
+      sun.target.updateMatrixWorld()
+      sun.shadow.updateMatrices(sun)
     }
+    cull(camera, sun.shadow.getFrustum(), ahead)
     renderer.setRenderTarget(buffer)
     if (ahead) ahead.frustumCulled = false
     try {
       renderer.render(scene, camera)
     } finally {
       if (ahead) ahead.frustumCulled = true
-    }
-    if (upscale) {
       camera.clearViewOffset()
-      renderer.setRenderTarget(image)
-      intermediate.draw(renderer)
-      renderer.setRenderTarget(null)
-      display.draw(renderer)
-    } else {
-      renderer.setRenderTarget(null)
-      direct.draw(renderer)
     }
+    renderer.setRenderTarget(image)
+    intermediate.draw(renderer)
+    renderer.setRenderTarget(null)
+    display.draw(renderer)
   }
 
   function dispose() {
@@ -245,7 +233,6 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, camera: T.O
     image.dispose()
     display.dispose()
     intermediate.dispose()
-    direct.dispose()
   }
 
   return { resize, draw, warmup, dispose, daylight }

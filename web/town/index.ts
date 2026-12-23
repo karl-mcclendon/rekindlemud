@@ -71,7 +71,7 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
   scene.add(world)
   const flames = sceneryFlames(world, view.camera)
 
-  const light = lighting(renderer, scene, view.camera, map)
+  const light = lighting(renderer, scene, view, world)
   const hoverMark = tileMarker(world, 0xefe1be, 0.76, 0.038)
   const goalMark = tileMarker(world, 0xe1ad57, 1, 0.067)
   let ahead: (() => T.Mesh | undefined) | undefined
@@ -137,7 +137,7 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
     mark(hoverMark, hover && wood.hasAxe(hover) ? null : hover, houses.current?.floor ?? 0)
     mark(goalMark, goal, goal?.floor ?? 0)
     light.daylight(player, elapsed, houses.current?.building)
-    light.draw(view.anchor, view.center, elapsed, ahead?.())
+    light.draw(elapsed, ahead?.())
     return animating || outside || (burning && !reduced.matches)
   }
 

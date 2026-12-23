@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BoxGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, WebGPUCoordinateSystem } from 'three/webgpu'
+import { BoxGeometry, Frustum, Group, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, WebGPUCoordinateSystem } from 'three/webgpu'
 import { ShapeBatch } from '../web/town/batch.ts'
-import { nearbyScenery } from '../web/town/warmup.ts'
+import { nearbyScenery, sceneryPatches } from '../web/town/warmup.ts'
 
 function fixture() {
   const world = new Group()
@@ -24,6 +24,36 @@ function fixture() {
   }
   return { world, camera, geometry, add, prepare }
 }
+
+test('scenery remains available for the camera, offscreen shadows and upcoming frames', () => {
+  const { world, camera, geometry, add, prepare } = fixture()
+  function place(x) {
+    const matrix = new Float32Array(new Matrix4().makeTranslation(x, 0, 0).elements)
+    const mesh = new ShapeBatch(geometry, new MeshBasicMaterial(), matrix, new Float32Array([1, 1, 1]))
+    world.add(mesh)
+    return mesh
+  }
+  const here = place(0), next = place(-7), shadow = place(40), far = place(90)
+  const actor = add(40)
+  const cull = sceneryPatches(world)
+  const sun = camera.clone()
+  sun.position.x = 40
+  sun.updateMatrixWorld()
+  const frustum = new Frustum().setFromProjectionMatrix(
+    new Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse), sun.coordinateSystem)
+  cull(camera, frustum)
+  assert.equal(actor.parent, world)
+  assert.ok(here.parent.visible && shadow.parent.visible)
+  assert.ok(!next.parent.visible && !far.parent.visible)
+  assert.deepEqual(prepare().first, [next])
+  cull(camera, frustum, next)
+  assert.ok(next.parent.visible)
+  camera.position.x = 90
+  camera.updateMatrixWorld()
+  cull(camera, frustum)
+  assert.ok(far.parent.visible && shadow.parent.visible)
+  assert.ok(!here.parent.visible && !next.parent.visible)
+})
 
 test('initial preparation only selects new neighboring materials and preserves hidden objects', () => {
   const { world, add, prepare } = fixture()
