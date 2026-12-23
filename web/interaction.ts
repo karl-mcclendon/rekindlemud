@@ -9,10 +9,10 @@ import type { wardrobe } from './wardrobe'
 
 type Target = { kind: 'mountain'; tile: Tile } | { kind: 'axe'; tile: Tile } | { kind: 'tree'; tile: MapObject } | { kind: 'self' }
   | { kind: 'skin'; tile: Corpse }
-  | { kind: 'hunt'; tile: Actor } | { kind: 'site'; tile: Station }
+  | { kind: 'hunt'; tile: Actor } | { kind: 'shear'; tile: Actor } | { kind: 'site'; tile: Station }
   | { kind: 'take' | 'recover'; tile: Tile; title: string }
 
-const gathering: Record<string, string> = { wheat: 'Harvest', sheep: 'Shear' }
+const gathering: Record<string, string> = { wheat: 'Harvest' }
 const same = (a: Tile, b: Tile) => a.x === b.x && a.z === b.z
 
 export function onAvatar(actors: ReturnType<typeof cast>, town: Town, point: Point) {
@@ -98,6 +98,7 @@ export function interactions(
   }
 
   function target(p: Point, hit: ReturnType<Town['hit']>, animal?: Actor): Target | undefined {
+    if (animal?.kind === 'sheep' && me?.gear.weapon === 'shears') return { kind: 'shear', tile: animal }
     if (animal) return { kind: 'hunt', tile: animal }
     const item = !town.room && town.axeAt(p.x, p.y)
     if (item && inView(item)) return { kind: 'axe', tile: item }
@@ -128,6 +129,7 @@ export function interactions(
     else if (target.kind === 'take') send({ type: 'take', x: target.tile.x, z: target.tile.z })
     else if (target.kind === 'recover') send({ type: 'recover' })
     else if (target.kind === 'skin') send({ type: 'skin', id: target.tile.id })
+    else if (target.kind === 'shear') send({ type: 'shear', id: target.tile.id })
     else if (target.kind === 'hunt') send({ type: 'attack', id: target.tile.id })
     else if (target.kind === 'mountain') send({ type: 'gather', x: target.tile.x, z: target.tile.z })
     else if (target.kind === 'site') {
@@ -152,7 +154,8 @@ export function interactions(
     }
     const text = target?.kind === 'axe' ? goods.axes.name
       : target?.kind === 'self' ? me?.name
-      : target?.kind === 'hunt' ? target.tile.name + ' · Attack'
+      : target?.kind === 'shear' ? target.tile.vitals?.shorn ? 'Sheep · Already shorn' : 'Sheep · Shear'
+      : target?.kind === 'hunt' ? target.tile.name + (target.tile.kind === 'sheep' ? ' · Attack · Equip shears to shear' : ' · Attack')
       : target?.kind === 'skin' ? 'Skin ' + target.tile.kind + ' · Double-click'
       : target?.kind === 'mountain' ? 'Mine copper · Double-click'
       : target?.kind === 'site' ? siteHint(target.tile)

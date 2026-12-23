@@ -14,17 +14,24 @@ from fixture import GRASSLAND, serve, write_world
 
 
 def workshop(folder):
-    meadow = {"x": 22, "z": 22, "w": 1, "h": 1}
+    def resident(kind, name, x, z):
+        tile = {"x": x, "z": z, "w": 1, "h": 1}
+        return {"kind": kind, "name": name, "area": tile, "range": tile, "count": 1}
+
     world = dict(
         GRASSLAND, name="Frontier",
-        axes=[{"x": 19, "z": 21}],
         objects=[
             {"kind": "tree", "x": 21, "z": 19},
             {"kind": "tannery", "x": 23, "z": 19},
-            {"kind": "sheep", "x": 18, "z": 20},
             {"kind": "loom", "x": 17, "z": 22},
         ],
-        spawns=[{"kind": "deer", "name": "Meadow", "area": meadow, "range": meadow, "count": 1}],
+        spawns=[
+            resident("deer", "Meadow", 22, 22),
+            resident("sheep", "West", 18, 20),
+            resident("sheep", "East", 22, 20),
+            resident("villager", "Cal the Trader", 20, 17),
+            resident("bear", "Ridge", 38, 20),
+        ],
     )
     return world, write_world(folder, world)
 
@@ -61,9 +68,9 @@ def journey(player):
         player.wait(lambda: item(product) == quantity, "made " + product)
 
     player.enter(create=True)
-    target(650, 495, "Copper axe", 2)
-    player.wait(lambda: item("axes"), "picked up the axe")
+    assert item("axes") == item("knife") == 1
     key("c")
+    player.capture("starter-tools")
     player.activate("Equip copper axe")
     player.wait(lambda: me().get("axe"), "equipped the axe")
     key("Escape")
@@ -91,13 +98,17 @@ def journey(player):
     player.wait(lambda: player.state["corpses"], "killed the deer")
     assert not item("hide") and not item("meat")
     key("c")
-    player.activate("Equip copper axe")
-    player.wait(lambda: me().get("axe"), "equipped a blade")
+    player.activate("Equip copper skinning knife")
+    player.wait(lambda: me()["gear"].get("weapon") == "knife", "equipped the skinning knife")
+    player.capture("knife-equipped")
     key("Escape")
-    for _ in range(30):
+    for attempt in range(30):
         x, z = player.position(player.name)
         target(720 + (z - x) * 35, 484 + (44 - x - z) * 35, "Skin deer", 2)
         player.wait(lambda: player.state["activity"], "starts skinning")
+        if attempt == 0:
+            page.wait_for_timeout(800)
+            player.capture("skinning")
         player.wait(lambda: not player.state["activity"], "finishes one cut")
         if item("hide"):
             break
@@ -116,9 +127,51 @@ def journey(player):
     page.locator("#recipes [data-recipe=armor]").click()
     expect(submit).to_be_disabled()
     key("Escape")
-    target(650, 392, "Sheep")
+    target(790, 530, "Sheep · Attack")
+    player.wait(lambda: player.state["corpses"], "killed the unshorn sheep")
+    assert not item("wool")
+    key("i")
+    player.activate("Equip copper skinning knife")
+    player.wait(lambda: me()["gear"].get("weapon") == "knife", "equipped the blade")
+    key("Escape")
+    for _ in range(30):
+        target(790, 540, "Skin sheep", 2)
+        player.wait(lambda: player.state["activity"], "started skinning the sheep")
+        player.wait(lambda: not player.state["activity"], "finished skinning attempt")
+        if item("wool"):
+            break
+    assert item("wool") == 2 and item("meat") == 4 and item("hide") == hides
+    player.command("talk n4")
+    player.activate("Trade")
+    for name in ("wool", "wool", "meat", "meat"):
+        page.locator(f'[data-offer="{name}"]').click()
+    player.activate("Buy")
+    page.locator('[data-offer="shears"]').click()
+    player.wait(lambda: item("shears"), "bought sheep shears")
+    player.activate("Close")
+    key("i")
+    player.activate("Equip sheep shears")
+    player.wait(lambda: me()["gear"].get("weapon") == "shears", "equipped sheep shears")
+    player.capture("shears-equipped")
+    page.set_viewport_size({"width": 1024, "height": 640})
+    player.capture("shears-compact")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    key("Escape")
+    player.command("go 20 20")
+    player.arrive(20, 20)
+    page.wait_for_timeout(500)
+    target(650, 392, "Sheep · Shear")
     expect(page.locator("#action-marker.working")).to_be_visible()
+    player.wait(lambda: me().get("swing"), "began shearing")
+    page.wait_for_timeout(400)
+    player.capture("shearing")
     player.wait(lambda: item("wool"), "sheared the sheep")
+    assert player.actor("Sheep")["vitals"]["shorn"]
+    player.capture("sheep-shorn")
+    key("i")
+    player.activate("Equip wooden spear")
+    player.wait(lambda: me()["gear"].get("weapon") == "spear", "reequipped the spear")
+    key("Escape")
 
     key("k")
     page.locator("#recipes [data-recipe=armor]").click()
@@ -183,6 +236,36 @@ def journey(player):
     page.locator("#recipes [data-recipe=charcoal]").click()
     make("charcoal", 2)
     assert player.state["campfires"] == fire
+    key("Escape")
+
+
+def recover_belongings(player):
+    page = player.page
+    pin = page.locator("#map-grave")
+    marker = page.locator("#minimap-grave svg")
+    expect(marker).to_be_hidden()
+    player.command("go 37 20")
+    player.wait(lambda: player.state["grave"], "fell near the bear", timeout=25)
+    assert player.state["grave"] == {"x": 37, "z": 20}
+    expect(marker).to_be_visible()
+    expect(page.get_by_role("button", name="Recover belongings")).to_have_count(0)
+    expect(page.locator("#log")).to_contain_text("Select your cairn on the map")
+    page.keyboard.press("m")
+    expect(pin).to_be_visible()
+    page.locator("#map-layer").select_option("Resources")
+    expect(pin).to_have_accessible_name("Your cairn · Recover at 37, 20")
+    chart = page.locator("#chart").bounding_box()
+    box = pin.bounding_box()
+    assert abs(box["x"] + box["width"] / 2 - chart["x"] - 37.5 * chart["width"] / 41) < 2
+    assert abs(box["y"] + box["height"] - chart["y"] - chart["height"] / 2) < 2
+    player.capture("cairn")
+    pin.click()
+    expect(page.locator("#atlas")).to_be_hidden()
+    player.wait(lambda: player.state["grave"] is None, "recovered belongings from the map")
+    expect(marker).to_be_hidden()
+    page.keyboard.press("m")
+    expect(page.locator("#atlas")).to_be_visible()
+    expect(pin).to_be_hidden()
 
 
 if __name__ == "__main__":
@@ -198,6 +281,7 @@ if __name__ == "__main__":
                 player = Hunter(browser, url, "Eira", secrets.token_urlsafe(18), world=world)
                 try:
                     journey(player)
+                    recover_belongings(player)
                 except Exception:
                     player.page.screenshot(path=OUTPUT / "sandbox-failure.png")
                     raise

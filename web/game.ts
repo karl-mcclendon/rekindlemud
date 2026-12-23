@@ -9,7 +9,8 @@ import { onAvatar } from './interaction'
 import { wardrobe } from './wardrobe'
 import { buildTown } from './town'
 import { createRenderer, disposeRenderer } from './gpu'
-import { cast, type Town } from './actors'
+import { cast } from './actors'
+import type { WebGPURenderer } from 'three/webgpu'
 import { hud } from './hud'
 import { chime, latch } from './audio'
 import { applyFrame, type Actor, type Delta, type State, type Action, type Message } from './protocol'
@@ -50,14 +51,16 @@ type Entry = {
   ready: () => void
 }
 
-export async function start(source: { world: string | null; character: number; gm: boolean } | (() => WebSocket), entry: Entry) {
+type Source = { gm: boolean } & ({ world: string | null; character: number } | { connect: () => WebSocket })
+
+export async function start(source: Source, entry: Entry) {
   const screen = byId('game')
   screen.inert = true
   screen.hidden = false
   const canvas = byId<HTMLCanvasElement>('world')
   const pending = new AbortController()
   const lost = () => pending.abort()
-  const map = typeof source !== 'function' && source.world ? readMap(source.world, pending.signal) : undefined
+  const map = 'world' in source && source.world ? readMap(source.world, pending.signal) : undefined
   const renderer = await createRenderer(canvas)
   canvas.addEventListener('gpulost', lost)
   const cached = await map
@@ -66,7 +69,7 @@ export async function start(source: { world: string | null; character: number; g
     disposeRenderer(renderer)
     return
   }
-  const socket = typeof source === 'function' ? source() : connect(source.character, cached?.hash)
+  const socket = 'connect' in source ? source.connect() : connect(source.character, cached?.hash)
   let game: ReturnType<typeof play> | undefined
   function ready() {
     screen.inert = false
@@ -84,7 +87,7 @@ export async function start(source: { world: string | null; character: number; g
       const world = 'world' in message ? message.world : cached?.world
       if (!world) throw new Error('Missing cached world')
       entry.loading?.(world.name)
-      game = play(socket, canvas, buildTown(renderer, world), world, ready, failed, typeof source !== 'function' && source.gm)
+      game = play(socket, renderer, world, ready, failed, source.gm)
     } catch (error) {
       failed(error)
     }
@@ -105,11 +108,13 @@ export async function start(source: { world: string | null; character: number; g
 }
 
 function play(
-  socket: WebSocket, canvas: HTMLCanvasElement, town: Town, world: WorldMap,
+  socket: WebSocket, renderer: WebGPURenderer, world: WorldMap,
   ready: () => void, failed: (error: unknown) => void, isGM: boolean,
 ) {
+  const canvas = renderer.domElement
+  const town = buildTown(renderer, world)
   const events = new AbortController()
-  const ui = hud(send, events.signal, world)
+  const ui = hud(send, events.signal, world, isGM)
   const actors = cast(town, ui.follow)
   const pack = wardrobe(send, events.signal, point => onAvatar(actors, town, point), ui.escape, world,
     point => input.place(point))
@@ -128,11 +133,11 @@ function play(
     if (!state || socket.readyState !== WebSocket.OPEN) return
     if (resizeTimer) reportViewport()
     if (action.type === 'stop') actors.stop()
-    if (action.type === 'move' || action.type === 'door' || action.type === 'stairs' ||
-        action.type === 'attack' || action.type === 'gather' || action.type === 'craft' ||
+    if (action.type === 'move' || action.type === 'teleport' || action.type === 'door' || action.type === 'stairs' ||
+        action.type === 'attack' || action.type === 'shear' || action.type === 'gather' || action.type === 'craft' ||
         action.type === 'recover' || action.type === 'take' || action.type === 'place' ||
         action.type === 'pickup' || action.type === 'chop' || action.type === 'find' || action.type === 'source' ||
-        (action.type === 'command' && /^\/?(recall|rec|talk|open|close|door|stairs|up|down|find axe|pickup|take|get|chop|hunt|attack|craft|place|recover)\b/i.test(action.text)))
+        (action.type === 'command' && /^\/?(recall|rec|talk|open|close|door|stairs|up|down|find axe|pickup|take|get|chop|hunt|attack|craft|place)\b/i.test(action.text)))
       input.stop()
     input.wake()
     socket.send(JSON.stringify(action))
@@ -241,6 +246,7 @@ function play(
       } else {
         const moved = previous?.x !== me.x || previous.z !== me.z || previous.floor !== me.floor
         sync(state, me, moved ? undefined : update, message)
+        if (moved && me.step_ms === 0) town.snapCamera()
       }
       if (message.next_step !== undefined) {
         actors.plan(message.next_step)

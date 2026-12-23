@@ -245,7 +245,7 @@ function updateGroups() {
     count.valueAsNumber = groups[selected].count
   }
   const population = groups.reduce((n, s) => n + s.count, 0)
-  get('population').textContent = population + ' / 96 residents & animals'
+  get('population').textContent = population + ' / 120 residents & animals'
   get('groups').replaceChildren(...groups.map((group, index) => {
     const item = document.createElement('button')
     const detail = document.createElement('small')
@@ -381,7 +381,7 @@ function select(brush: Tool, group = -1) {
   if (actor(tool)) {
     count.disabled = tool === 'villager'
     count.valueAsNumber = 1
-    groupName.value = { villager: 'Villager', deer: 'Deer', bear: 'Bear' }[tool]
+    groupName.value = { villager: 'Villager', sheep: 'Sheep', deer: 'Deer', bear: 'Bear' }[tool]
   }
   updateGroups()
   if (tool.length === 1) terrain = tool as Ground

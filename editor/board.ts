@@ -298,7 +298,7 @@ export function board(canvas: HTMLCanvasElement) {
       if (map.arrival) outline(map.arrival, '#ffdc8a')
       const groups = map.spawns ?? []
       for (const [i, group] of groups.entries()) {
-        const color = i === selected ? '#ffffff' : { villager: '#ffe2a1', deer: '#68ebfd', bear: '#ff9570' }[group.kind]
+        const color = i === selected ? '#ffffff' : { villager: '#ffe2a1', sheep: '#d8d1ba', deer: '#68ebfd', bear: '#ff9570' }[group.kind]
         const { range, area } = group
         if (area.w !== range.w || area.h !== range.h) outline(range, color, true, i === selected)
         outline(area, color, false, i === selected)

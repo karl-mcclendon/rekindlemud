@@ -1,4 +1,4 @@
-use super::{Character, SKILLS, World};
+use super::{Character, SKILLS, Tile, World};
 use serde_json::json;
 
 pub struct Edit {
@@ -44,6 +44,16 @@ impl Character {
 }
 
 impl World {
+    pub(super) fn gm_teleport(&mut self, conn: u64, tile: Tile) {
+        if !self.players[&conn].character.gm {
+            return self.line(conn, "error", "GM character required.");
+        }
+        if !self.grid.open(tile) || self.taken(conn, tile) {
+            return self.line(conn, "error", "That destination is blocked or occupied.");
+        }
+        self.relocate(conn, tile);
+    }
+
     pub(super) fn gm_targets(&mut self, conn: u64) {
         if !self.players[&conn].character.gm {
             return self.line(conn, "error", "GM character required.");

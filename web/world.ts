@@ -15,7 +15,7 @@ export const terrainColors = {
 export type Ground = keyof typeof terrainColors
 const sites = {
   sawbench: 'Sawbench', tannery: 'Tannery', loom: 'Loom', anvil: 'Anvil',
-  hearth: 'Hearth', mill: 'Mill', oven: 'Oven', wheat: 'Wheat', sheep: 'Sheep',
+  hearth: 'Hearth', mill: 'Mill', oven: 'Oven', wheat: 'Wheat',
 }
 export type SiteKind = keyof typeof sites
 
@@ -45,7 +45,7 @@ export const names: Record<Kind, string> = {
 }
 export type MapObject = Tile & { kind: Kind; facing?: number }
 export type Rect = Tile & { w: number; h: number }
-export const species = ['villager', 'deer', 'bear'] as const
+export const species = ['villager', 'deer', 'bear', 'sheep'] as const
 export type Species = (typeof species)[number]
 export type Spawn = { kind: Species; name: string; count: number; area: Rect; range: Rect }
 export type Join = Tile & { mode: 'nw-se' | 'ne-sw' | 'square' }
@@ -86,7 +86,7 @@ export function open(map: WorldMap, x: number, z: number, cells?: ReadonlyMap<nu
     !(cells ? cells.has(z * map.terrain[0].length + x) : objectAt(map, x, z))
 }
 
-export function huntingGrounds(map: WorldMap, species: 'deer' | 'bear') {
+export function huntingGrounds(map: WorldMap, species: 'deer' | 'bear' | 'sheep') {
   return (map.spawns ?? []).filter(s => s.kind === species).flatMap(({ area }) => {
     const cx = area.x + Math.floor(area.w / 2)
     const cz = area.z + Math.floor(area.h / 2)
@@ -236,7 +236,7 @@ export function validateMap(value: unknown): WorldMap {
       if (!Number.isInteger(s.count) || s.count < 1 || s.count > (s.kind === 'villager' ? 1 : 12))
         throw new Error('Choose one villager or 1–12 animals.')
       total += s.count
-      if (total > 96) throw new Error('A map supports up to 96 residents and animals in total.')
+      if (total > 120) throw new Error('A map supports up to 120 residents and animals in total.')
       const { area, range } = s
       if (!validRect(area) || !validRect(range) || !contains(range, area.x, area.z) ||
           !contains(range, area.x + area.w - 1, area.z + area.h - 1))

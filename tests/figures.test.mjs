@@ -288,7 +288,7 @@ test('crafted gear matches the observer model and each attack reaches its target
   const first = body.geometry.attributes.position.count
   const point = new Vector3()
   const outfits = new Set()
-  for (const weapon of ['axe', 'pickaxe', 'sword', 'spear']) {
+  for (const weapon of ['axe', 'knife', 'shears', 'pickaxe', 'sword', 'spear']) {
     const gear = { weapon: weapon === 'axe' ? undefined : weapon, shield: true, armor: true, clothes: starterClothes(actor) }
     player.setEquipment(weapon === 'axe', gear)
     observer.setEquipment(weapon === 'axe', gear)
@@ -316,7 +316,7 @@ test('crafted gear matches the observer model and each attack reaches its target
     }
     assert.equal(pose(1), rest)
   }
-  assert.equal(outfits.size, 4)
+  assert.equal(outfits.size, 6)
   player.dispose()
   observer.dispose()
 })
@@ -446,7 +446,7 @@ test('leaving the world releases shared model resources exactly once', () => {
 })
 
 test('skinning brings the blade across the carcass above the ground and returns to standing', () => {
-  for (const tool of ['axe', 'sword']) {
+  for (const tool of ['axe', 'knife', 'sword']) {
     const figure = createFigure(defaultLook, null, false)
     figure.setGear([tool])
     const model = figure.root.children.find(node => node.isSkinnedMesh)
@@ -459,11 +459,35 @@ test('skinning brings the blade across the carcass above the ground and returns 
         assert.ok(model.skeleton.bones[0].position.y > 0.85)
         continue
       }
-      hand.localToWorld(tool === 'axe' ? point.set(0, 0.49, 0.238) : point.set(0, 0.89, 0))
+      hand.localToWorld(tool === 'axe' ? point.set(0, 0.49, 0.238) : point.set(0, tool === 'knife' ? 0.46 : 0.89, 0))
       assert.ok(Math.abs(point.x) < 0.25 && point.y > 0.2 && point.y < 0.65 && point.z > 1, tool)
     }
     figure.dispose()
   }
+})
+
+test('shearing removes just the fleece from the moving sheep and its carcass', () => {
+  const figure = wildlife('sheep', 1)
+  const mesh = figure.root.children.find(node => node.isSkinnedMesh)
+  const { geometry } = mesh
+  const full = geometry.attributes.position.count
+  const point = new Vector3()
+  for (const shorn of [true, false]) {
+    figure.setShorn(shorn)
+    const count = Math.min(full, geometry.drawRange.count)
+    assert.equal(count < full, shorn)
+    assert.ok(count > full / 2)
+    for (let frame = 0; frame <= 16; frame++) {
+      const fall = frame / 16
+      figure.update(.05, 1, false, undefined, fall)
+      figure.root.updateMatrixWorld()
+      const bounds = new Box3()
+      for (let i = 0; i < count; i++) bounds.expandByPoint(mesh.getVertexPosition(i, point))
+      assert.ok(Math.abs(bounds.min.y) < .03, JSON.stringify({ shorn, fall, bounds }))
+      if (!fall) assert.equal(bounds.max.x > .45, !shorn)
+    }
+  }
+  figure.dispose()
 })
 
 test('falling wildlife folds to ground level inside its culling volume', () => {
@@ -493,7 +517,7 @@ test('falling wildlife folds to ground level inside its culling volume', () => {
 test('wildlife variants take grounded strides and release their rigs when culled', () => {
   const appearances = new Set()
   const point = new Vector3()
-  for (const kind of ['deer', 'bear']) {
+  for (const kind of ['deer', 'bear', 'sheep']) {
     for (const index of [1, 2]) {
       const figure = wildlife(kind, index)
       const body = figure.root.children.find((child) => child.isSkinnedMesh)
@@ -519,5 +543,5 @@ test('wildlife variants take grounded strides and release their rigs when culled
       checkRelease(figure)
     }
   }
-  assert.equal(appearances.size, 4)
+  assert.equal(appearances.size, 6)
 })

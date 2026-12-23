@@ -87,6 +87,7 @@ mod tests {
         let items = catalog["items"].as_object().unwrap();
         assert_eq!(MARKET.len(), items.len());
         assert!(MARKET["axes"].sell.is_none());
+        assert!(MARKET["knife"].sell.is_none());
         for (id, price) in MARKET.iter() {
             assert!(items.contains_key(id), "{id}");
             assert!(price.buy.is_some() || price.sell.is_some(), "{id}");
@@ -94,7 +95,7 @@ mod tests {
             if let Some(cost) = price.buy {
                 assert!(matches!(
                     id.as_str(),
-                    "axes" | "pickaxe" | "cooked" | "bread" | "bandage"
+                    "axes" | "knife" | "shears" | "pickaxe" | "cooked" | "bread" | "bandage"
                 ));
                 assert!(cost > price.sell.unwrap_or(0), "{id}");
             }

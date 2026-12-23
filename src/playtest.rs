@@ -48,7 +48,8 @@ struct Session {
 fn open(text: &str) -> Result<World> {
     let session: Session = serde_json::from_str(text)?;
     let mut world = World::parse(session.world)?;
-    let traveler = Character::new(1, "Traveler".into(), Look::default());
+    let mut traveler = Character::new(1, "Traveler".into(), Look::default());
+    traveler.gm = true;
     world.join_at(PLAYER, traveler, session.start.map(|t| (t.x, t.z)));
     Ok(world)
 }
@@ -195,7 +196,8 @@ mod tests {
             return (step[1].as_i64().unwrap(), step[2].as_i64().unwrap());
         }
         let player = &frame["actors"][0];
-        assert_eq!(player["name"], "Traveler");
+        assert_eq!(player["name"], "[GM] Traveler");
+        assert_eq!(frame["inventory"], json!({"axes":1,"knife":1,"logs":0}));
         (player["x"].as_i64().unwrap(), player["z"].as_i64().unwrap())
     }
 

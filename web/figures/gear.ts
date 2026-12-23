@@ -1,6 +1,6 @@
 import { Joint, type Point } from './rig.ts'
 import { axe } from './axe.ts'
-import { armor, pickaxe, shield, spear, sword } from './arms.ts'
+import { armor, knife, pickaxe, shears, shield, spear, sword } from './arms.ts'
 
 type Leg = { leg: Joint; knee: Joint; foot: Joint; side: number }
 type Arm = { arm: Joint; elbow: Joint; side: number }
@@ -357,6 +357,8 @@ export function makeGear(hips: Joint, chest: Joint, head: Joint, arms: Arm[], le
     ['cap', () => cap(head)],
     ['shield', () => shield(grip)],
     ['armor', () => armor(chest, arms)],
+    ['knife', () => knife(hand)],
+    ['shears', () => shears(hand)],
     ['pickaxe', () => pickaxe(hand)],
     ['spear', () => spear(hand)],
     ['sword', () => sword(hand)],
@@ -385,7 +387,8 @@ export function makeGear(hips: Joint, chest: Joint, head: Joint, arms: Arm[], le
       arms[1].elbow.rotation.x = -1.146 - 0.104 * speed
       grip.rotation.set(1.06, 0.44, -0.17)
     }
-    if (thrust || worn.has('sword')) {
+    const blade = worn.has('sword') || worn.has('knife') || worn.has('shears')
+    if (thrust || blade) {
       arm.rotation.x = 0.14 - 0.18 * stride
       arm.rotation.z -= 0.078
       elbow.rotation.x = -0.57 + 0.08 * stride
@@ -415,6 +418,18 @@ export function makeGear(hips: Joint, chest: Joint, head: Joint, arms: Arm[], le
         arms[1].elbow.rotation.x -= 0.64 * raised
       }
     }
+    if (swing && worn.has('shears')) {
+      const lean = smooth(swing.elapsed / .23)
+      const cut = Math.sin(swing.elapsed * 15) * lean
+      chest.rotation.x += .47 * lean
+      chest.rotation.y += .21 * lean - .07 * cut
+      head.rotation.x += .16 * lean
+      arm.rotation.x -= .93 * lean + .09 * cut
+      arm.rotation.z += .27 * lean
+      elbow.rotation.x -= .12 * lean - .18 * cut
+      hand.rotation.x += 1.28 * lean + .09 * cut
+      arms[1].arm.rotation.x -= .69 * lean
+    }
     if (swing?.skinning) {
       const { elapsed } = swing
       const low = kneel(elapsed)
@@ -434,7 +449,7 @@ export function makeGear(hips: Joint, chest: Joint, head: Joint, arms: Arm[], le
       const strike = smooth((attack - 0.29) / 0.21)
       const load = smooth(attack / 0.29) - strike
       const extension = strike - smooth((attack - 0.54) / 0.46)
-      const cut = tool || worn.has('sword')
+      const cut = tool || blade
       const pose = (rest: number, ready: number, impact: number) =>
         rest + (ready - rest) * load + (impact - rest) * extension
       chest.rotation.x = pose(chest.rotation.x, -0.046, 0.209)

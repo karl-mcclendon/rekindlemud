@@ -295,13 +295,6 @@ function tileArt(material: Material, seed: number) {
       shape('#f1c366', x - 7, y, x, y - 18, x + 7, y, x, y + 13)
       shape('#b89746', x, 55, x - 9, y + 9, x + 2, 46, x + 9, y + 10)
     }
-  } else if (material === 'sheep') {
-    for (const x of [12, 39]) box(x, 27, 7, 30, iron)
-    oval(26, 31, 23, 17, '#e7d6b4')
-    oval(49, 28, 11, 15, '#3e3029')
-    oval(48, 14, 12, 8, '#fff1d7')
-    box(43, 26, 3, 3, pine)
-    box(54, 26, 3, 3, pine)
   } else if (material === 'woodpile') {
     for (let i = 0; i < 3; i++) {
       const x = 6 + 9 * i

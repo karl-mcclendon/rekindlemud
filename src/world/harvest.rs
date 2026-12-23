@@ -20,9 +20,21 @@ pub(super) struct Swing {
     next: u64,
 }
 
+impl Swing {
+    pub fn shear(target: Tile, next: u64) -> Self {
+        Self {
+            target,
+            hit: 1,
+            skinning: false,
+            next,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Work {
     Gather,
+    Shear(usize),
     Craft(usize),
     Take,
     Recover,
@@ -182,6 +194,7 @@ impl World {
         let room = self.grid.room(target);
         let reachable = |tile: Tile| {
             room.map_or_else(|| self.grid.outdoors(tile), |door| door.interior(tile))
+                && (!matches!(work, Work::Shear(_)) || self.grid.can_step(tile, target))
                 && (tile != target || !matches!(work, Work::Craft(_) | Work::Skin(_)))
                 && !self.taken(conn, tile)
                 && (tile.x == target.x
@@ -217,7 +230,7 @@ impl World {
     fn work(&mut self, conn: u64, job: Job) {
         let Job { target, work } = job;
         match work {
-            Work::Craft(_) | Work::Gather => return self.workshop(conn, job),
+            Work::Craft(_) | Work::Gather | Work::Shear(_) => return self.workshop(conn, job),
             Work::Take | Work::Recover => {
                 if work == Work::Take {
                     self.take_pile(conn, target)
@@ -313,6 +326,10 @@ impl World {
             if let Some(reason) = missing {
                 self.plan(conn, Plan::default());
                 self.line(conn, "error", reason);
+            } else if let Work::Shear(i) = job.work
+                && self.residents[i].tile != job.target
+            {
+                self.request_job(conn, self.residents[i].tile, job.work, true);
             } else if p.plan.path.is_empty()
                 && self.now >= p.step_at
                 && p.plan.activity.is_none_or(|a| self.now >= a.end)

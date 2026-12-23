@@ -34,6 +34,7 @@ impl Species {
         match self {
             Self::Villager => 1,
             Self::Deer => 18,
+            Self::Sheep => 12,
             Self::Bear => 84,
         }
     }
@@ -52,7 +53,8 @@ impl Character {
         let power = match self.gear.weapon {
             Some(Weapon::Sword) => 18,
             Some(Weapon::Spear) => 13,
-            Some(Weapon::Pickaxe) => 9,
+            Some(Weapon::Knife | Weapon::Pickaxe) => 9,
+            Some(Weapon::Shears) => 3,
             None if self.axe => 9,
             None => 3,
         };
@@ -118,7 +120,7 @@ impl World {
             })
             .min();
         let Some((_, i)) = nearest else {
-            self.line(conn, "error", "Choose a deer or bear within sight.");
+            self.line(conn, "error", "Choose a sheep, deer or bear within sight.");
             return;
         };
         if p.plan.hunt != Some(i) {
@@ -215,7 +217,7 @@ impl World {
         let spawn = &self.grid.spawns[r.group];
         let name = spawn.display().to_ascii_lowercase();
         if r.alive() {
-            if spawn.kind == Species::Deer {
+            if matches!(spawn.kind, Species::Deer | Species::Sheep) {
                 r.target = Some(c.id);
             }
             self.line(conn, "system", format!("You hit the {name} for {damage}."));
@@ -240,7 +242,7 @@ impl World {
         let r = &self.residents[i];
         let spawn = &self.grid.spawns[r.group];
         if spawn.kind == Species::Villager
-            || spawn.kind == Species::Deer && r.hp == spawn.kind.max_hp()
+            || matches!(spawn.kind, Species::Deer | Species::Sheep) && r.hp == spawn.kind.max_hp()
         {
             return false;
         }
@@ -309,7 +311,7 @@ impl World {
                         || p.plan.path.back() == Some(&tile)
                 })
         };
-        let next = if spawn.kind == Species::Deer {
+        let next = if matches!(spawn.kind, Species::Deer | Species::Sheep) {
             self.grid
                 .neighbors(from)
                 .filter(|&tile| free(tile) && tile.distance(target) > from.distance(target))
@@ -456,8 +458,103 @@ mod tests {
 
     fn hunter(id: i64) -> Character {
         let mut c = Character::new(id, format!("Hunter{id}"), Look::default());
+        c.inventory.axes = 0;
         c.axe = true;
         c
+    }
+
+    #[test]
+    fn sheep_roam_within_the_pen_and_keep_their_own_fleece_timer() {
+        let mut world = meadow("sheep", true);
+        let mut shearer = hunter(1);
+        shearer.inventory.add("shears", 1);
+        world.join_at(1, shearer, Some((5, 5)));
+        world.shear(1, Some("n1"));
+        assert!(world.players[&1].plan.job.is_none());
+        world.source(1, "wool");
+        assert!(world.players[&1].plan.job.is_none());
+        world.use_item(1, "shears");
+        world.shear(1, Some("n1"));
+        world.tick();
+        assert!(world.players[&1].plan.activity.is_some());
+        world.use_item(1, "knife");
+        assert!(world.players[&1].plan.job.is_none());
+        assert_eq!(world.residents[0].fleece_at, 0);
+        world.use_item(1, "shears");
+        world.shear(1, Some("n1"));
+        for _ in 0..80 {
+            world.tick();
+            if world.players[&1].plan.job.is_none() {
+                break;
+            }
+        }
+        assert_eq!(world.players[&1].character.inventory.count("wool"), 2);
+        let start = world.residents[0].tile;
+        let regrowth = world.now + 30_000 / TICK_MS;
+        assert_eq!(world.residents[0].fleece_at, regrowth);
+        let mut moved = false;
+        while world.now + 1 < regrowth {
+            world.tick();
+            let sheep = &world.residents[0];
+            assert!(world.grid.spawns[0].range.contains(sheep.tile));
+            moved |= sheep.tile != start;
+            assert!(
+                sheep
+                    .actor(&world.grid.spawns[0], world.now)
+                    .vitals
+                    .unwrap()
+                    .shorn
+            );
+        }
+        assert!(moved);
+        world.source(1, "wool");
+        assert!(world.players[&1].plan.job.is_none());
+        world.tick();
+        world.source(1, "wool");
+        assert!(world.players[&1].plan.job.is_some());
+    }
+
+    #[test]
+    fn a_fleece_can_only_be_taken_once_even_when_two_players_shear_then_skin() {
+        for shorn in [true, false] {
+            let mut world = meadow("sheep", false);
+            for id in 1..=2 {
+                let mut player = hunter(id);
+                player.tenths.insert("Skinning".into(), 1000);
+                player.inventory.add("shears", 1);
+                world.join_at(id as u64, player, Some((5, 4 + id as i16)));
+                if shorn {
+                    world.use_item(id as u64, "shears");
+                    world.shear(id as u64, Some("n1"));
+                }
+            }
+            for _ in 0..40 {
+                world.tick();
+            }
+            let wool = |w: &World| {
+                w.players
+                    .values()
+                    .map(|p| p.character.inventory.count("wool"))
+                    .sum::<u32>()
+            };
+            assert_eq!(wool(&world), if shorn { 2 } else { 0 });
+            world.use_item(1, "knife");
+            world.attack(1, "sheep");
+            for _ in 0..40 {
+                world.tick();
+            }
+            assert!(!world.residents[0].alive());
+            let body = world.ground.resources.corpses[0].id;
+            world.now += 31_000 / TICK_MS;
+            world.skin(1, body);
+            for _ in 0..50 {
+                world.tick();
+            }
+            assert!(world.ground.resources.corpses.is_empty());
+            assert_eq!(wool(&world), 2);
+            assert_eq!(world.players[&1].character.inventory.count("meat"), 2);
+            assert_eq!(world.players[&1].character.inventory.count("hide"), 0);
+        }
     }
 
     #[test]

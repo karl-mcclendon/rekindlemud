@@ -17,7 +17,7 @@ function stats(values: Stats) {
   return result
 }
 
-export function hud(send: (action: Action) => void, signal: AbortSignal, world: WorldMap) {
+export function hud(send: (action: Action) => void, signal: AbortSignal, world: WorldMap, isGM: boolean) {
   const input = byId<HTMLInputElement>('command')
   const composer = byId<HTMLFormElement>('composer')
   const log = byId('log')
@@ -28,12 +28,10 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
   const floor = byId('hall-floor')
   const stairs = byId('stairs')
   const stairLabel = stairs.querySelector('span')!
-  const recovery = byId('return-grave')
   const work = byId('work-progress')
   const profile = byId('profile')
   let activity: State['activity'] = null
   work.hidden = true
-  recovery.addEventListener('click', () => send({ type: 'recover' }), { signal })
   function gauge(id: string, amount: number, max: number) {
     const node = byId(id)
     node.ariaValueNow = String(amount)
@@ -41,7 +39,7 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
     node.style.setProperty('--fill', String(amount / max))
   }
   stairs.addEventListener('click', event => send({ type: 'stairs', run: event.shiftKey }), { signal })
-  const { locate, follow } = atlas(world, send)
+  const { locate, follow } = atlas(world, send, isGM)
   const shop = market(send, signal)
   const history: string[] = []
   let draft = ''
@@ -65,14 +63,12 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
   }
 
   function update(state: State, me: Actor) {
-    locate(me)
+    locate(me, state.grave)
     const { vitals } = state
     gauge('health', vitals.hp, vitals.max_hp)
     gauge('stamina', state.stamina, state.max_stamina)
     profile.title = `Character (C) · Inventory (I) · Health ${vitals.hp}/${vitals.max_hp} · Stamina ${state.stamina}/${state.max_stamina}`
     profile.classList.toggle('wounded', vitals.hp <= vitals.max_hp * 0.3)
-    recovery.hidden = !state.grave
-    if (state.grave) recovery.title = `Return to your cairn at ${state.grave.x}, ${state.grave.z}`
     if (state.activity !== activity) {
       activity = state.activity
       work.hidden = !activity

@@ -136,7 +136,7 @@ impl Character {
             },
             tenths: BTreeMap::new(),
             practice: gathering::Practice::default(),
-            inventory: Inventory::default(),
+            inventory: Inventory::starter(),
             axe: false,
             gear: Gear {
                 clothes: look.into(),
@@ -193,6 +193,9 @@ pub enum Input {
         x: i16,
         z: i16,
     },
+    Shear {
+        id: String,
+    },
     Skin {
         id: u64,
     },
@@ -242,6 +245,10 @@ pub enum Input {
         x: i16,
         z: i16,
         run: bool,
+    },
+    Teleport {
+        x: i16,
+        z: i16,
     },
     Step {
         dx: i16,
@@ -305,10 +312,14 @@ impl Plan {
         if self.key_at.is_some() {
             return None;
         }
-        if let Some(i) = self.hunt.or(self.talk) {
+        let shear = self.job.and_then(|job| match job.work {
+            Work::Shear(i) => Some(i),
+            _ => None,
+        });
+        if let Some(i) = self.hunt.or(self.talk).or(shear) {
             return Some(Goal::Follow {
                 target: residents[i].id.clone(),
-                working: self.engaged,
+                working: self.engaged || self.activity.is_some(),
             });
         }
         let target = self
@@ -364,6 +375,8 @@ impl Player {
 struct Vitals {
     hp: u16,
     max_hp: u16,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    shorn: bool,
 }
 
 #[derive(Serialize)]
@@ -583,6 +596,7 @@ impl World {
             Input::Craft { item, at } => self.craft(conn, &item, at),
             Input::Place { item, x, z } => self.place(conn, &item, Tile::new(x, z)),
             Input::Gather { x, z } => self.gather(conn, Tile::new(x, z)),
+            Input::Shear { id } => self.shear(conn, Some(&id)),
             Input::Skin { id } => self.skin(conn, id),
             Input::Source { item } => self.source(conn, &item),
             Input::Use { item } => self.use_item(conn, &item),
@@ -607,6 +621,7 @@ impl World {
                 }
             }
             Input::Targets => self.gm_targets(conn),
+            Input::Teleport { x, z } => self.gm_teleport(conn, Tile::new(x, z)),
             Input::Set {
                 target,
                 field,
@@ -621,14 +636,7 @@ impl World {
             self.line(conn, "error", "You cannot recall during combat.");
             return;
         }
-        let tile = self.entry(conn);
-        let p = self.players.get_mut(&conn).unwrap();
-        self.actors_changed = true;
-        p.character.tile = tile;
-        p.plan = Plan::default();
-        p.step_at = 0;
-        p.running = false;
-        p.save = true;
+        self.relocate(conn, self.entry(conn));
         self.send(
             conn,
             json!({
@@ -638,6 +646,16 @@ impl World {
                 "text": format!("You recall to {}.", self.grid.name)
             }),
         );
+    }
+
+    fn relocate(&mut self, conn: u64, tile: Tile) {
+        let p = self.players.get_mut(&conn).unwrap();
+        self.actors_changed = true;
+        p.character.tile = tile;
+        p.plan = Plan::default();
+        p.step_at = 0;
+        p.running = false;
+        p.save = true;
     }
 
     fn plan(&mut self, conn: u64, plan: Plan) {

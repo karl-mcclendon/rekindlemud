@@ -226,51 +226,6 @@ function mill(g: Shapes) {
   })
 }
 
-function sheep(g: Shapes) {
-  const fleece = [
-    [-.493, .628, .163, .149], [-.352, .659, .296, .297],
-    [.034, .63, .305, .317], [.264, .658, .284, .3], [.419, .683, .191, .21],
-  ].map(([x, y, width, height]) => Array.from({ length: 8 }, (_, i): Point => {
-    const a = (i + .5) * TAU / 8
-    return [x + rand(-.022, .022), y + Math.cos(a) * height + rand(-.021, .021), Math.sin(a) * width]
-  }))
-  g.face(fleece[0], 0x887e6a)
-  g.face(fleece[4], 0x938b7a)
-  for (let i = 1; i < fleece.length; i++) {
-    const a = fleece[i - 1], b = fleece[i]
-    for (let j = 0; j < a.length; j++) {
-      const k = (j + 1) % a.length
-      const wool = j < 2 || j > 5 ? 0xb8af99 : 0x8a806c
-      g.face([a[j], a[k], b[k], b[j]], tint(wool, .184))
-    }
-  }
-  g.rock(-.465, .524, 0, .089, .164, .079, 0x877966)
-  g.fixed(() => shornSheep(g))
-}
-
-function shornSheep(g: Shapes) {
-  for (const s of sides) for (const d of sides) {
-    const hoof = g.groundPoint(d * .283 + s * .042, .037, s * .153)
-    const hock: Point = [d * .316, .217 + .5 * (hoof[1] - .037), .14 * s]
-    g.rock(.286 * d, .483, .119 * s, .125, .215, .098, 0x8e7a60)
-    g.beam([d * .263, .474, .126 * s], hock, .093, 0x463c34)
-    g.beam(hock, hoof, .064, 0x302923)
-    g.box(hoof[0] + .015, hoof[1], hoof[2], .109, .073, .076, iron)
-  }
-  g.rock(0, .603, 0, .486, .244, .239, 0x9c876e)
-  g.rock(.246, .627, 0, .23, .219, .224, 0x86755e)
-  g.rock(-.234, .601, 0, .19, .204, .212, 0x87745c)
-  g.rock(.391, .709, .029, .175, .197, .179, 0x756755)
-  g.local(.492, .728, .061, -.26, () => {
-    g.rock(.037, .017, 0, .155, .19, .142, 0x382e29)
-    g.beam([.067, .012, 0], [.219, -.202, 0], .132, 0x2b2625, .137)
-    for (const s of sides) {
-      g.beam([0, .101, s * .086], [-.063, .038, s * .241], .054, 0x503e35, .089)
-      g.rock(.114, .026, s * .098, .021, .014, .018, 0x171312)
-    }
-  })
-}
-
 const sites = {
   sawbench: [sawbench, .61, .41, 1.54],
   tannery: [tannery, .589, .31, 2.01],
@@ -280,13 +235,12 @@ const sites = {
   mill: [mill, .57, .411, 1.541],
   oven: [oven, .564, .493, 2.03],
   wheat: [wheat, .45, .45, 1.029],
-  sheep: [sheep, .624, .347, .97],
 } as const
 
 export function workshop(g: Shapes, kind: SiteKind, x: number, z: number, facing = 0, register?: RegisterResource) {
   g.local(x, 0, z, facing * Math.PI / 2, () => {
     g.shade(0, 0, 0, 2.175, 1.811)
-    const resource = kind === 'wheat' || kind === 'sheep'
+    const resource = kind === 'wheat'
     if (!resource) g.foundation(0, 0)
     const draw = () => sites[kind][0](g)
     if (register && resource) register({ x, z }, g.section(draw))

@@ -54,6 +54,10 @@
     <symbol id="pin-sheep" viewBox="0 0 24 24"><path d="M6 11q-5 0-4-5l5 1q5-7 10 0l5-1q1 5-4 5l-2 8-4 2-4-2Zm3 1v2m6-2v2"/></symbol>
     <symbol id="pin-deer" viewBox="0 0 24 24"><path d="M10 12 5 8 4 2m2 6-4-1m7 4 1-6m4 7 5-4 1-6m-2 6 4-1m-7 4-1-6m-6 8 4-2 4 2-2 8h-4Z"/></symbol>
     <symbol id="pin-bear" viewBox="0 0 24 24"><path d="M4 20q-2-5 8-10 10 5 8 10l-8-1ZM3 6l1 4m4-7 1 4m7-4-1 4m6-1-1 4"/></symbol>
+    <symbol id="pin-cairn" viewBox="0 0 24 24">
+      <path d="M3 22 5 6 9 2h6l4 4 2 16Z" fill="#813c2d" stroke="#ffebc2" stroke-width="2"/>
+      <path d="M10 7v10m0-6 4-3m-4 8 4-3" stroke="#fff2d3" stroke-width="2.3"/>
+    </symbol>
   </svg>
   <main id="gate">
     <div class="landscape" aria-hidden="true"></div>
@@ -204,10 +208,10 @@
       <div id="hall-floor" hidden aria-live="polite"></div>
       <button id="show-map" aria-label="World map" aria-keyshortcuts="M" aria-haspopup="dialog" aria-controls="atlas">
         <canvas id="minimap" width="304" height="304" aria-hidden="true"></canvas>
+        <span id="minimap-grave" aria-hidden="true" hidden><svg><use href="#pin-cairn"/></svg></span>
       </button>
     </header>
     <div id="actions">
-      <button id="return-grave" class="plaque" hidden>Recover belongings</button>
       <button id="halt" class="plaque" hidden>Stop running</button>
       <button id="stairs" class="plaque" hidden><svg aria-hidden="true"><use href="#stairway"/></svg><span>Upstairs</span></button>
     </div>
@@ -372,14 +376,15 @@
     <h3>Interaction</h3>
     <dl>
       <dt>Character</dt><dd><kbd>I</kbd> for inventory. <kbd>C</kbd>, click your name or double-click your character for the character window.</dd>
-      <dt>Items</dt><dd>Double-click a ground axe to pick it up or drag it to your character to equip it. Click a dropped bag to take it.</dd>
+      <dt>First tools</dt><dd>Your backpack starts with a copper axe and a copper skinning knife. Sell logs to a trader to buy a pickaxe.</dd>
+      <dt>Items</dt><dd>Click a dropped bag to take it. Double-click a ground axe to pick it up or drag it to your character to equip it.</dd>
       <dt>Equipment</dt><dd>Click an item to equip or stow it.</dd>
       <dt>Crafting</dt><dd>Press <kbd>K</kbd> or click a workstation. Select an ingredient to find its source. Use Go to workshop, open the door and enter before crafting.</dd>
       <dt>Fire</dt><dd>Select a campfire kit and click open ground beside you. Fires last 15 minutes. Recipes find campfires within sight for roasting meat or making charcoal. Hearths, ovens and fireplaces can cook meat too.</dd>
-      <dt>Harvesting</dt><dd>Double-click a tree with an axe or a mountain with a pickaxe. Each double-click attempts one harvest. Traders sell pickaxes. Click sheep or wheat to gather.</dd>
-      <dt>Combat</dt><dd>Click a deer or bear to pursue and attack. Move to break off. Bears chase you. Armor and shields reduce damage.</dd>
-      <dt>Skinning</dt><dd>Equip an axe or sword and double-click the carcass for hides and meat. Only the killer can skin it for the first 30 seconds.</dd>
-      <dt>Recovery</dt><dd>Use food or bandages from your backpack. Death leaves your gear and supplies at a cairn. Use <code>/recover</code> to return.</dd>
+      <dt>Harvesting</dt><dd>Click wheat to reap it. Buy sheep shears from a trader or forge them at an anvil. Equip them and click a sheep to shear it. Double-click a tree with an axe or a mountain with a pickaxe. Each double-click attempts one harvest.</dd>
+      <dt>Combat</dt><dd>Click a deer, bear or sheep to attack. Unequip shears before hunting sheep. Move to break off. Bears chase you. Armor and shields reduce damage.</dd>
+      <dt>Skinning</dt><dd>Equip a skinning knife, axe or sword and double-click the carcass for meat. Unshorn sheep also yield wool. Deer and bears yield hides. Only the killer can skin it for the first 30 seconds.</dd>
+      <dt>Recovery</dt><dd>Use food or bandages from your backpack. Death leaves your gear and supplies at a cairn. Open the map (M) and select your cairn to recover them.</dd>
       <dt>Trade</dt><dd>Speak to a trader to buy or sell. Use Give to transfer items to a nearby player. Dropped items are public for 15 minutes or until restart.</dd>
       <dt>Doors and stairs</dt><dd>Double-click a door to open or close it. Click an open door to pass through. Click the stairs to change floors.</dd>
       <dt>Residents</dt><dd>Hover or <kbd>Tab</kbd> for names. Click or <kbd>Enter</kbd> to talk.</dd>
@@ -401,10 +406,11 @@
     </header>
     <div id="map-frame">
       <div id="map-view">
-        <canvas id="chart" tabindex="0" aria-label="World map, north up. Use arrow keys and Enter to walk." aria-describedby="map-hint"></canvas>
+        <canvas id="chart" tabindex="0" aria-label="World map, north up. Use arrow keys and Enter to select a destination." aria-describedby="map-hint"></canvas>
         <div id="map-pins" aria-hidden="true"></div>
         <i id="map-start" title="Starting point"></i>
         <i id="map-player"></i>
+        <button id="map-grave" hidden><svg aria-hidden="true"><use href="#pin-cairn"/></svg></button>
         <i id="map-cursor" hidden></i>
       </div>
     </div>
@@ -415,6 +421,7 @@
     </nav>
     <div id="map-location">
       <span id="map-here"></span>
+      <button id="teleport" hidden aria-pressed="false">Teleport</button>
       <button id="recall" title="Return to your starting point">Recall</button>
     </div>
     <output id="map-hint"></output>

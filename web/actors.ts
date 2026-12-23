@@ -45,9 +45,10 @@ function spawn(actor: Actor, self: boolean, town: Town) {
   let distance = Infinity
   let strikeAt = -1
   let sounded = true
-  const wildlife = actor.kind === 'deer' || actor.kind === 'bear'
+  const wildlife = actor.kind === 'deer' || actor.kind === 'bear' || actor.kind === 'sheep'
   function health(next: Actor) {
     if (!wildlife || !next.vitals) return
+    figure.setShorn?.(!!next.vitals.shorn)
     const { hp, max_hp } = next.vitals
     name.hidden = hp >= max_hp
     name.className = 'nametag quarry'
@@ -60,9 +61,9 @@ function spawn(actor: Actor, self: boolean, town: Town) {
     if (!actor.kind) figure.setEquipment(!!next.axe, next.gear)
     const { swing: tile } = next
     const now = performance.now() * 0.001
-    const armed = tile?.skinning || next.axe || next.gear.weapon === 'pickaxe'
+    const armed = tile?.skinning || next.axe || next.gear.weapon === 'pickaxe' || next.gear.weapon === 'shears'
     if (!tile || !armed) {
-      if (!armed || swing?.tile.skinning || (swing && now - swing.start < 0.45)) swing = undefined
+      if (!armed || swing?.tile.skinning || target.gear.weapon === 'shears' || (swing && now - swing.start < 0.45)) swing = undefined
       return
     }
     if (tile.hit !== swing?.tile.hit || tile.x !== swing.tile.x || tile.z !== swing.tile.z) {
@@ -101,7 +102,8 @@ function spawn(actor: Actor, self: boolean, town: Town) {
     floor = pose.floor
     root.position.set(x, town.height(x, z, floor), z)
     const elapsed = time - (swing?.start ?? 0)
-    if (swing && !swing.tile.skinning && elapsed >= 0.55 && !swing.struck) {
+    const shearing = target.gear.weapon === 'shears'
+    if (swing && !shearing && !swing.tile.skinning && elapsed >= 0.55 && !swing.struck) {
       swing.struck = true
       if (inView && elapsed < 0.9) {
         if (target.gear.weapon === 'pickaxe') pickstrike(distance)
@@ -111,7 +113,7 @@ function spawn(actor: Actor, self: boolean, town: Town) {
         }
       }
     }
-    if (elapsed >= (swing?.tile.skinning ? 2 : 0.9)) swing = undefined
+    if (!shearing && elapsed >= (swing?.tile.skinning ? 2 : 0.9)) swing = undefined
     const attack = Math.max(0, time - strikeAt) / 0.38
     if (!sounded && (reduced || attack >= 0.45)) {
       sounded = true
@@ -254,6 +256,7 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
       if (bodies.has(body.id)) continue
       const { x, z, kind, animal } = body
       const figure = wildlife(kind, Number(animal.slice(1)), town.graded ? (x, z) => town.height(x, z, 0) : undefined)
+      figure.setShorn(!!body.shorn)
       figure.root.position.set(x, town.height(x, z, 0), z)
       figure.root.rotation.y = Math.atan2(body.dx, body.dz)
       town.scene.add(figure.root)
@@ -379,6 +382,7 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
       const dy = (point.y - position.y) / town.zoom
       const score = actor.kind === 'villager'
         ? (dx / 14) ** 2 + ((dy - 36) / 34) ** 2
+        : actor.kind === 'sheep' ? (dx / 23) ** 2 + ((dy - 47) / 18) ** 2
         : (dx / (actor.kind === 'bear' ? 30 : 24)) ** 2 + ((dy - 42) / 24) ** 2
       if (score < best) {
         best = score

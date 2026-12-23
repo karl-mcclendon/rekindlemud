@@ -176,6 +176,7 @@ pub fn create(
             look.shirt,look.pants,look.boots,look.cloak],
     )?;
     save_equipment(&tx, &c)?;
+    save_inventory(&tx, c.id, "inventory", &c.inventory)?;
     tx.commit()?;
     super::request_sync();
     Ok(Some(c))

@@ -108,7 +108,7 @@ function transfer(world: WorldMap, send: Send, signal: AbortSignal) {
 }
 
 const wearable = new Set([
-  'axes', 'pickaxe', 'spear', 'sword', 'armor', 'shield',
+  'axes', 'knife', 'shears', 'pickaxe', 'spear', 'sword', 'armor', 'shield',
   ...Object.keys(goods).filter(key => goods[key].clothing),
 ])
 const consumable = new Set(['cooked', 'bread', 'bandage'])

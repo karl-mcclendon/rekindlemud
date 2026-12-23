@@ -289,7 +289,7 @@ fn routes_and_spawn_ranges_use_the_full_map() {
 }
 
 #[test]
-fn a_new_arrival_can_reap_wheat_and_buy_an_axe_in_the_valley() {
+fn a_new_arrival_can_reap_wheat_and_buy_a_spare_axe_in_the_valley() {
     let mut world = World::load(std::path::Path::new("data/world.json")).unwrap();
     assert!(world.ground.axes.is_empty());
     world.join(1, character(1));
@@ -317,7 +317,7 @@ fn a_new_arrival_can_reap_wheat_and_buy_an_axe_in_the_valley() {
     }
     world.trade(1, &id, "wheat", false, 16);
     world.trade(1, &id, "axes", true, 1);
-    assert_eq!(world.players[&1].character.inventory.axes, 1);
+    assert_eq!(world.players[&1].character.inventory.axes, 2);
 }
 
 #[test]
@@ -436,7 +436,7 @@ fn removing_clothing_preserves_combat_gear_and_empty_slots_across_reload() {
     );
     assert_eq!(
         json!(c.inventory),
-        json!({"axes":0, "logs":0, "shirt:0":1, "pants:0":1, "boots:0":1, "cloak:4":1})
+        json!({"axes":1, "knife":1, "logs":0, "shirt:0":1, "pants:0":1, "boots:0":1, "cloak:4":1})
     );
 }
 
@@ -472,9 +472,12 @@ fn changing_shirts_swaps_the_exact_dye_and_updates_nearby_players() {
     world.use_item(1, "shirt:2");
     let changed = world.tick();
     assert!(has_line(&changed, 1, "Equipped Ochre shirt."));
-    assert_eq!(world.players[&2].character.inventory, Inventory::default());
+    assert_eq!(world.players[&2].character.inventory, Inventory::starter());
     let c = &world.players[&1].character;
-    assert_eq!(json!(c.inventory), json!({"axes":0, "logs":0, "shirt:0":1}));
+    assert_eq!(
+        json!(c.inventory),
+        json!({"axes":1, "knife":1, "logs":0, "shirt:0":1})
+    );
     assert_eq!(json!(c.gear)["clothes"]["shirt"], 2);
     world.drop_item(1, "shirt:0", 1);
     world.input(2, Input::Take { x: 4, z: 4 });
@@ -507,7 +510,7 @@ fn defeat_and_reload_keep_each_garment_in_the_grave_until_recovered() {
     }
     let c = &world.players[&1].character;
     assert_eq!(c.gear.clothes, look.into());
-    assert_eq!(c.inventory, Inventory::default());
+    assert_eq!(c.inventory, Inventory::starter());
 }
 
 #[test]
@@ -884,7 +887,12 @@ fn sixteen_travelers_share_one_map_and_start_untrained_on_distinct_tiles() {
     for skill in SKILLS {
         assert_eq!(first["skills"][*skill], 0.0);
     }
-    assert_eq!(first["inventory"], json!({"axes":0,"logs":0}));
+    for id in 1..=16 {
+        assert_eq!(
+            messages(&out, id)[0]["inventory"],
+            json!({"axes":1,"knife":1,"logs":0})
+        );
+    }
     assert_eq!(first["axes"], json!([]));
     assert_eq!(first["stumps"], json!([]));
     assert_eq!(first["stamina"], 100);
@@ -1398,6 +1406,42 @@ fn upper_floor_visibility_reservations_and_saved_positions_are_independent() {
 }
 
 #[test]
+fn teleport_requires_a_gm_and_an_open_unoccupied_destination() {
+    let mut file = wide_map();
+    file["terrain"][6] = json!("w".repeat(256));
+    let mut world = World::parse(file).unwrap();
+    world.join(1, character(1));
+    let mut gm = character(2);
+    gm.gm = true;
+    world.join_at(2, gm, Some((5, 4)));
+    world.tick();
+
+    world.input(1, Input::Teleport { x: 200, z: 9 });
+    assert!(has_line(&world.tick(), 1, "GM character required"));
+    assert_eq!(world.players[&1].position(), Tile::new(4, 4));
+    for (x, z) in [(-1, 0), (256, 4), (5, 6), (4, 4)] {
+        world.input(2, Input::Teleport { x, z });
+        assert!(has_line(&world.tick(), 2, "blocked or occupied"));
+        assert_eq!(world.players[&2].position(), Tile::new(5, 4));
+    }
+
+    world.command(2, "go 20 4");
+    world.tick();
+    assert!(!world.players[&2].plan.path.is_empty());
+    world.input(2, Input::Teleport { x: 200, z: 9 });
+    let output = world.tick();
+    let destination = Tile::new(200, 9);
+    assert_eq!(world.players[&2].position(), destination);
+    assert!(world.players[&2].plan.path.is_empty());
+    assert_eq!(messages(&output, 1)[0]["removed"], json!(["p2"]));
+    assert!(
+        output
+            .iter()
+            .any(|o| matches!(o, Output::Save(p) if p.id == 2 && p.tile == destination))
+    );
+}
+
+#[test]
 fn movement_and_recall_refresh_both_ends_without_exposing_distant_players() {
     let mut world = World::parse(wide_map()).unwrap();
     world.join(1, character(1));
@@ -1879,7 +1923,7 @@ fn dropping_and_taking_in_one_tick_updates_both_backpacks_without_a_pile() {
     assert!(world.ground.drops.is_empty());
     for (id, logs) in [(1, 0), (2, 2)] {
         let frame = &messages(&out, id)[0];
-        assert_eq!(frame["inventory"], json!({"axes":0,"logs":logs}));
+        assert_eq!(frame["inventory"], json!({"axes":1,"knife":1,"logs":logs}));
         assert!(frame.get("drops").is_none());
     }
     assert!(messages(&out, 3).is_empty());
@@ -2327,9 +2371,9 @@ fn invalid_ranges_names_capacities_and_overlaps_fail_at_load() {
     file["spawns"] = json!([group, group]);
     assert!(parse(&file).is_err());
     let pack = resident("bear", "Winter", 12, rect(0, 0, 12, 12), rect(0, 0, 12, 12));
-    file["spawns"] = json!(vec![pack.clone(); 8]);
-    assert_eq!(parse(&file).unwrap().starts.len(), 96);
-    file["spawns"] = json!(vec![pack.clone(); 9]);
+    file["spawns"] = json!(vec![pack.clone(); 10]);
+    assert_eq!(parse(&file).unwrap().starts.len(), 120);
+    file["spawns"] = json!(vec![pack.clone(); 11]);
     assert!(parse(&file).is_err());
     file["spawns"] = json!([pack]);
     file["spawns"][0]["count"] = json!(13);
@@ -2823,9 +2867,38 @@ fn miners_share_depletion_only_on_the_struck_tile_until_it_recovers() {
 }
 
 #[test]
+fn shearing_tracks_the_selected_sheep_as_it_moves_during_the_approach() {
+    let mut file = wide_map();
+    file["spawns"] = json!([resident(
+        "sheep",
+        "Pasture",
+        2,
+        rect(32, 4, 2, 1),
+        rect(29, 1, 10, 9)
+    )]);
+    let mut world = World::new(parse(&file).unwrap());
+    let mut player = character(1);
+    player.gear.weapon = Some(Weapon::Shears);
+    world.join_at(1, player, Some((21, 4)));
+    let start = world.residents[0].tile;
+    world.input(1, Input::Shear { id: "n1".into() });
+    assert!(world.players[&1].plan.job.is_some());
+    for _ in 0..200 {
+        world.tick();
+        if world.players[&1].plan.job.is_none() {
+            break;
+        }
+    }
+    assert_ne!(world.residents[0].tile, start);
+    assert!(world.residents[0].fleece_at > world.now);
+    assert_eq!(world.residents[1].fleece_at, 0);
+    assert_eq!(world.players[&1].character.inventory.count("wool"), 2);
+}
+
+#[test]
 fn recipe_actions_find_the_nearest_available_source_outside_the_view() {
     for (item, kind, yield_count) in [
-        ("axes", "axe", 0),
+        ("axes", "axe", 1),
         ("logs", "tree", 1),
         ("bark", "aspen", 1),
         ("wheat", "wheat", 2),
@@ -2835,6 +2908,14 @@ fn recipe_actions_find_the_nearest_available_source_outside_the_view() {
         let positions = [128, 142, 132];
         if item == "axes" {
             file["axes"] = json!(positions.map(|x| Tile::new(x, 4)));
+        } else if item == "wool" {
+            file["spawns"] = json!(positions.map(|x| resident(
+                kind,
+                "Flock",
+                1,
+                rect(x, 4, 1, 1),
+                rect(x, 4, 1, 1)
+            )));
         } else {
             file["objects"] = json!(positions.map(|x| json!({"kind":kind,"x":x,"z":4})));
         }
@@ -2848,6 +2929,10 @@ fn recipe_actions_find_the_nearest_available_source_outside_the_view() {
                 world.ground.resources.timber.insert(Tile::new(132, 4), 1);
                 player.tenths.insert("Lumberjacking".into(), 1000);
                 player.axe = true;
+            }
+            "wool" => {
+                player.gear.weapon = Some(Weapon::Shears);
+                world.residents[0].fleece_at = 600;
             }
             _ => world.ground.depleted.push(unavailable),
         }
@@ -2962,7 +3047,7 @@ fn competing_pickups_and_chops_have_one_owner_and_private_inventory() {
     let second = &messages(&out, 2)[0];
     assert_eq!(first["axes"], json!({"remove":[{"x":5,"z":4}]}));
     assert_eq!(first["axes"], second["axes"]);
-    assert_eq!(first["inventory"], json!({"axes":1,"logs":0}));
+    assert_eq!(first["inventory"], json!({"axes":2,"knife":1,"logs":0}));
     assert!(second.get("inventory").is_none());
     assert!(has_line(&out, 2, "Someone else"));
     assert!(!world.players[&2].character.axe);
@@ -3011,7 +3096,7 @@ fn competing_pickups_and_chops_have_one_owner_and_private_inventory() {
     let felled_at = world.now;
     assert_eq!(
         messages(&out, 1)[0]["inventory"],
-        json!({"axes":0,"logs":1,"bark":1})
+        json!({"axes":1,"knife":1,"logs":1,"bark":1})
     );
     assert!(messages(&out, 2)[0].get("inventory").is_none());
     assert!(has_line(&out, 2, "already been felled"));
@@ -3079,6 +3164,7 @@ fn axe_commands_only_log_inventory_changes() {
 #[test]
 fn interrupted_or_invalid_jobs_never_create_items() {
     let mut world = woodlot();
+    world.players.get_mut(&1).unwrap().character.inventory = Inventory::default();
     let chop = || Input::Chop {
         x: 5,
         z: 5,

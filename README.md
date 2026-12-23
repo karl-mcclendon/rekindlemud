@@ -82,13 +82,13 @@ and Make. For Paint and 3D preview alone, run `npm ci` and `npm run editor`.
   Right-click to erase it. Players can walk across its tile.
 - Placing a forge, joinery, weaving hall, tannery or bakery includes
   its indoor workstations. **Crafting and resources** also offers
-  individual stations, sheep, harvestable wheat and decorative corn.
+  individual stations, harvestable wheat and decorative corn.
   Leave an aisle beside each wheat row and space to pass a villager
   at each entrance. Try the routes in **Game**.
-- For villagers, deer and bears, set the name and count, then click a
+- For villagers, sheep, deer and bears, set the name and count, then click a
   tile or drag a starting area. Select **Range** and draw a rectangle
   containing that area to allow roaming. Select a group from the list
-  to edit it. The map supports up to 96 residents and animals.
+  to edit it. The map supports up to 120 residents and animals.
 - Scroll to zoom, hold Space and drag to pan, or press G to toggle the grid.
   **3D preview** renders the current edits with the game camera and a
   character at spawn, residents and wildlife. Drag to pan. Escape returns
@@ -98,6 +98,8 @@ and Make. For Paint and 3D preview alone, run `npm ci` and `npm run editor`.
   tile is blocked, you start on the nearest open tile. Center the view
   on a building to start inside it. Walk with WASD or
   click the ground, click a villager to talk, or press M to open the map.
+  **[GM] Traveler** starts with the same copper axe and skinning knife as
+  a new character. Press **F2** or click **GM** to set your skills and stats.
   **Restart** starts a fresh session at the selected location. Choose **Stop**
   or open Settings with Escape and choose **Exit Game** to return to Paint
   with your view and undo history intact.
@@ -166,11 +168,15 @@ Both figures offer seven hairstyles, ten hair colors, six facial hair
 choices and the same glasses. Each column of the 22-color palette
 matches across cloak, shirt, pants and boots. New characters start with
 10 strength, 10 intelligence, 10 dexterity and untrained skills. Each stat
-can grow to 100 independently.
+can grow to 100 independently. Your backpack starts with one copper axe
+and one copper skinning knife.
 
 Copy your account ID from character selection or Settings. Game Masters
 and Administrators have a fifth slot for a mortal **[GM]** character.
 The four regular slots have ordinary player privileges.
+
+As a GM, press **M**, click **Teleport**, then click an open tile on the
+map to move there instantly. Closing the map cancels the selection.
 
 On the GM character, press **F2** or click **GM** beside chat. Use the
 arrow keys and **Tab** to complete a command, then **Enter** to apply it.
@@ -205,13 +211,13 @@ second account for multiplayer.
 | Character | Press C, click your name or double-click your character. Switch between Inventory and Stats & Skills with the tabs |
 | Craft | Press K or click a workshop. Select an ingredient to find its source or recipe |
 | Place a campfire | Select a kit in the backpack, then click open ground beside you. Escape or right-click cancels placement |
-| Gather | Click a sheep or wheat patch |
+| Gather | Click wheat to reap it. Equip sheep shears and click a sheep to shear it |
 | Mine | Equip a pickaxe and double-click a mountain |
-| Hunt | Click a deer or bear. Move to break off the attack |
-| Skin | Equip an axe or sword and double-click a deer or bear carcass |
+| Hunt | Click a deer, bear or sheep. Unequip shears before hunting sheep. Move to break off the attack |
+| Skin | Equip a skinning knife, axe or sword and double-click the carcass |
 | Trade | Speak to a trader, then select Trade in the journal |
 | Share items | Open the backpack and choose Give or Drop |
-| Recover gear | Select your cairn or type `/recover` |
+| Recover gear | Open the map (M) and select your cairn |
 | Pick up an axe | Double-click it, drag it to the backpack or type `/pickup` |
 | Equip or stow | Click gear or drag it between the backpack and paper doll |
 | Chop | With an axe equipped, double-click a tree or type `/chop` |
@@ -233,13 +239,15 @@ the current window before opening Settings.
 
 ### First expedition
 
-1. Harvest wheat and sell 16 wheat to a trader to buy an axe. Equip it
-   with **I**. Press **K**, choose **Wooden spear** and select **Logs**
-   for each chop until the tree falls.
+1. Press **I** and equip the copper axe from your backpack. Press **K**,
+   choose **Wooden spear** and select **Logs** for each chop until the
+   tree falls.
    Craft the spear and equip it from the backpack with **I**.
-2. Kill a deer, switch back to the axe and double-click its carcass to
+2. Kill a deer, equip the skinning knife and double-click its carcass to
    skin it. Tan a hide with bark at the tannery.
-   Shear a sheep, spin the wool into yarn and twist yarn into thread at
+   Buy sheep shears for six coins or forge them from one copper ingot at
+   an anvil. Equip them and click a sheep, or hunt and skin an unshorn
+   sheep. Spin the wool into yarn and twist yarn into thread at
    the loom. Stitch thread and leather into armor at the tannery.
 3. Roast two cuts of meat at a hearth, oven, fireplace or campfire.
    To light your own fire, make a kit from one log and place it outdoors.
@@ -271,9 +279,10 @@ trying again. Moving, changing equipment or pressing Escape cancels work.
   10–15 minutes. Try another tile if the journal reports no ore left.
 - The killer has 30 seconds of exclusive access to the carcass. It disappears
   after one successful cut or two minutes. Deer give two cuts of meat and
-  bears give four, in addition to hides.
+  bears give four, in addition to hides. Sheep give two cuts of meat and
+  two wool if unshorn. A shorn sheep gives only meat.
 - Supplies are shared. Restarting the server clears carcasses and restores
-  resources. Wheat and sheep normally recover after 30 seconds.
+  resources. Wheat and fleece regrow after 30 seconds.
 
 Mining, Lumberjacking and Skinning begin at 0.0. At that rank, half of
 attempts succeed. At 100.0, every valid attempt succeeds. A success gives

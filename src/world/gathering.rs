@@ -34,6 +34,8 @@ pub(super) struct Corpse {
     pub id: u64,
     pub animal: String,
     pub kind: Species,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    shorn: bool,
     #[serde(flatten)]
     pub tile: Tile,
     dx: i16,
@@ -66,6 +68,7 @@ impl Ground {
             id: self.resources.next_id,
             animal: animal.id.clone(),
             kind,
+            shorn: animal.fleece_at > now,
             tile: animal.tile,
             dx: animal.facing.x,
             dz: animal.facing.z,
@@ -89,7 +92,10 @@ fn draw(limit: u32) -> u32 {
 
 impl Work {
     pub fn gathering(self) -> bool {
-        matches!(self, Self::Chop | Self::Mine | Self::Skin(_))
+        matches!(
+            self,
+            Self::Chop | Self::Mine | Self::Skin(_) | Self::Shear(_)
+        )
     }
 }
 
@@ -130,6 +136,24 @@ impl Character {
 }
 
 impl World {
+    pub(super) fn shear(&mut self, conn: u64, id: Option<&str>) {
+        let p = &self.players[&conn];
+        let target = self
+            .residents
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.alive() && self.grid.spawns[r.group].kind == Species::Sheep)
+            .filter(|(_, r)| match id {
+                Some(id) => r.id == id && p.sees(&self.grid, r.tile),
+                None => r.fleece_at <= self.now && !r.combat.active(self.now),
+            })
+            .min_by_key(|(_, r)| p.position().on(0).distance(r.tile));
+        let Some((i, sheep)) = target else {
+            return self.line(conn, "error", "No sheep available to shear.");
+        };
+        self.request_job(conn, sheep.tile, Work::Shear(i), true);
+    }
+
     pub(super) fn skin(&mut self, conn: u64, id: u64) {
         let Some(corpse) = self.ground.resources.corpses.iter().find(|c| c.id == id) else {
             return self.line(conn, "error", "That carcass is gone.");
@@ -143,6 +167,16 @@ impl World {
     pub(super) fn unavailable(&self, conn: u64, work: Work, target: Tile) -> Option<&'static str> {
         let c = &self.players[&conn].character;
         match work {
+            Work::Shear(_) if c.gear.weapon != Some(Weapon::Shears) => {
+                Some("Equip sheep shears to shear a sheep.")
+            }
+            Work::Shear(i) if !self.residents[i].alive() => Some("That sheep is dead."),
+            Work::Shear(i) if self.residents[i].fleece_at > self.now => {
+                Some("That sheep has already been shorn.")
+            }
+            Work::Shear(i) if self.residents[i].combat.active(self.now) => {
+                Some("That sheep is fleeing.")
+            }
             Work::Chop if !c.axe => Some("Equip an axe to chop wood."),
             Work::Chop if !self.grid.trees.contains(&target) => {
                 Some("There is no standing tree there.")
@@ -169,7 +203,7 @@ impl World {
                 if body.killer != c.id && self.now < body.public_at {
                     return Some("Only the hunter can skin this animal for now.");
                 }
-                if !c.axe && c.gear.weapon != Some(Weapon::Sword) {
+                if !c.axe && !matches!(c.gear.weapon, Some(Weapon::Knife | Weapon::Sword)) {
                     return Some("Equip a blade to skin the animal.");
                 }
                 None
@@ -230,12 +264,21 @@ impl World {
                 let body = resources.corpses.remove(index);
                 let meat = if body.kind == Species::Bear { 4 } else { 2 };
                 self.ground.changed.push(target);
-                c.inventory.add("hide", amount);
                 c.inventory.add("meat", meat);
-                format!(
-                    "You recover {amount} hide{} and {meat} raw meat.",
-                    if amount == 1 { "" } else { "s" }
-                )
+                if body.kind == Species::Sheep {
+                    if body.shorn {
+                        format!("You recover {meat} raw meat. The sheep was already shorn.")
+                    } else {
+                        c.inventory.add("wool", 2);
+                        format!("You recover 2 wool and {meat} raw meat.")
+                    }
+                } else {
+                    c.inventory.add("hide", amount);
+                    format!(
+                        "You recover {amount} hide{} and {meat} raw meat.",
+                        if amount == 1 { "" } else { "s" }
+                    )
+                }
             }
             _ => unreachable!(),
         };

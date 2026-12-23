@@ -1,4 +1,4 @@
-use super::{Character, Job, Look, Plan, TICK_MS, Tile, Work, World};
+use super::{Character, Job, Look, Plan, Swing, TICK_MS, Tile, Work, World};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::LazyLock};
 
@@ -75,6 +75,13 @@ pub struct Inventory {
 }
 
 impl Inventory {
+    pub(super) fn starter() -> Self {
+        let mut pack = Self::default();
+        pack.add("axes", 1);
+        pack.add("knife", 1);
+        pack
+    }
+
     pub fn stacks(&self) -> impl Iterator<Item = (&str, u32)> {
         [("axes", self.axes), ("logs", self.logs)]
             .into_iter()
@@ -138,6 +145,8 @@ impl Inventory {
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Weapon {
+    Knife,
+    Shears,
     Pickaxe,
     Spear,
     Sword,
@@ -145,13 +154,21 @@ pub enum Weapon {
 
 impl Weapon {
     pub fn from_item(item: &str) -> Option<Self> {
-        [Self::Pickaxe, Self::Spear, Self::Sword]
-            .into_iter()
-            .find(|weapon| weapon.item() == item)
+        [
+            Self::Knife,
+            Self::Shears,
+            Self::Pickaxe,
+            Self::Spear,
+            Self::Sword,
+        ]
+        .into_iter()
+        .find(|weapon| weapon.item() == item)
     }
 
     pub fn item(self) -> &'static str {
         match self {
+            Self::Knife => "knife",
+            Self::Shears => "shears",
             Self::Pickaxe => "pickaxe",
             Self::Spear => "spear",
             Self::Sword => "sword",
@@ -324,7 +341,6 @@ impl Character {
 fn harvest(site: &str) -> Option<(&'static str, u32, &'static str, &'static str)> {
     match site {
         "wheat" => Some(("wheat", 2, "Farming", "Reaping wheat")),
-        "sheep" => Some(("wool", 2, "Farming", "Shearing sheep")),
         _ => None,
     }
 }
@@ -333,6 +349,9 @@ impl World {
     pub(super) fn source(&mut self, conn: u64, item: &str) {
         let player = &self.players[&conn];
         let from = player.position().on(0);
+        if item == "wool" {
+            return self.shear(conn, None);
+        }
         if item == "axes" {
             return self.nearest_axe(conn, Work::Pickup { equip: true }, false);
         }
@@ -552,16 +571,26 @@ impl World {
                     name(&r.output),
                 )
             }
+            Work::Shear(_) => {
+                if self.players[&conn].position().distance(target) != 1 {
+                    self.plan(conn, Plan::default());
+                    return self.line(conn, "error", "You cannot reach that sheep.");
+                }
+                ("wool", 2, "Farming", "Shearing sheep")
+            }
             Work::Gather => harvest(self.grid.sites[&target]).unwrap(),
             _ => unreachable!(),
         };
         let p = self.players.get_mut(&conn).unwrap();
         if p.plan.activity.is_none() {
-            let c = &p.character;
+            let end = self.now + p.character.work_ticks(skill);
+            if matches!(work, Work::Shear(_)) {
+                p.plan.swing = Some(Swing::shear(target, end));
+            }
             p.plan.activity = Some(Activity {
                 label,
                 start: self.now,
-                end: self.now + c.work_ticks(skill),
+                end,
             });
             p.needs_state = true;
             if p.position() != target {
@@ -574,6 +603,9 @@ impl World {
             for (input, &qty) in &CATALOG.recipes[i].inputs {
                 p.character.inventory.remove(input, qty);
             }
+        } else if let Work::Shear(i) = work {
+            self.residents[i].fleece_at = self.now + 30_000 / TICK_MS;
+            self.actors_changed = true;
         } else {
             self.ground.depleted.push(target);
             self.ground.changed.push(target);
@@ -833,13 +865,10 @@ impl World {
         p.step_at = 0;
         p.running = false;
         self.actors_changed = true;
-        let text = if let Some(grave) = &c.grave {
-            format!(
-                "You have fallen. Your belongings are at ({}, {}). Use /recover to return.",
-                grave.tile.x, grave.tile.z
-            )
+        let text = if c.grave.is_some() {
+            "You have fallen. Select your cairn on the map (M) to recover your belongings."
         } else {
-            String::from("You have fallen and been revived. Your skills remain intact.")
+            "You have fallen and been revived. Your skills remain intact."
         };
         self.send(
             conn,

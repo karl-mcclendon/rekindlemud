@@ -47,9 +47,9 @@ test('the valley has an accessible workshop for every station recipe and space t
   for (const { station, sources = [station] } of recipes) {
     if (station !== 'field') assert.ok(sources.some(kind => placed.has(kind)), station)
   }
-  for (const kind of ['wheat', 'sheep', 'hearth']) assert.ok(placed.has(kind), kind)
+  for (const kind of ['wheat', 'hearth']) assert.ok(placed.has(kind), kind)
   for (const { x, z, kind } of resourcesOutside) {
-    assert.ok(['wheat', 'sheep'].includes(kind), `Outdoor ${kind} at ${x}, ${z}`)
+    assert.equal(kind, 'wheat', `Outdoor ${kind} at ${x}, ${z}`)
     const accessible = [-1, 1].some(d => open(world, x + d, z) || open(world, x, z + d))
     assert.ok(accessible, kind + ' at ' + x + ', ' + z)
   }
@@ -165,7 +165,7 @@ test('harvesting changes only the selected resource in a shared batch and restor
   const shapes = new Shapes()
   const group = new Group()
   const gathering = resources(32)
-  const tiles = ['wheat', 'sheep'].map((kind, i) => ({ kind, x: 2 + 3 * i, z: 2 }))
+  const tiles = [2, 5].map(x => ({ kind: 'wheat', x, z: 2 }))
   for (const { kind, x, z } of tiles) workshop(shapes, kind, x, z, 0, gathering.register)
   shapes.finish(group)
   const snapshot = () => group.children.map(mesh =>

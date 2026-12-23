@@ -601,6 +601,7 @@ impl View {
         let vitals = Vitals {
             hp: c.hp,
             max_hp: c.max_hp(),
+            shorn: false,
         };
         let health_changed = self.vitals != Some(vitals);
         let stamina_changed = self.stamina != c.stamina;

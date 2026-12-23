@@ -56,7 +56,8 @@
 #map-location { display: flex; justify-content: space-between; align-items: center; margin-top: 13px }
 #map-here { display: flex; align-items: center; gap: 10px; color: var(--cream); font: 13px var(--mono) }
 #map-here::before { content: ''; box-sizing: border-box }
-#recall, #map-zoom {
+#teleport { margin-left: auto; margin-right: 8px; transition: none }
+#teleport, #recall, #map-zoom {
   min-height: 26px;
   padding: 2px 9px;
   border: 1px solid #827151;
@@ -67,7 +68,8 @@
 }
 #map-zoom { order: 2; min-width: 88px }
 #recall::before { content: ''; box-sizing: border-box; width: 11px; height: 11px; transform: rotate(45deg) }
-#recall:hover, #map-zoom:hover { border-color: var(--gold); background: #74582b30 }
+#teleport:hover, #recall:hover, #map-zoom:hover { border-color: var(--gold); background: #74582b30 }
+#teleport[aria-pressed=true] { background: #d6bb86; color: #191a16; border-color: #f1dab0 }
 #map-hint { display: block; min-height: 18px; margin-top: 5px; font: 12px/1.45 var(--mono); color: #c8bfaa }
 #map-pins i {
   --size: min(21px, calc(6 * var(--tile)));
@@ -84,6 +86,30 @@
 #map-pins svg { width: calc(var(--size) * .66); height: calc(var(--size) * .66); stroke-width: 2 }
 #map-pins i.active { z-index: 2; color: #211c13; background: #e0c897; --size: 24px; box-shadow: 0 0 0 1px #f4ecd2, 0 3px 6px #160e07 }
 #map-frame #map-player { z-index: 2; min-width: 6px; max-width: 12px }
+#map-grave {
+  --target: calc(var(--x) * var(--tile));
+  --center: clamp(12px, var(--target), 100cqw - 12px);
+  position: absolute;
+  left: var(--center);
+  top: calc(var(--z) * var(--row));
+  z-index: 3;
+  transform: translate(-50%, -100%);
+  padding-bottom: 5px;
+  filter: drop-shadow(0 1px 2px #160e07);
+}
+#map-grave svg { width: 24px; height: 24px }
+#map-grave.below { transform: translateX(-50%) scaleY(-1) }
+#map-grave.below svg { transform: scaleY(-1) }
+#map-grave::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 5px;
+  background: #ffebc2;
+  clip-path: polygon(28% 0, 72% 0, calc(50% + var(--target) - var(--center)) 100%);
+}
+#map-grave:is(:hover, :focus-visible) { filter: brightness(1.25) drop-shadow(0 1px 2px #160e07) }
 #map-frame.large :is(#map-start, #map-player) {
   width: clamp(4px, calc(3.4 * var(--tile)), 14px);
   height: auto;
@@ -158,7 +184,7 @@
   #destinations small { display: none }
   #map-hint { font-size: 12px }
   #map-location { margin-top: 10px }
-  #recall { min-height: 34px }
+  #teleport, #recall { min-height: 34px }
 }
 @media (max-width: 530px), (max-height: 560px) {
   #atlas { padding: 20px }

@@ -227,7 +227,7 @@ def check_slots(page, api, trial):
     expect(page.locator("#player-name")).to_have_text(long_name)
     expect(page.locator("#game")).to_have_js_property("inert", False, timeout=30000)
     page.keyboard.press("i")
-    expect(page.locator("#contents")).to_have_text("Empty")
+    expect(page.locator("#contents button span")).to_have_text(["Copper axe", "Copper skinning knife"])
     expect(button("Unequip vermilion cloak")).to_be_visible()
     page.keyboard.press("Escape")
     for index, name in ((1, "Hagen"), (2, "Willow")):
@@ -571,6 +571,7 @@ class Player:
         else:
             button.dblclick()
         expect(self.page.locator("#atlas")).to_be_visible()
+        expect(self.page.locator("#teleport")).to_be_hidden()
         expect(self.page.locator("#map-title")).to_have_text(self.world["name"])
         x, z = self.position(self.name)
         expect(self.page.locator("#map-here")).to_contain_text(f"{x}, {z}")
@@ -877,7 +878,7 @@ def check_clothing(player, peer):
     page = player.page
     page.keyboard.press("i")
     rendered_canvas(page, "#doll")
-    expect(page.locator("#contents")).to_have_text("Empty")
+    expect(page.locator("#contents button span")).to_have_text(["Copper axe", "Copper skinning knife"])
     doll = page.locator("#doll")
     box = doll.bounding_box()
 
@@ -907,8 +908,8 @@ def check_clothing(player, peer):
         expect(packed).to_be_in_viewport(ratio=1)
         expect(packed.locator("svg")).to_have_css("color", dye)
     peer.wait(lambda: peer.actor(player.name)["gear"]["clothes"] == {}, "sees starter clothes removed")
-    assert player.state["inventory"] == {"axes": 0, "logs": 0, **{f"{k}:{v}": 1 for k, v in OUTFIT.items()}}
-    assert peer.state["inventory"] == {"axes": 0, "logs": 0}
+    assert player.state["inventory"] == {"axes": 1, "knife": 1, "logs": 0, **{f"{k}:{v}": 1 for k, v in OUTFIT.items()}}
+    assert peer.state["inventory"] == {"axes": 1, "knife": 1, "logs": 0}
     _, changed = pixel_changes(page, [dressed, sample()], 30)
     assert changed > 0.05, ("Clothing did not change on the paper doll", changed)
     player.capture("clothes-packed")
@@ -925,7 +926,7 @@ def check_clothing(player, peer):
             packed.click()
         expect(player.button("Unequip " + name)).to_be_in_viewport(ratio=1)
     peer.wait(lambda: peer.actor(player.name)["gear"]["clothes"] == OUTFIT, "sees every dye restored")
-    expect(page.locator("#contents")).to_have_text("Empty")
+    expect(page.locator("#contents button span")).to_have_text(["Copper axe", "Copper skinning knife"])
     player.capture("compact-clothes-worn")
     page.set_viewport_size(viewport)
     page.keyboard.press("Escape")
@@ -1128,9 +1129,10 @@ def check_villagers(browser, folder, password):
         return {"kind": "villager", "name": name, "count": 1, "area": tile, "range": tile}
 
     village = dict(GRASSLAND, name="Village", objects=[
-        {"kind": "loom", "x": 23, "z": 20}, {"kind": "sheep", "x": 23, "z": 22},
+        {"kind": "loom", "x": 23, "z": 20},
     ], spawns=[
         villager("Ada the Baker", 18, 22), villager("Cal the Trader", 22, 18),
+        dict(villager("Flock", 23, 22), kind="sheep"),
         villager("Nell the Ranger", 11, 29),
         villager("Ira the Smith", 33, 7), villager("Tor the Weaver", 35, 5),
     ])
@@ -1218,7 +1220,9 @@ def check_villagers(browser, folder, password):
             if mobile:
                 player.activate("Walk to Sheep")
                 expect(page.locator("#atlas")).to_be_hidden()
-                player.arrive(23, 23)
+                player.wait(lambda: not player.state["goal"] and
+                            max(abs(a - b) for a, b in zip(player.position(player.name), (23, 22))) == 1,
+                            "arrived beside the sheep")
             player.close()
 
 
@@ -1268,16 +1272,15 @@ def check_harvest(browser, folder, password):
         player.activate("Character")
         expect(inventory).to_be_focused()
         rendered_canvas(page, "#doll")
-        expect(page.locator("#contents")).to_have_text("Empty", use_inner_text=True)
-        expect(page.locator("#give-item")).to_be_disabled()
-        expect(page.locator("#drop-item")).to_be_disabled()
-        player.capture("backpack-empty")
+        expect(page.locator("#contents button span")).to_have_text(["Copper axe", "Copper skinning knife"])
+        expect(player.button("Equip copper skinning knife").locator("img")).to_be_visible()
+        player.capture("backpack-starter")
         page.locator("#world").drag_to(page.locator("#pack"), source_position={"x": x - 70, "y": y + 45})
         player.wait(lambda: player.state["axes"] == [spare], "drags the ground axe into the backpack")
-        assert player.state["inventory"] == {"axes": 1, "logs": 0}
+        assert player.state["inventory"] == {"axes": 2, "knife": 1, "logs": 0}
         expect(page.locator("#log")).to_have_text("Axe added to your backpack.")
         expect(page.locator("#alerts")).to_be_empty()
-        expect(page.locator("#contents")).to_have_text("Copper axe", use_inner_text=True)
+        expect(page.locator('#contents [data-item="axes"] b')).to_have_text("2")
         expect(page.locator("#give-item")).to_be_enabled()
         expect(page.locator("#drop-item")).to_be_enabled()
         expect(page.locator("#item-info strong")).to_have_text("Copper axe")
@@ -1294,7 +1297,7 @@ def check_harvest(browser, folder, password):
         expect(page.locator("#log p")).to_have_text(["Axe added to your backpack."])
         assert player.position(player.name) == (20, 20) and not player.state["goal"]
         assert not actor().get("axe") and not actor().get("swing")
-        assert player.state["inventory"] == {"axes": 1, "logs": 0}
+        assert player.state["inventory"] == {"axes": 2, "knife": 1, "logs": 0}
         mouse.dblclick(x, y)
         expect(inventory).to_be_focused()
         pack.get_by_role("button", name="Equip copper axe", exact=True).drag_to(page.locator("#paper-doll"))
@@ -1331,7 +1334,7 @@ def check_harvest(browser, folder, password):
 
         finish_tree(tree, lambda: mouse.dblclick(x + 70, y + 20))
         expect(marker).to_be_hidden()
-        assert player.state["inventory"] == {"axes": 0, "logs": 3, "bark": 1}
+        assert player.state["inventory"] == {"axes": 1, "knife": 1, "logs": 3, "bark": 1}
         assert player.state["skills"]["Lumberjacking"] in (0, 0.1, 0.2, 0.3)
         expect(page.locator("#log")).to_contain_text("You fell the tree and collect 1 bark.")
         player.arrive(20, 20)
@@ -1384,7 +1387,7 @@ def check_harvest(browser, folder, password):
         finish_tree(aspen, lambda: player.command("chop"))
         player.command("pickup")
         player.wait(lambda: not player.state["axes"], "takes the spare axe from the keyboard")
-        assert player.state["inventory"] == {"axes": 1, "logs": 6, "bark": 2}
+        assert player.state["inventory"] == {"axes": 2, "knife": 1, "logs": 6, "bark": 2}
         skills = player.state["skills"]
         stats = player.state["stats"]
         player.close()
@@ -1394,7 +1397,7 @@ def check_harvest(browser, folder, password):
         player.enter(create=False)
         assert player.actor(player.name)["axe"]
         assert player.state["stumps"] == []
-        assert player.state["inventory"] == {"axes": 1, "logs": 6, "bark": 2}
+        assert player.state["inventory"] == {"axes": 2, "knife": 1, "logs": 6, "bark": 2}
         assert player.state["skills"] == skills and player.state["stats"] == stats
         player.page.keyboard.press("c")
         expect(player.button("Unequip copper axe")).to_be_visible()

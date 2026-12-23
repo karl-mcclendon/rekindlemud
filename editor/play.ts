@@ -6,7 +6,7 @@ import type { Tile } from '../web/protocol'
 import type { WorldMap } from '../web/world'
 
 const page = new DOMParser().parseFromString(template, 'text/html')
-document.body.append(...page.querySelectorAll('body > .symbols, #game, #settings, #guide, #atlas, #market'))
+document.body.append(...page.querySelectorAll('body > .symbols, #game, #gm, #settings, #guide, #atlas, #market'))
 const leave = document.querySelector<HTMLButtonElement>('#settings [data-logout]')!
 leave.querySelector('span')!.textContent = 'Exit Game'
 leave.onclick = () => exit()
@@ -32,10 +32,13 @@ async function enter(session: { world: WorldMap; start?: Tile }) {
     if (!document.querySelector('dialog[open], #game[inert]')) settings.showModal()
   })
   document.getElementById('world')!.addEventListener('gpulost', () => exit('WebGPU device lost. Reopen Game to try again.'))
-  const connection = await start(() => {
-    const socket = new WebSocket(address)
-    socket.onopen = () => socket.send(JSON.stringify(session))
-    return socket
+  const connection = await start({
+    gm: true,
+    connect() {
+      const socket = new WebSocket(address)
+      socket.onopen = () => socket.send(JSON.stringify(session))
+      return socket
+    },
   }, {
     disconnected: code => exit(code === 1008 ? 'Check the map and starting tile.' : 'Game disconnected. Start a new session.'),
     ready: () => parent.postMessage({ type: 'ready' }, location.origin),

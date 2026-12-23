@@ -48,7 +48,7 @@ fn greeting(name: &str) -> (&'static str, &'static str) {
             "Bakery",
         ),
         "trader" | "merchant" => (
-            "I buy wheat and wool and sell axes and picks. For metalwork, try the forge.",
+            "I buy wheat and wool and sell axes, picks and sheep shears. For metalwork, try the forge.",
             "Forge",
         ),
         "mayor" => (
@@ -314,7 +314,6 @@ impl World {
         }
         match lower.as_str() {
             "attack" | "hunt" => self.attack(conn, args),
-            "recover" => self.recover(conn),
             "craft" => self.craft(conn, &args.to_ascii_lowercase(), None),
             "place" => match coordinates(args) {
                 Some(target) => self.place(conn, "campfire", target),
@@ -418,7 +417,7 @@ impl World {
                     "system",
                     "n ne e se s sw w nw · go x z · stop · open · close · door · stairs · up · down · recall",
                 );
-                self.line(conn, "system", "find axe · pickup · equip · chop · unequip · craft spear · use spear · place x z · hunt deer · recover");
+                self.line(conn, "system", "find axe · pickup · equip · chop · unequip · craft spear · use spear · place x z · hunt deer");
             }
             _ if text.starts_with('/') => self.line(conn, "error", "Unknown command. Try ‘help’."),
             _ => self.chat(conn, "say", text),

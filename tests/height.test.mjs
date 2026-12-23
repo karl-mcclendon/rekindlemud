@@ -380,21 +380,21 @@ test('trees, axes, wheat and dropped packs remain selectable at both height limi
   }
 })
 
-test('shearing on steep ground hides the fleece even on the downhill side', () => {
+test('harvesting on steep ground hides the wheat even on the downhill side', () => {
   const map = field(12, 12, 0)
   for (const row of map.heights) row.fill(6, 0, 6)
-  const sheep = { kind: 'sheep', x: 5, z: 5 }
-  map.objects.push(sheep)
+  const wheat = { kind: 'wheat', x: 5, z: 5 }
+  map.objects.push(wheat)
   const gathering = resources(12)
-  let fleece
+  let crop
   landscape(map, undefined, undefined, undefined, undefined, (tile, section) => {
-    fleece = section
+    crop = section
     gathering.register(tile, section)
   })
-  const { surface, start, end } = fleece
+  const { surface, start, end } = crop
   const vertices = surface.geometry.attributes.position.array
   const original = vertices.slice(start, end)
-  gathering.sync([sheep])
+  gathering.sync([wheat])
   for (let i = start; i < end; i += 3)
     assert.ok(vertices[i + 1] < heightAt(map, vertices[i], vertices[i + 2]))
   gathering.sync([])

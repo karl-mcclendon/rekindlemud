@@ -52,6 +52,41 @@ export function spear(hand: Joint) {
   hand.loft(0x653823, x, [[1.991, 0.05, 0.04], [2.126, 0.003, 0.003]], 5)
 }
 
+export function shears(hand: Joint) {
+  const x = -0.289
+  for (const s of [-1, 1]) {
+    hand.loft(patina, x, [
+      [0.624, .018, .012], [0.642, .018, .012, .046 * s],
+      [0.687, .018, .012, .058 * s], [0.913, .018, .012, .032 * s],
+    ], 6)
+    const spine: Point[] = [[x, .906, .047 * s], [x, .969, .071 * s], [x, 1.192, .079 * s]]
+    const bevel: Point[] = [[x, .906, .021 * s], [x, .969, .018 * s], [x, 1.192, .079 * s]]
+    for (const face of [-1, 1]) {
+      const ridge: Point[] = [[x + .014 * face, .906, .035 * s], [x + .013 * face, .969, .033 * s], [x, 1.183, .076 * s]]
+      hand.strip(copper, spine, ridge, false)
+      hand.strip(edge, ridge, bevel, false)
+    }
+  }
+}
+
+export function knife(hand: Joint) {
+  const x = -0.289
+  hand.loft(0x805134, x, [
+    [0.65, 0.048, 0.041], [0.69, 0.04, 0.037], [0.84, 0.042, 0.039], [0.905, 0.035, 0.036],
+  ])
+  hand.loft(patina, x, [[0.893, 0.044, 0.039], [0.93, 0.06, 0.043]])
+  const spine: Point[] = [[x - 0.04, 0.93, 0], [x - 0.044, 1.09, 0], [x - 0.065, 1.21, 0]]
+  const belly: Point[] = [[x + 0.064, 0.93, 0], [x + 0.061, 1.09, 0], [x + 0.022, 1.18, 0]]
+  const tip: Point = [x - 0.078, 1.27, 0]
+  for (const face of [-1, 1]) {
+    const bevel: Point[] = [[x + 0.041, 0.93, face * 0.017], [x + 0.038, 1.09, face * 0.015], [x + 0.004, 1.17, face * 0.01]]
+    hand.strip(copper, spine, bevel, false)
+    hand.strip(edge, bevel, belly, false)
+    hand.polygon(copper, [spine[2], bevel[2], tip])
+    hand.polygon(edge, [bevel[2], belly[2], tip])
+  }
+}
+
 export function sword(hand: Joint) {
   const x = -0.289
   hand.loft(binding, x, [[0.622, 0.034, 0.035], [0.93, 0.043, 0.041]])

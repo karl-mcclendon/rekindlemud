@@ -84,6 +84,35 @@ function deer(body: Joint, fur: number, stag: boolean) {
   return { neck, head, tail }
 }
 
+function sheep(body: Joint) {
+  pelt(body, 0x947c62, 0x776351,
+    [-.74, .98, .21, .22], [-.54, .98, .345, .374], [.12, .96, .354, .376],
+    [.45, 1, .313, .358], [.66, 1.04, .182, .23])
+  const tail = new Joint(body, 0, 1.08, -.68)
+  tail.gem(0x85715d, 0, .88, -.775, .106, .243, .085)
+  const neck = new Joint(body, 0, 1, .37)
+  neck.loft(0x786854, 0, [
+    [.82, .16, .148, .474], [1.13, .256, .29, .562], [1.29, .191, .179, .751],
+  ])
+  const head = new Joint(neck, 0, .25, .4)
+  pelt(head, 0x41332c, 0x302928,
+    [.593, 1.246, .11, .146], [.794, 1.217, .215, .24],
+    [1, 1.1, .166, .172], [1.173, .958, .109, .089])
+  head.gem(nearBlack, 0, .966, 1.168, .122, .083, .065)
+  for (const s of [-1, 1]) {
+    head.gem(0x4a3931, s * .29, 1.277, .741, .204, .074, .084, -s * .35)
+    head.gem(0x1b1716, s * .165, 1.22, .954, .033, .028, .041)
+  }
+  return { head, neck, tail }
+}
+
+function fleece(body: Joint, fur: number) {
+  pelt(body, fur, 0x897d68,
+    [-.82, .978, .224, .227], [-.603, 1.02, .459, .457], [-.276, .982, .461, .496],
+    [.142, .974, .472, .478], [.43, 1.032, .444, .476], [.672, 1.047, .29, .333])
+  body.gem(shade(fur, .86), 0, .894, -.804, .123, .24, .126)
+}
+
 function bear(body: Joint, fur: number) {
   const dark = shade(fur, 0.56)
   const ruff = shade(fur, 1.33)
@@ -168,16 +197,22 @@ function contact() {
   return new Mesh(shadow, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }))
 }
 
-export function wildlife(kind: 'deer' | 'bear', index: number, height?: Height) {
+export function wildlife(kind: 'deer' | 'bear' | 'sheep', index: number, height?: Height) {
   const heavy = kind === 'bear'
-  const stag = !heavy && index % 2 === 0
-  const scale = heavy ? 0.98 : stag ? 0.99 : 0.89
-  const fur = heavy ? [0x69402c, 0x573931][index % 2] : stag ? 0xaa6135 : 0xc77f48
+  const ovine = kind === 'sheep'
+  const stag = kind === 'deer' && index % 2 === 0
+  const scale = ovine ? .64 : heavy ? 0.98 : stag ? 0.99 : 0.89
+  const fur = ovine ? 0x544337 : heavy ? [0x69402c, 0x573931][index % 2] : stag ? 0xaa6135 : 0xc77f48
   const rig = new Rig()
   const body = new Joint(rig, 0, 0, 0)
-  const animal: { neck: Joint; head: Joint; tail?: Joint } = heavy ? bear(body, fur) : deer(body, fur, stag)
+  const animal: { neck: Joint; head: Joint; tail?: Joint } = ovine ? sheep(body) : heavy ? bear(body, fur) : deer(body, fur, stag)
   const legs = [-1, 1].flatMap((s) => [leg(body, fur, heavy, s, true), leg(body, fur, heavy, s, false)])
+  const bare = rig.positions.length / 3
+  if (ovine) fleece(body, [0xc4baa5, 0xb4aa93, 0xd0c6ad][index % 3])
   const model = rig.mesh()
+  function setShorn(shorn: boolean) {
+    if (ovine) model.geometry.setDrawRange(0, shorn ? bare : Infinity)
+  }
   model.boundingSphere!.radius = stag ? 2.6 : 2.1
   model.renderOrder = 3
   const shadow = contact()
@@ -221,7 +256,10 @@ export function wildlife(kind: 'deer' | 'bear', index: number, height?: Height) 
     const lean = (index % 2 ? 1 : -1) * roll
     const side = Math.sin(roll)
     const upright = Math.cos(roll)
-    const support = heavy ? 0.469 * side : Math.max(0.231 * side, 0.495 * side - 0.9 * upright)
+    const support = heavy ? .469 * side
+      : ovine ? Math.max(.231 * side, .495 * side - .49 * upright,
+        model.geometry.drawRange.count === bare ? .386 * side - .187 * upright : .44 * side - .24 * upright)
+      : Math.max(.231 * side, .495 * side - .9 * upright)
     body.rotation.z = lean
     body.position.set(0.93 * Math.sin(lean), rise * upright + support, 0)
     const reach = heavy && attack !== undefined ? Math.sin(Math.PI * attack) * (1 - tuck) : 0
@@ -247,5 +285,5 @@ export function wildlife(kind: 'deer' | 'bear', index: number, height?: Height) 
     shadow.geometry.dispose()
     shadow.material.dispose()
   }
-  return { root, update, dispose }
+  return { root, update, dispose, setShorn }
 }

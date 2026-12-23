@@ -98,7 +98,6 @@ enum Kind {
     Mill,
     Hearth,
     Wheat,
-    Sheep,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -122,7 +121,6 @@ impl Object {
             Kind::Mill => "mill",
             Kind::Hearth => "hearth",
             Kind::Wheat => "wheat",
-            Kind::Sheep => "sheep",
             _ => return None,
         })
     }
@@ -415,8 +413,8 @@ impl Grid {
         for (index, spawn) in grid.spawns.iter().enumerate() {
             spawn.validate(bounds)?;
             ensure!(
-                grid.starts.len() + spawn.count <= 96,
-                "Population exceeds 96"
+                grid.starts.len() + spawn.count <= 120,
+                "Population exceeds 120"
             );
             for member in 0..spawn.count {
                 let tile = spawn

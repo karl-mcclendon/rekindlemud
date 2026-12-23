@@ -501,7 +501,7 @@ export function makeModel(look: Appearance, role: string | null, floor?: Height)
       dress(worn)
       model.geometry = rig.geometry(fixed)
     }
-    model.boundingSphere!.radius = ids.includes('spear') ? 2.32 : ids.includes('axe') || ids.includes('pickaxe') || ids.includes('sword') ? 1.86 : radius
+    model.boundingSphere!.radius = ids.includes('spear') ? 2.32 : ids.includes('axe') || ids.includes('pickaxe') || ids.includes('sword') || ids.includes('knife') || ids.includes('shears') ? 1.86 : radius
     if (model.boundingBox) model.computeBoundingBox()
     return true
   }

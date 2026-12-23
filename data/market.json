@@ -1,6 +1,8 @@
 {
   "pickaxe": { "buy": 6 },
   "axes": { "buy": 16 },
+  "shears": { "buy": 6 },
+  "knife": { "buy": 6 },
   "bread": { "buy": 6, "sell": 3 },
   "cooked": { "buy": 9, "sell": 4 },
   "bandage": { "buy": 10, "sell": 5 },

@@ -20,13 +20,14 @@ export function actorFigure(actor: Model, self: boolean, height?: Height) {
   const { kind, name, id } = actor
   const index = kind ? Number(id.slice(1)) || 0 : 0
   const role = kind === 'villager' ? outfits.get(name.toLowerCase().split(/\s+/).pop()!) ?? 'Villager' : null
-  const figure = kind === 'deer' || kind === 'bear'
+  const figure = kind === 'deer' || kind === 'bear' || kind === 'sheep'
     ? wildlife(kind, index, height)
     : createFigure(actor, role, self, height)
   const phase = (index * 3.8197) % 10
   return {
     root: figure.root,
     dispose: figure.dispose,
+    setShorn: 'setShorn' in figure ? figure.setShorn : undefined,
     setEquipment(axe: boolean, gear: Gear) {
       if ('setGear' in figure) figure.setGear(gearIds(axe, gear), gear.clothes)
     },

@@ -533,6 +533,8 @@ async def character_slots(folder):
         player = await enter(url, cookie, character=first["id"])
         await receive(player, lambda f: f["type"] == "state")
         api(url, "character/delete", remove, cookie, 409)
+        await player.send(json.dumps({"type": "use", "item": "knife"}))
+        await receive(player, lambda f: f.get("inventory") == {"axes": 1, "logs": 0})
         await player.send(json.dumps({"type": "use", "item": "boots:0"}))
         await receive(player, lambda f: f.get("inventory", {}).get("boots:0") == 1)
         await move(player, 22, 20)
@@ -542,7 +544,7 @@ async def character_slots(folder):
         fresh = await receive(replacement, lambda f: f["type"] == "state")
         assert len(fresh["actors"]) == 1 and progress(fresh)[0] == "Róisín"
         assert fresh["me"] != moved["me"] and position(fresh) == (20, 20)
-        assert fresh["inventory"] == {"axes": 0, "logs": 0}
+        assert fresh["inventory"] == {"axes": 1, "knife": 1, "logs": 0}
         api(url, "leave", {"id": first["id"]}, cookie)
         await move(replacement, 19, 20)
         await receive(replacement, lambda f: f["type"] == "state" and position(f) == (19, 20))
@@ -552,6 +554,7 @@ async def character_slots(folder):
         restored = await receive(resumed, lambda f: f["type"] == "state")
         assert progress(restored) == progress(moved) and restored["inventory"] == moved["inventory"]
         left, _ = api(url, "leave", {"id": first["id"]}, cookie)
+        assert left["characters"][0]["gear"]["weapon"] == "knife"
         assert "boots" not in left["characters"][0]["gear"]["clothes"]
         deleted, _ = api(url, "character/delete", remove, cookie)
         assert deleted["characters"] == [None, second, third, fourth]

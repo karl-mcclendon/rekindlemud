@@ -285,10 +285,11 @@ def check_cabin(page, game, here):
 
 def ready_game(page):
     game = page.frame_locator("#playtest")
-    expect(game.locator("#player-name")).to_have_text("Traveler", timeout=30000)
+    expect(game.locator("#player-name")).to_have_text("[GM] Traveler", timeout=30000)
     expect(page.locator("#notice")).to_be_hidden(timeout=30000)
     expect(game.locator("#world")).to_be_visible()
     expect(game.locator("#game")).to_have_js_property("inert", False)
+    expect(game.locator("#gm-open")).to_be_visible()
     return game
 
 
@@ -341,6 +342,14 @@ def check_game(page, check_write, writes, x, z, step):
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Enter")
     expect(game.locator("#log")).to_contain_text("Fresh bread")
+    page.keyboard.press("F2")
+    field = game.locator("#gm-input")
+    expect(field).to_be_focused()
+    field.fill("set skill ")
+    expect(game.locator("#gm-options")).to_contain_text("self")
+    field.fill("set skill self Skinning 100")
+    field.press("Enter")
+    expect(game.locator("#log")).to_contain_text("[GM] Traveler changed your Skinning from 0.0 to 100.0.")
     page.locator("#play-from").select_option("view")
     page.locator("#restart-game").click()
     ready_game(page)
@@ -348,16 +357,32 @@ def check_game(page, check_write, writes, x, z, step):
     expect(game.locator("#log")).to_be_empty()
     game.get_by_role("button", name="World map").dblclick()
     expect(game.locator("#atlas")).to_be_visible()
+    teleport = game.get_by_role("button", name="Teleport", exact=True)
+    teleport.click()
+    expect(teleport).to_have_attribute("aria-pressed", "true")
     page.keyboard.press("Escape")
     expect(game.locator("#atlas")).to_be_hidden()
     expect(game.locator("#settings")).to_be_hidden()
     page.keyboard.press("m")
+    expect(teleport).to_have_attribute("aria-pressed", "false")
+    teleport.click()
+    chart = game.locator("#chart")
+    box = chart.bounding_box()
+    point = {"x": box["width"] * 35 / 41 + 0.1, "y": box["height"] * 5.5 / 41}
+    chart.hover(position=point)
+    expect(game.locator("#map-hint")).to_have_text("Teleport to 35, 5")
+    chart.click(position=point)
+    expect(game.locator("#atlas")).to_be_hidden()
+    expect(here).to_have_text("You · 35, 5")
+    page.keyboard.press("m")
+    expect(teleport).to_have_attribute("aria-pressed", "false")
     game.locator("#recall").click()
     expect(here).to_contain_text("20, 20")
     expect(game.locator("#log p")).to_have_text(["You recall to Grassland."])
     page.keyboard.press("c")
     page.keyboard.press("ArrowRight")
     expect(game.get_by_role("tab", name="Stats & Skills")).to_be_focused()
+    expect(game.get_by_role("progressbar", name="Skinning", exact=True)).to_have_js_property("value", 0)
     page.keyboard.press("Escape")
     expect(game.locator("#wardrobe")).to_be_hidden()
     expect(game.locator("#profile")).to_be_focused()
@@ -452,7 +477,17 @@ def check_weavery(page, check_write, writes, select, tile):
     page.keyboard.press("k")
     game.locator("#station-filter").select_option("loom")
     wool = game.locator('[data-ingredient="wool"]')
+    expect(wool).to_contain_text("Hunt sheep")
     wool.click()
+    expect(wool).to_contain_text("Equip skinning knife", timeout=12000)
+    wool.click()
+    expect(wool).to_contain_text("Skin sheep")
+    for _ in range(30):
+        wool.click()
+        expect(wool).to_be_disabled()
+        expect(wool).to_be_enabled(timeout=5000)
+        if "2 / 1" in wool.inner_text():
+            break
     expect(wool).to_contain_text("2 / 1")
     expect(game.locator("#craft-submit")).to_have_text("Go to workshop")
     page.keyboard.press("Escape")
@@ -504,9 +539,9 @@ def check_chopping(page, check_write, writes, select, tile):
         return delta(lambda: field.press("Enter"))
 
     pickup = command("pickup")
-    assert pickup["inventory"] == {"axes": 1, "logs": 0}
+    assert pickup["inventory"] == {"axes": 2, "knife": 1, "logs": 0}
     assert pickup["axes"] == {"remove": placed["axes"]}
-    assert command("equip")["inventory"] == {"axes": 0, "logs": 0}
+    assert command("equip")["inventory"] == {"axes": 1, "knife": 1, "logs": 0}
     assert command("chop")["hands"][0][2] == {"x": 21, "z": 19, "hit": 1}
     assert delta(lambda: page.keyboard.press("Escape"))["hands"][0][2] is None
     expect(page.locator("#playtest")).to_be_focused()

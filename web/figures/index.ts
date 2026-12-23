@@ -238,7 +238,7 @@ export async function preview(canvas: HTMLCanvasElement, look: Appearance) {
     if (disposed) return
     if (!rotated && ids.length) angle = -0.174
     figure.setGear(ids, clothes)
-    const armed = ids.some(item => item === 'spear' || item === 'axe' || item === 'pickaxe' || item === 'sword' || item === 'shield')
+    const armed = ids.some(item => item === 'spear' || item === 'axe' || item === 'pickaxe' || item === 'sword' || item === 'knife' || item === 'shears' || item === 'shield')
     const span = clothes?.cloak !== undefined ? 1 : armed ? 0.932 : 0.77
     if (halfWidth !== span) {
       halfWidth = span

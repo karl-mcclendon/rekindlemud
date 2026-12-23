@@ -37,6 +37,14 @@
   filter: saturate(.76);
   pointer-events: none;
 }
+#minimap-grave { position: absolute; inset: var(--rim); pointer-events: none }
+#minimap-grave svg {
+  position: absolute;
+  width: 12%;
+  height: 12%;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 1px 1px #160e07);
+}
 #show-map::after {
   inset: var(--rim);
   box-shadow: 0 0 0 1px #0c0e0d, inset 0 0 0 1px #ab966044, inset 0 1px var(--rim) #060a0f9c;

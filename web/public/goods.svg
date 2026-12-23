@@ -190,6 +190,23 @@
     <path d="m15 29 16 6 39-18M33 36l1 19" fill="none" stroke="#e6b588" stroke-width="3"/>
     <path d="m39 37 28-14-10 10-17 10Z" fill="#9c5b40"/>
   </g>
+  <g id="shears" transform="rotate(43 40 40)">
+    <path d="M35 41 27 65Q24 78 40 78T53 65L45 41" fill="none" stroke="#342620" stroke-width="7"/>
+    <path d="M35 41 27 65Q24 78 40 78T53 65L45 41" fill="none" stroke="#ac6847" stroke-width="4"/>
+    <path d="M22 0 38 35 37 44 25 40ZM58 0 42 35 43 44 55 40Z" class="iron" fill="#b86c49"/>
+    <path d="M24 6 37 35 36 42 32 36ZM56 6 43 35 44 42 48 36Z" fill="#efbe8c"/>
+    <path d="m29 62 4-14m14 0 4 14" stroke="#623a2c" stroke-width="7"/>
+  </g>
+  <g id="knife">
+    <path d="M29 37 48 18 62 10 75 5 71 23 64 35 46 53Z" class="iron" fill="#b76c49"/>
+    <path d="M31 37 49 19 63 11 73 7 55 26 38 43Z" fill="#d69262"/>
+    <path d="m40 45 21-19 12-19-4 15-7 11-16 18Z" fill="#f0bf8a"/>
+    <path d="m6 62 9-4 16-19 11 10-18 16-6 10-8-2-6-6Z" class="edge" fill="#72412b"/>
+    <path d="m7 63 9-4 15-18 4 4-17 17-8 5Z" fill="#ae784a"/>
+    <path d="m27 40 5-6 15 15-6 5Z" class="edge" fill="#95533b"/>
+    <path d="m30 40 3-3 10 10" stroke="#d49969" stroke-width="2" fill="none"/>
+    <path d="m14 65 3-3 3 3-3 3Z" fill="#cc9467"/>
+  </g>
   <g id="sword">
     <path d="M23 45 58 8l17-4-4 18-38 35Z" class="iron" fill="#a45d40"/>
     <path d="m25 45 34-36 14-4-43 45Z" fill="#df986c"/>

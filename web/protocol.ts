@@ -21,11 +21,11 @@ export type Appearance = Clothes & {
 export type Character = Appearance & { name: string }
 export type Inventory = { axes: number; logs: number } & Record<string, number>
 export type Drop = Tile & { item: string; count: number }
-export type Gear = { weapon?: 'pickaxe' | 'spear' | 'sword'; shield: boolean; armor: boolean; clothes: Clothes }
-type Vitals = { hp: number; max_hp: number }
+export type Gear = { weapon?: 'shears' | 'knife' | 'pickaxe' | 'spear' | 'sword'; shield: boolean; armor: boolean; clothes: Clothes }
+type Vitals = { hp: number; max_hp: number; shorn?: boolean }
 type Activity = { label: string; start: number; end: number }
 export type Swing = Tile & { hit: number; skinning?: boolean }
-export type Corpse = Tile & { id: number; animal: string; kind: 'deer' | 'bear'; dx: number; dz: number }
+export type Corpse = Tile & { id: number; animal: string; kind: 'deer' | 'bear' | 'sheep'; shorn?: boolean; dx: number; dz: number }
 
 export type RosterCharacter = Character & { id: number; gear: Gear; axe: boolean }
 export type Session = {
@@ -209,11 +209,11 @@ export type Action =
   | { type: 'source'; item: string }
   | { type: 'use'; item: string }
   | { type: 'place'; item: 'campfire'; x: number; z: number }
-  | { type: 'gather' | 'take'; x: number; z: number }
+  | { type: 'gather' | 'take' | 'teleport'; x: number; z: number }
   | { type: 'drop'; item: string; count: number }
   | { type: 'give'; to: string; item: string; count: number }
   | { type: 'skin'; id: number }
-  | { type: 'attack'; id: string }
+  | { type: 'attack' | 'shear'; id: string }
   | { type: 'recover' }
   | { type: 'find'; x: number; z: number; run: boolean }
   | { type: 'pickup'; x: number; z: number; run: boolean; equip: boolean }

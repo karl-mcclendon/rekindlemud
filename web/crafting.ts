@@ -76,6 +76,7 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
   const hasTrees = world.objects.some(o => isTree(o.kind))
   const nodes = new Set(world.objects.map(o => o.kind))
   const herds = huntingGrounds(world, 'deer')
+  const pens = huntingGrounds(world, 'sheep')
   const trail: Recipe[] = []
   let recipe = recipes[0]
   let material: string | undefined
@@ -110,26 +111,29 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
         return { label: 'Chop tree', action: { type: 'source', item } }
       }
     }
-    if (item === 'hide' || item === 'meat') {
-      const body = nearest(me, state.corpses)
+    if (item === 'wool' && pens.length) {
+      if (me.gear.weapon === 'shears') return { label: 'Shear sheep', action: { type: 'source', item } }
+      if (state.inventory.shears) return { label: 'Equip sheep shears', action: { type: 'use', item: 'shears' } }
+    }
+    if (item === 'hide' || item === 'meat' || item === 'wool') {
+      const body = nearest(me, state.corpses.filter(c => item === 'meat' ||
+        (item === 'wool' ? c.kind === 'sheep' && !c.shorn : c.kind !== 'sheep')))
       if (body) {
-        if (me.axe || me.gear.weapon === 'sword') return { label: 'Skin ' + body.kind, action: { type: 'skin', id: body.id } }
+        if (me.axe || me.gear.weapon === 'knife' || me.gear.weapon === 'sword') return { label: 'Skin ' + body.kind, action: { type: 'skin', id: body.id } }
+        if (state.inventory.knife) return { label: 'Equip skinning knife', action: { type: 'use', item: 'knife' } }
         if (state.inventory.axes) return { label: 'Equip axe', action: { type: 'equip', equipped: true } }
         if (state.inventory.sword) return { label: 'Equip sword', action: { type: 'use', item: 'sword' } }
         if (world.axes?.length) return { label: 'Fetch axe', action: { type: 'source', item: 'axes' } }
       }
-      const deer = nearest(me, [...state.actors.values()].filter(a => a.kind === 'deer'))
-      if (deer) return { label: 'Hunt deer', action: { type: 'attack', id: deer.id } }
-      const herd = nearest(me, herds)
-      if (herd) return { label: 'Find deer', action: { type: 'move', ...herd, run: true } }
+      const kind = item === 'wool' ? 'sheep' : 'deer'
+      const prey = nearest(me, [...state.actors.values()].filter(a => a.kind === kind && !a.vitals?.shorn))
+      if (prey) return { label: 'Hunt ' + kind, action: { type: 'attack', id: prey.id } }
+      const herd = nearest(me, kind === 'sheep' ? pens : herds)
+      if (herd) return { label: 'Find ' + kind, action: { type: 'move', ...herd, run: true } }
     }
     if (item === 'ore' && me.gear.weapon !== 'pickaxe' && state.inventory.pickaxe)
       return { label: 'Equip pickaxe', action: { type: 'use', item: 'pickaxe' } }
-    const node = item === 'wool' ? 'sheep' : item
-    if (node === 'wheat' || node === 'sheep') {
-      const label = node === 'sheep' ? 'Shear sheep' : 'Reap wheat'
-      if (nodes.has(node)) return { label, action: { type: 'source', item } }
-    }
+    if (item === 'wheat' && nodes.has(item)) return { label: 'Reap wheat', action: { type: 'source', item } }
   }
 
   function ingredient(item: string, count: number) {
@@ -316,7 +320,8 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
       state = next
       if (pane.hidden) return
       const hunting = (recipe.inputs.hide || recipe.inputs.meat) && [...next.actors.values()].some(a => a.kind === 'deer')
-      const refs = [me, next.skills, next.inventory, next.campfires, next.doors, next.activity, next.hunting, next.goal, hunting, next.corpses]
+      const flock = recipe.inputs.wool && [...next.actors.values()].some(a => a.kind === 'sheep' && !a.vitals?.shorn)
+      const refs = [flock, me, next.skills, next.inventory, next.campfires, next.doors, next.activity, next.hunting, next.goal, hunting, next.corpses]
       if (refs.some((v, i) => v !== previous[i])) draw()
       previous = refs
     },

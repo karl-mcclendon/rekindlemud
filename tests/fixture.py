@@ -129,14 +129,16 @@ def reduce_state(state, frame):
     changed.clear()
     for actor_id, gear, vitals, strike in frame.get("effects", []):
         assert actor_id not in changed and type(strike) is int and strike >= 0
-        assert gear.get("weapon") in (None, "pickaxe", "spear", "sword")
+        assert gear.get("weapon") in (None, "knife", "shears", "pickaxe", "spear", "sword")
         assert vitals is None or ("kind" in actors[actor_id] and 0 <= vitals["hp"] <= vitals["max_hp"])
         changed.add(actor_id)
         old = actors[actor_id]
         assert (old.get("gear", {}), old.get("vitals"), old.get("strike", 0)) != (gear, vitals, strike), frame
         actors[actor_id] = dict(old, gear=gear, vitals=vitals, strike=strike)
     for actor_id, axe, swing in frame.get("hands", []):
-        assert swing is None or axe or actors[actor_id]["gear"].get("weapon") == "pickaxe", frame
+        if swing and not axe:
+            tools = ("knife", "sword") if swing.get("skinning") else ("pickaxe", "shears")
+            assert actors[actor_id]["gear"].get("weapon") in tools, frame
     assert state["me"] in actors
     return dict(result, actors=list(actors.values()))
 

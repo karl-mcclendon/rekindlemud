@@ -48,6 +48,7 @@ impl Rect {
 pub(super) enum Species {
     Villager,
     Deer,
+    Sheep,
     Bear,
 }
 
@@ -86,6 +87,7 @@ impl Spawn {
         match self.kind {
             Species::Villager => &self.name,
             Species::Deer => "Deer",
+            Species::Sheep => "Sheep",
             Species::Bear => "Bear",
         }
     }
@@ -97,6 +99,7 @@ pub(super) struct Resident {
     pub tile: Tile,
     pub trader: bool,
     pub hp: u16,
+    pub fleece_at: u64,
     pub combat: Combat,
     pub target: Option<i64>,
     next_at: u64,
@@ -125,6 +128,7 @@ impl Resident {
                     role.eq_ignore_ascii_case("trader") || role.eq_ignore_ascii_case("merchant")
                 }),
             hp: spawn.kind.max_hp(),
+            fleece_at: 0,
             combat: Combat::default(),
             target: None,
             next_at: 12 + u64::from(seed % 72),
@@ -144,6 +148,7 @@ impl Resident {
             stride: match spawn.kind {
                 Species::Villager => WALK_TICKS,
                 Species::Deer => 7,
+                Species::Sheep => 12,
                 Species::Bear => 10,
             },
             remaining: 0,
@@ -172,6 +177,7 @@ impl Resident {
             vitals: (spawn.kind != Species::Villager).then_some(Vitals {
                 hp: self.hp,
                 max_hp: spawn.kind.max_hp(),
+                shorn: self.fleece_at > now,
             }),
             strike: self.combat.strike,
         }
@@ -244,11 +250,19 @@ impl Resident {
 impl World {
     pub(super) fn wander(&mut self) {
         for i in 0..self.residents.len() {
+            if self.residents[i].fleece_at == self.now {
+                self.actors_changed = true;
+            }
             if self.wildlife(i) {
                 continue;
             }
             let resident = &mut self.residents[i];
-            if self.now < resident.next_at || self.players.values().any(|p| p.plan.talk == Some(i))
+            if self.now < resident.next_at
+                || self.players.values().any(|p| {
+                    p.plan.talk == Some(i)
+                        || p.plan.activity.is_some()
+                            && p.plan.job.is_some_and(|j| j.work == super::Work::Shear(i))
+                })
             {
                 continue;
             }
