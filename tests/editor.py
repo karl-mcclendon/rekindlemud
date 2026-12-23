@@ -304,6 +304,32 @@ def exit_game(page, game):
     expect(page.locator("#playtest")).to_have_count(0)
 
 
+def check_frame_profile(page, game):
+    def command(text):
+        field = game.locator("#command")
+        field.fill(text)
+        field.press("Enter")
+
+    command("/perf start")
+    expect(game.locator("#log")).to_contain_text("Recording frames locally")
+    page.keyboard.press("w")
+    expect(game.locator("#map-here")).to_contain_text("19, 19")
+    wait_frame(game.locator("#world"))
+    command("/perf")
+    expect(game.locator("#log")).to_contain_text("Moving camera")
+    with page.expect_download() as saved:
+        command("/perf save")
+    report = json.loads(saved.value.path().read_text())
+    frames = report["frames"]
+    assert report["totalFrames"] == len(frames) > 1
+    assert any(f["cameraStep"] > 0 for f in frames)
+    assert any(f["queueMs"] is not None for f in frames)
+    assert all(f["draws"] > 0 and f["triangles"] > 0 and f["geometries"] > 0 for f in frames)
+    command("/perf stop")
+    command("/perf")
+    expect(game.locator("#log p").last).to_contain_text("Use /perf start")
+
+
 def check_game(page, check_write, writes, x, z, step):
     page.locator('[data-tool="cabin"]').click()
     cabin = check_write(lambda: page.mouse.click(x - step, z - 4 * step))
@@ -389,6 +415,7 @@ def check_game(page, check_write, writes, x, z, step):
     game.get_by_role("button", name="Expand log").click()
     page.keyboard.press("Escape")
     expect(game.locator("#journal.expanded")).to_have_count(0)
+    check_frame_profile(page, game)
     exit_game(page, game)
     expect(page.locator("#board")).to_be_visible()
     assert len(writes) == before

@@ -393,6 +393,31 @@ sign back in.
   It needs uv and a WebGPU-capable Google Chrome or Playwright Chromium.
   Tests edit temporary files and write screenshots to `.local/qa`.
 
+### Profile camera stutter
+
+In the game or editor Game mode, enter `/perf start` while movement is
+smooth and start walking immediately. Walk the same route again when
+movement degrades. Enter `/perf` for FPS and 95th percentile frame intervals
+over the last five seconds. **Moving camera** reports the last five seconds
+of camera motion separately, excluding time spent standing still.
+Use `/perf save` to download JSON while recording continues. Use
+`/perf stop` to discard the recording. These commands stay in the browser.
+
+The file retains the first 600 frames and up to 7,200 subsequent frames,
+keeping the most recent ones. A gap in frame indices marks discarded data.
+Compare moving frames with similar draw counts and canvas dimensions.
+
+- `frameMs` measures time between game frames. `maxRafGapMs` measures the
+  largest browser animation timestamp gap between them. `skipped` counts
+  callbacks the game skipped under its active or idle rate limit.
+- `cpuMs` covers input, animation, rendering submission and HUD work.
+  `cameraStep` measures camera travel in world units.
+- `queueMs` samples WebGPU queue completion about once a second without
+  blocking rendering. It includes callback scheduling delay. Unsampled
+  frames have a null value.
+- Geometry and texture counts track renderer resources. They do not
+  measure memory in bytes.
+
 ## Contributing
 
 The maintainer sets the roadmap and accepts contributions case by case.

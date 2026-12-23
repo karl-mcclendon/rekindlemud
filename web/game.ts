@@ -5,6 +5,7 @@ import './settings.css'
 import { byId, settings } from './dom'
 import { controls } from './input'
 import { animationClock } from './frame-time'
+import { frameProfile } from './frame-profile'
 import { onAvatar } from './interaction'
 import { wardrobe } from './wardrobe'
 import { buildTown } from './town'
@@ -129,7 +130,34 @@ function play(
   let frame = 0
   const animationTime = animationClock()
   let moving = false
+  let profile: ReturnType<typeof frameProfile> | undefined
+  document.addEventListener('visibilitychange', () => profile?.pause(), { signal: events.signal })
+
+  function performanceCommand(text: string) {
+    switch (text.toLowerCase().replace(/\s+/g, ' ')) {
+      case '/perf start':
+        if (profile) return 'Already recording. Use /perf save or /perf stop.'
+        profile = frameProfile(renderer, town.camera.position)
+        return 'Recording frames locally. Use /perf for stats or /perf save to download.'
+      case '/perf':
+        return profile?.summary() ?? 'Use /perf start to record frames locally.'
+      case '/perf save':
+        if (!profile) return 'Use /perf start before saving.'
+        profile.save()
+        return 'Requested frame download. Recording continues.'
+      case '/perf stop':
+        profile = undefined
+        return 'Recording stopped. Local samples cleared.'
+      default:
+        return 'Use /perf, /perf start, /perf save or /perf stop.'
+    }
+  }
+
   function send(action: Action) {
+    if (action.type === 'command' && /^\/perf(?:\s|$)/i.test(action.text)) {
+      ui.write({ type: 'line', kind: 'system', text: performanceCommand(action.text) })
+      return
+    }
     if (!state || socket.readyState !== WebSocket.OPEN) return
     if (resizeTimer) reportViewport()
     if (action.type === 'stop') actors.stop()
@@ -212,10 +240,13 @@ function play(
   function render(time: number) {
     frame = requestAnimationFrame(render)
     if (document.hidden || !state) return
-    const sample = animationTime(time, moving || input.active(time))
+    const active = moving || input.active(time)
+    const sample = animationTime(time, active)
+    profile?.callback(time, !!sample)
     if (!sample) return
     const cursor = input.update(time)
     moving = actors.draw(sample.dt, sample.time, cursor, state.goal)
+    profile?.record(active)
   }
 
   function receive(message: Exclude<Message, { type: 'world' }>) {
