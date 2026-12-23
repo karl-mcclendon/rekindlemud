@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import { attribute, uniform, wgslFn } from 'three/tsl'
 import type { MapObject } from '../world.ts'
 import { gust, gustShader } from './air.ts'
-import { shapePosition } from './batch.ts'
+import { shapePosition, shapeVertex, type ShapeBatch } from './batch.ts'
 import { treeWear, type Instance } from './geometry.ts'
 import { cutHeight } from './props.ts'
 
@@ -21,10 +21,12 @@ const bend = wgslFn<[T.Node, T.Node, T.Node]>(`
 
 export function canopy() {
   const clock = uniform(0)
-  const position = bend(shapePosition, attribute('treeRoot', 'vec4'), clock)
+  const root = attribute('treeRoot', 'vec4')
+  const position = bend(shapePosition, root, clock)
   const shear = new T.Matrix4()
 
   function bind(trees: Iterable<Tree>) {
+    const batches: ShapeBatch[] = []
     const materials = new Map<T.Material, T.MeshStandardNodeMaterial>()
     for (const { object: { x, z, kind }, parts, base } of trees) {
       const pivot = kind === 'bush' ? base : base + cutHeight
@@ -34,6 +36,7 @@ export function canopy() {
         const geometry = mesh.geometry
         let roots = geometry.getAttribute('treeRoot')
         if (!roots) {
+          batches.push(mesh)
           roots = new T.InstancedBufferAttribute(new Float32Array(geometry.instanceCount * 4), 4)
           geometry.setAttribute('treeRoot', roots)
           mesh.boundsPadding = .35
@@ -53,6 +56,7 @@ export function canopy() {
         roots.setXYZW(index, x, pivot, z, kind === 'bush' ? .14 : flex * weight)
       }
     }
+    return { batches, position: bend(shapeVertex, root, clock) }
   }
 
   function bendPart(matrix: T.Matrix4, { mesh, index }: Instance) {

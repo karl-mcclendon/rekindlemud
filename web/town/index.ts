@@ -64,14 +64,14 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
   let water: ReturnType<typeof river> | undefined
   const world = landscape(map, houses.add, houses.registerObstruction, wood.registerPlant,
     (...args) => { water = river(...args) }, gathering.register)
-  wood.bindWind()
+  const canopy = wood.bindWind()
   const weather = wind(world, map, world.groundAt)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   world.add(houses.group, wood.group, loot.group, fires.group)
   scene.add(world)
   const flames = sceneryFlames(world, view.camera)
 
-  const light = lighting(renderer, scene, view, world)
+  const light = lighting(renderer, scene, view, world, canopy)
   const hoverMark = tileMarker(world, 0xefe1be, 0.76, 0.038)
   const goalMark = tileMarker(world, 0xe1ad57, 1, 0.067)
   let ahead: (() => T.Mesh | undefined) | undefined

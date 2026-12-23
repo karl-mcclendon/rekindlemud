@@ -281,8 +281,9 @@ export function woodcutting(map: WorldMap, view: Projection) {
   }
 
   function bindWind() {
-    wind.bind(plants)
+    const canopy = wind.bind(plants)
     plants.length = 0
+    return canopy
   }
 
   return { group, registerPlant, bindWind, sync, treeAt, axeAt, hasAxe, strike, update }

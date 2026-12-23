@@ -5,6 +5,7 @@ import { heightAt } from '../elevation.ts'
 import { localTile, type MapObject } from '../world.ts'
 import type { Projection } from './projection.ts'
 import { sceneryPatches } from './warmup.ts'
+import { vegetationShadows, type Canopy } from './vegetation-shadows.ts'
 import { SUN } from './world.ts'
 import shader from './lighting.wgsl?raw'
 
@@ -21,7 +22,7 @@ function quad(color: T.Node, screen = false) {
   return { draw: (renderer: T.WebGPURenderer) => mesh.render(renderer), dispose: () => material.dispose() }
 }
 
-export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Projection, world: T.Group) {
+export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Projection, world: T.Group, canopy: Canopy) {
   const { camera, map, center } = view
   const cull = sceneryPatches(world)
   renderer.outputColorSpace = T.LinearSRGBColorSpace
@@ -112,6 +113,7 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
   sun.shadow.normalBias = 0.028
   sun.shadow.bias = -0.00032
   scene.add(sky, sun, sun.target)
+  const updateVegetation = vegetationShadows(camera, sun, canopy)
 
   const depth = new T.DepthTexture(1, 1, T.UnsignedIntType)
   const buffer = new T.RenderTarget(1, 1, { samples: 4, depthTexture: depth, colorSpace: T.SRGBColorSpace })
@@ -199,7 +201,8 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
       shadow.updateProjectionMatrix()
     }
     const target = sun.target.position
-    if (changed || target.distanceToSquared(center) > 16) {
+    const moved = changed || target.distanceToSquared(center) > 16
+    if (moved) {
       target.copy(center).round()
       const pitch = (2 * radius) / shadowSize
       for (const axis of [across, up]) {
@@ -212,6 +215,7 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
       sun.shadow.updateMatrices(sun)
     }
     cull(camera, sun.shadow.getFrustum(), ahead)
+    updateVegetation(moved)
     renderer.setRenderTarget(buffer)
     if (ahead) ahead.frustumCulled = false
     try {

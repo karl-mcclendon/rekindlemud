@@ -1,12 +1,13 @@
 import * as T from 'three/webgpu'
 import { attribute, Fn, mat4, normalLocal, positionGeometry, positionLocal, transformNormal, varying } from 'three/tsl'
 
-const columns = ['shapeX', 'shapeY', 'shapeZ', 'shapeOrigin']
-const model = mat4(new T.JoinNode(columns.map(name => attribute(name, 'vec4')))).toVar()
+export const shapeColumns = ['shapeX', 'shapeY', 'shapeZ', 'shapeOrigin']
+const model = mat4(new T.JoinNode(shapeColumns.map(name => attribute(name, 'vec4')))).toVar()
 export const restPosition = varying(model.mul(positionGeometry).xyz)
+export const shapeVertex = model.mul(positionLocal).xyz
 export const shapePosition = Fn(() => {
   normalLocal.assign(transformNormal(normalLocal, model))
-  return model.mul(positionLocal).xyz
+  return shapeVertex
 })()
 
 const matrix = new T.Matrix4()
@@ -30,7 +31,7 @@ export class ShapeBatch extends T.Mesh<T.InstancedBufferGeometry, T.Material> {
     for (const [name, data] of Object.entries(primitive.attributes)) geometry.setAttribute(name, data)
     this.instanceMatrix = new T.InstancedInterleavedBuffer(matrices, 16)
     geometry.instanceCount = this.instanceMatrix.count
-    for (const [i, name] of columns.entries()) {
+    for (const [i, name] of shapeColumns.entries()) {
       geometry.setAttribute(name, new T.InterleavedBufferAttribute(this.instanceMatrix, 4, i * 4))
     }
     geometry.setAttribute('color', new T.InstancedBufferAttribute(colors, 3))
