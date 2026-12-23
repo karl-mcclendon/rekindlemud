@@ -14,6 +14,8 @@ type Hit = { tile: Tile; building?: MapObject; stairs?: 'Upstairs' | 'Downstairs
 export class Projection {
   readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 220)
   private anchor = new Vector3()
+  private bufferOrigin = new Vector3()
+  readonly bufferShift = new Vector3()
   private tracking = new Vector3()
   private player = { x: 0, z: 0 }
   readonly center = new Vector3()
@@ -101,8 +103,13 @@ export class Projection {
     const origin = this.point.copy(this.anchor).project(this.camera)
     const x = origin.x * width * 0.5
     const y = origin.y * height * 0.5
-    const dx = x - Math.round(x)
-    const dy = y - Math.round(y)
+    const column = Math.round(x)
+    const row = -Math.round(y)
+    const dx = x - column
+    const dy = y + row
+    this.bufferShift.copy(this.bufferOrigin)
+    this.bufferOrigin.set(column, row, origin.z)
+    this.bufferShift.sub(this.bufferOrigin)
     this.camera.setViewOffset(width, height, dx, -dy, width, height)
     offset.set(-dx / width, dy / height)
   }

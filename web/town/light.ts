@@ -1,18 +1,21 @@
 import { flicker } from './flames.ts'
 import * as T from 'three/webgpu'
-import { renderOutput, screenCoordinate, screenUV, texture, uniform, wgslFn } from 'three/tsl'
+import { mrt, output, renderOutput, sampler, screenCoordinate, screenUV, texture, uniform, vec4, wgslFn } from 'three/tsl'
 import { heightAt } from '../elevation.ts'
 import { localTile, type MapObject } from '../world.ts'
+import type { FoliageMotion } from './foliage-motion.ts'
 import type { Projection } from './projection.ts'
 import { sceneryPatches } from './warmup.ts'
 import { vegetationShadows, type Canopy } from './vegetation-shadows.ts'
 import { SUN } from './world.ts'
 import shader from './lighting.wgsl?raw'
+import temporal from './foliage.wgsl?raw'
 
 const scenePixels = 3_000_000
 const displayPixels = 4 * scenePixels
 const warmupLayer = 31
-const shadeTown = wgslFn<[T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node]>(shader)
+const shadeTown = wgslFn<[T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node]>(shader)
+const resolveFoliage = wgslFn<[T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node, T.Node]>(temporal)
 
 function quad(color: T.Node, screen = false) {
   const material = new T.NodeMaterial()
@@ -22,7 +25,7 @@ function quad(color: T.Node, screen = false) {
   return { draw: (renderer: T.WebGPURenderer) => mesh.render(renderer), dispose: () => material.dispose() }
 }
 
-export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Projection, world: T.Group, canopy: Canopy) {
+export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Projection, world: T.Group, canopy: Canopy & { motion: FoliageMotion }) {
   const { camera, map, center } = view
   const cull = sceneryPatches(world)
   renderer.outputColorSpace = T.LinearSRGBColorSpace
@@ -116,25 +119,41 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
   const updateVegetation = vegetationShadows(camera, sun, canopy)
 
   const depth = new T.DepthTexture(1, 1, T.UnsignedIntType)
-  const buffer = new T.RenderTarget(1, 1, { samples: 4, depthTexture: depth, colorSpace: T.SRGBColorSpace })
-  const image = new T.RenderTarget(1, 1, { depthBuffer: false, type: T.HalfFloatType })
+  const buffer = new T.RenderTarget(1, 1, { samples: 4, count: 2, depthTexture: depth })
+  buffer.texture.colorSpace = T.SRGBColorSpace
+  buffer.texture.name = 'output'
+  buffer.textures[1].name = 'wind'
+  const outputs = mrt({ output, wind: vec4(0, 0, 0, 1) })
+  const wind = texture(buffer.textures[1])
+  let image = new T.RenderTarget(1, 1, { depthBuffer: false, type: T.HalfFloatType })
+  let previousImage = image.clone()
+  const current = image.clone()
+  const history = texture(previousImage.texture)
+  const reprojection = uniform(new T.Vector4())
+  let lastZoom = 0
   const pitch = uniform(new T.Vector2())
   const unproject = uniform(new T.Matrix4())
   const offset = uniform(new T.Vector2())
   const clock = uniform(0)
+  const distanceScale = uniform(camera.far - camera.near)
   const shaded = shadeTown(
     texture(buffer.texture),
+    wind,
+    sampler(wind),
     texture(depth),
     screenCoordinate,
     pitch,
     uniform(new T.Vector2(map.terrain[0].length, map.terrain.length)),
-    uniform(camera.far - camera.near),
+    distanceScale,
     unproject,
     clock,
     cloudSun
   )
   const intermediate = quad(shaded)
-  const display = quad(texture(image.texture, screenUV.add(offset)), true)
+  const resolve = quad(resolveFoliage(texture(current.texture), wind, history, sampler(history),
+    screenCoordinate, pitch, distanceScale, reprojection, canopy.motion.scale))
+  const frame = texture(image.texture, screenUV.add(offset))
+  const display = quad(vec4(frame.rgb, 1), true)
 
   function resize(width: number, height: number, density: number) {
     const area = width * height
@@ -142,12 +161,16 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
     const output = density / Math.ceil(density * Math.sqrt(area / displayPixels))
     renderer.setDrawingBufferSize(Math.round(width * output), Math.round(height * output), 1)
     buffer.setSize(Math.round(width * scale), Math.round(height * scale))
+    current.setSize(buffer.width, buffer.height)
     image.setSize(buffer.width, buffer.height)
+    previousImage.setSize(buffer.width, buffer.height)
+    lastZoom = 0
   }
 
   async function warmup(meshes: T.Mesh[]) {
     if (!meshes.length) return renderer.waitForGPU()
     const target = renderer.getRenderTarget()
+    const previousMRT = renderer.getMRT()
     const depth = renderer.depth
     const shadows = sun.shadow.autoUpdate
     const refresh = sun.shadow.needsUpdate
@@ -170,8 +193,10 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
       sun.shadow.needsUpdate = false
       renderer.depth = buffer.depthBuffer
       renderer.setRenderTarget(buffer)
+      renderer.setMRT(outputs)
       compiled = renderer.compileAsync(scene, camera)
     } finally {
+      renderer.setMRT(previousMRT)
       renderer.setRenderTarget(target)
       renderer.depth = depth
       sun.shadow.autoUpdate = shadows
@@ -189,9 +214,13 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
   function draw(time: number, ahead?: T.Mesh) {
     clock.value = time
     view.alignToBuffer(buffer.width, buffer.height, offset.value)
+    const { x, y, z } = view.bufferShift
     pitch.value
       .set((camera.right - camera.left) / buffer.width, (camera.top - camera.bottom) / buffer.height)
       .divideScalar(camera.zoom)
+    const weight = canopy.motion.begin(pitch.value, lastZoom === camera.zoom)
+    reprojection.value.set(x, y, z, weight)
+    lastZoom = camera.zoom
     unproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
     const radius = Math.ceil(Math.hypot(camera.right, camera.top * Math.SQRT2) / camera.zoom) + 7
     const shadow = sun.shadow.camera
@@ -217,26 +246,39 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
     cull(camera, sun.shadow.getFrustum(), ahead)
     updateVegetation(moved)
     renderer.setRenderTarget(buffer)
+    renderer.setMRT(outputs)
     if (ahead) ahead.frustumCulled = false
     try {
       renderer.render(scene, camera)
     } finally {
+      renderer.setMRT(null)
       if (ahead) ahead.frustumCulled = true
       camera.clearViewOffset()
     }
-    renderer.setRenderTarget(image)
+    history.value = previousImage.texture
+    frame.value = image.texture
+    renderer.setRenderTarget(current)
     intermediate.draw(renderer)
+    renderer.setRenderTarget(image)
+    resolve.draw(renderer)
     renderer.setRenderTarget(null)
     display.draw(renderer)
+    canopy.motion.end()
+    const swap = previousImage
+    previousImage = image
+    image = swap
   }
 
   function dispose() {
     sun.shadow.dispose()
     depth.dispose()
     buffer.dispose()
+    current.dispose()
     image.dispose()
+    previousImage.dispose()
     display.dispose()
     intermediate.dispose()
+    resolve.dispose()
   }
 
   return { resize, draw, warmup, dispose, daylight }

@@ -1,8 +1,38 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Vector2 } from 'three/webgpu'
+import { Vector2, Vector3 } from 'three/webgpu'
 import { animationClock } from '../web/frame-time.ts'
+import { foliageMotion } from '../web/town/foliage-motion.ts'
 import { Projection } from '../web/town/projection.ts'
+
+test('foliage samples stay centered and discard history across pauses and projection changes', () => {
+  const motion = foliageMotion()
+  const pitch = new Vector2(.02, .03)
+  function draw(time, valid = true) {
+    motion.clock.value = time
+    const weight = motion.begin(pitch, valid)
+    motion.end()
+    return weight
+  }
+  assert.equal(draw(1), 0)
+  const samples = new Set()
+  const sum = new Vector2()
+  for (let i = 1; i <= 4; i++) {
+    assert.equal(motion.previous.value, 1 + (i - 1) / 60)
+    const weight = draw(1 + i / 60)
+    assert.ok(weight > 0 && weight < 1)
+    const offset = motion.jitter.value.clone().divide(pitch)
+    assert.ok(offset.length() < .25)
+    sum.add(offset)
+    samples.add(offset.toArray().join(','))
+  }
+  assert.equal(samples.size, 4)
+  assert.ok(sum.length() < 1e-8)
+  for (const [time, valid] of [[1.08, false], [1.08, true], [2, true], [0, true], [0, true]]) {
+    assert.equal(draw(time, valid), 0)
+    assert.equal(motion.jitter.value.length(), 0)
+  }
+})
 
 test('sloped walks keep a steady screen velocity while the scene moves by whole render pixels', () => {
   const map = {
@@ -13,12 +43,17 @@ test('sloped walks keep a steady screen velocity while the scene moves by whole 
     const view = new Projection(map)
     const offset = new Vector2()
     const wall = () => view.project(19, 3.5, 17)
-    let first, previous
+    let first, previous, lastPixel
     for (let i = 0; i < 240; i++) {
       view.follow({ x: 20, z: 12 + 2.5 * i / 60 }, 1 / 60, width, height)
       const point = wall()
       view.alignToBuffer(w, h, offset)
       const scene = wall()
+      const pixel = new Vector3(scene.x * w / width, scene.y * h / height, new Vector3(19, 3.5, 17).project(view.camera).z)
+      if (lastPixel) {
+        assert.ok(lastPixel.distanceTo(pixel.clone().add(view.bufferShift)) < 1e-7)
+      }
+      lastPixel = pixel
       first ??= scene
       for (const [axis, scale, pixels] of [['x', width, w], ['y', height, h]]) {
         const travel = (scene[axis] - first[axis]) * pixels / scale

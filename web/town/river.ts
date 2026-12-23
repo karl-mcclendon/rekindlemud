@@ -4,6 +4,7 @@ import type { terrainSurface } from '../terrain.ts'
 import type { WorldMap } from '../world.ts'
 import { rand, random, resetSeed, Shapes, type Point } from './geometry.ts'
 import { foliage } from './boughs.ts'
+import type { FoliageMotion } from './foliage-motion.ts'
 import { rocks } from './river-bank.ts'
 import type { Pier } from './bridges.ts'
 import { crossings } from './crossings.ts'
@@ -26,7 +27,7 @@ const waves = wgslFn<[T.Node, T.Node, T.Node]>(`
   }
 `)
 
-export function river(map: WorldMap, ground: Surface, group: T.Group, bridges: ReadonlySet<number>, piers: Pier[]) {
+export function river(motion: FoliageMotion, map: WorldMap, ground: Surface, group: T.Group, bridges: ReadonlySet<number>, piers: Pier[]) {
   const rows = map.terrain, width = rows[0].length, height = rows.length
   const { wet, left, right, top, bottom, level } = basins(rows, ground)
   if (right < 0) return { update() {}, dispose() {} }
@@ -66,7 +67,7 @@ export function river(map: WorldMap, ground: Surface, group: T.Group, bridges: R
   }
   const material = new T.MeshStandardNodeMaterial({ roughness: 0.89 })
   const time = uniform(0)
-  const canopy = foliage(time)
+  const canopy = foliage(motion)
   const side = 16
   for (let z0 = top; z0 <= bottom; z0 += side) {
     for (let x0 = left; x0 <= right; x0 += side) {

@@ -1,20 +1,29 @@
 fn shadeTown(
-  scene: texture_2d<f32>, depth: texture_depth_multisampled_2d, pixel: vec2f,
+  scene: texture_2d<f32>, wind: texture_2d<f32>, windSampler: sampler, depth: texture_depth_multisampled_2d, pixel: vec2f,
   pitch: vec2f, worldSize: vec2f, distanceScale: f32, unproject: mat4x4f, time: f32, cloudSun: vec3f
 ) -> vec4f {
   let coord = vec2i(pixel);
   let size = vec2i(textureDimensions(scene));
   let st = pixel/vec2f(size);
-  let z = textureLoad(depth,coord,0);
-  let point = (unproject*vec4f(st.x*2.-1.,1.-st.y*2.,z,1.)).xyz;
+  var z = textureLoad(depth,coord,0);
   let surface = textureLoad(scene,coord,0);
-  let water = abs(surface.a-.9)<.012;
+  let halfPixel = .5 / vec2f(size);
+  let adjacent = min(textureGather(3,wind,windSampler,st-halfPixel),textureGather(3,wind,windSampler,st+halfPixel));
+  let foliage = any(adjacent < vec4f(1.));
+  let water = !foliage && abs(surface.a-.9)<.012;
+  let road = !foliage && surface.a>=.66 && surface.a<.872;
   let grass = surface.a >= .49 && surface.a < .65;
-  let road = surface.a>=.66 && surface.a<.872;
-  let ao = ambientLight(depth,coord,size,pitch,z,distanceScale);
+  if (foliage) {
+    z = min(min(z,textureLoad(depth,coord,1)),min(textureLoad(depth,coord,2),textureLoad(depth,coord,3)));
+  }
+  let point = (unproject*vec4f(st.x*2.-1.,1.-st.y*2.,z,1.)).xyz;
   let uv = point.xz;
   let cover = cloudCover(point, cloudSun, time);
   let sun = smoothstep(.038,.191,dot(surface.rgb,vec3f(.25,.6,.15)));
+  var ao = mix(.76,.95,sun);
+  if (!foliage) {
+    ao = ambientLight(depth,coord,size,pitch,z,distanceScale);
+  }
   let glow = smoothstep(.69,.92,surface.r);
   let shadow = cover*(1.-glow);
   var color = surface.rgb*mix(.18,1.,ao);
@@ -33,11 +42,13 @@ fn shadeTown(
   if (water) {
     color *= vec3f(.76,1.125,1.255);
   } else {
-    let brush = point.xz + point.y*vec2f(.614,-.83);
-    let blot = mistNoise(brush*1.33);
-    let stroke = mistNoise(vec2f(brush.x*3.6, 12.*brush.y + 4.4*brush.x + blot*1.4));
-    let paint = floor(4.5*(.53*blot+.34*stroke+.13*mistNoise(brush*18.))+.5)/4.5;
-    color*=vec3f(1.)+paint*vec3f(.255,.226,.171);
+    if (!foliage) {
+      let brush = point.xz + point.y*vec2f(.614,-.83);
+      let blot = mistNoise(brush*1.33);
+      let stroke = mistNoise(vec2f(brush.x*3.6, 12.*brush.y + 4.4*brush.x + blot*1.4));
+      let paint = floor(4.5*(.53*blot+.34*stroke+.13*mistNoise(brush*18.))+.5)/4.5;
+      color*=vec3f(1.)+paint*vec3f(.255,.226,.171);
+    }
     let warm = vec3f(1.47,1.145,.825);
     let cold = vec3f(.718,.862,1.273);
     let band = smoothstep(-.43,.35,.56*sun-.38*shadow);
@@ -45,16 +56,18 @@ fn shadeTown(
     color*=.858+.21*band;
     let cool = (1.-smoothstep(.036,.197,dot(color,vec3f(.24,.61,.15))))*ao;
     color+=vec3f(.004,.007,.019)*cool*mix(.57,1.13,band);
-    let left = textureLoad(depth,max(coord-vec2i(1,0),vec2i(0)),0);
-    let up = textureLoad(depth,max(coord-vec2i(0,1),vec2i(0)),0);
-    let right = textureLoad(depth,min(coord+vec2i(1,0),size-1),0);
-    let bottom = textureLoad(depth,min(coord+vec2i(0,1),size-1),0);
-    let edges = (vec4f(left,up,right,bottom)-z)*distanceScale;
-    let limit = .04+1.7*pitch.x;
-    let rim = smoothstep(limit,.23+limit,max(edges.y,edges.z));
-    let joint = smoothstep(limit,.29+limit,-min(min(edges.x,edges.y),min(edges.z,edges.w)));
-    let edge = select(1., .15, grass);
-    color = color*(1.-.35*joint*edge)+edge*rim*vec3f(.071,.047,.023)*(.36+sun);
+    if (!foliage) {
+      let left = textureLoad(depth,max(coord-vec2i(1,0),vec2i(0)),0);
+      let up = textureLoad(depth,max(coord-vec2i(0,1),vec2i(0)),0);
+      let right = textureLoad(depth,min(coord+vec2i(1,0),size-1),0);
+      let bottom = textureLoad(depth,min(coord+vec2i(0,1),size-1),0);
+      let edges = (vec4f(left,up,right,bottom)-z)*distanceScale;
+      let limit = .04+1.7*pitch.x;
+      let rim = smoothstep(limit,.23+limit,max(edges.y,edges.z));
+      let joint = smoothstep(limit,.29+limit,-min(min(edges.x,edges.y),min(edges.z,edges.w)));
+      let edge = select(1., .15, grass);
+      color = color*(1.-.35*joint*edge)+edge*rim*vec3f(.071,.047,.023)*(.36+sun);
+    }
   }
   color *= mix(vec3f(1.),vec3f(.47,.62,.81),shadow*(.22+.78*sun));
   let path = .79*uv.x+.421*uv.y-.014*point.y;
@@ -68,7 +81,8 @@ fn shadeTown(
   color += max(color-.15,vec3f(0.))*.12;
   let vignette = 1.04-.37*dot(st-.5,st-.5);
   let ground = point.xz - point.y * unproject[2].xz / unproject[2].y;
-  return vec4f(haze(max(color*vignette,vec3f(.001)),point,ground,worldSize),1.);
+  color = haze(max(color*vignette,vec3f(.001)),point,ground,worldSize);
+  return vec4f(color,select(0.,select(-z,z,textureLoad(wind,coord,0).a < 1.),foliage));
 }
 
 fn cloudCover(point: vec3f, sun: vec3f, time: f32) -> f32 {

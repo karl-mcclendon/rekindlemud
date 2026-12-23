@@ -286,5 +286,5 @@ export function woodcutting(map: WorldMap, view: Projection) {
     return canopy
   }
 
-  return { group, registerPlant, bindWind, sync, treeAt, axeAt, hasAxe, strike, update }
+  return { group, registerPlant, bindWind, motion: wind.motion, sync, treeAt, axeAt, hasAxe, strike, update }
 }

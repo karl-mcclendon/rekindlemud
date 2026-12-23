@@ -3,7 +3,8 @@ import { attribute, Fn, mat4, normalLocal, positionGeometry, positionLocal, tran
 
 export const shapeColumns = ['shapeX', 'shapeY', 'shapeZ', 'shapeOrigin']
 const model = mat4(new T.JoinNode(shapeColumns.map(name => attribute(name, 'vec4')))).toVar()
-export const restPosition = varying(model.mul(positionGeometry).xyz)
+export const restVertex = model.mul(positionGeometry).xyz
+export const restPosition = varying(restVertex)
 export const shapeVertex = model.mul(positionLocal).xyz
 export const shapePosition = Fn(() => {
   normalLocal.assign(transformNormal(normalLocal, model))

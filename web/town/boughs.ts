@@ -1,7 +1,8 @@
 import * as T from 'three/webgpu'
-import { attribute, positionLocal, wgslFn } from 'three/tsl'
+import { attribute, positionGeometry, wgslFn } from 'three/tsl'
 import { gustShader } from './air.ts'
 import type { Point } from './geometry.ts'
+import type { FoliageMotion } from './foliage-motion.ts'
 
 const gust = wgslFn<[T.Node, T.Node, T.Node]>(`
   fn bendBranch(pos: vec3f, root: vec3f, clock: f32) -> vec3f {
@@ -15,11 +16,12 @@ const gust = wgslFn<[T.Node, T.Node, T.Node]>(`
   ${gustShader}
 `)
 
-export function foliage(time: T.Node) {
+export function foliage(motion: FoliageMotion) {
   const material = new T.MeshStandardNodeMaterial({
     flatShading: true, roughness: 1, side: T.DoubleSide, vertexColors: true,
   })
-  material.positionNode = gust(positionLocal, attribute('anchor', 'vec3'), time)
+  const anchor = attribute('anchor', 'vec3')
+  motion.bind(material, gust(positionGeometry, anchor, motion.clock), gust(positionGeometry, anchor, motion.previous))
   return material
 }
 

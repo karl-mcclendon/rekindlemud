@@ -6,10 +6,11 @@ import type { WorldMap, Ground } from '../world.ts'
 import { air } from './air.ts'
 import { boughs, foliage } from './boughs.ts'
 import { fireLeaves } from './fire-tree.ts'
+import type { FoliageMotion } from './foliage-motion.ts'
 import { grass } from './grass.ts'
 import { standards } from './standards.ts'
 
-export function wind(world: T.Group, map: WorldMap, groundAt: (x: number, z: number) => Ground) {
+export function wind(world: T.Group, map: WorldMap, groundAt: (x: number, z: number) => Ground, motion: FoliageMotion) {
   const group = new T.Group()
   const halls = map.objects.filter(o => o.kind === 'greathall').map(o => ({ ...o, y: heightAt(map, o.x, o.z) }))
   const banners = halls.length ? standards(group, halls) : undefined
@@ -18,7 +19,7 @@ export function wind(world: T.Group, map: WorldMap, groundAt: (x: number, z: num
   if (trees.length) {
     const leaves = boughs()
     for (const { x, z } of trees) fireLeaves(leaves, x, heightAt(map, x, z), z)
-    leaves.finish(group, foliage(clock))
+    leaves.finish(group, foliage(motion))
   }
   const plants = grass(world, map, groundAt, clock)
   const smoke = air(group, map)

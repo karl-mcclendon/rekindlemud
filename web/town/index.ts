@@ -63,9 +63,9 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
   const wood = woodcutting(map, view)
   let water: ReturnType<typeof river> | undefined
   const world = landscape(map, houses.add, houses.registerObstruction, wood.registerPlant,
-    (...args) => { water = river(...args) }, gathering.register)
+    (...args) => { water = river(wood.motion, ...args) }, gathering.register)
   const canopy = wood.bindWind()
-  const weather = wind(world, map, world.groundAt)
+  const weather = wind(world, map, world.groundAt, wood.motion)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   world.add(houses.group, wood.group, loot.group, fires.group)
   scene.add(world)

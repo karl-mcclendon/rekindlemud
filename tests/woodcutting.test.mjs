@@ -56,7 +56,13 @@ test('wind moves crowns above the local cut while roots and neighboring scenery 
   shapes.finish(scene)
   const batches = scene.children.length
   const wind = canopy()
-  wind.bind(trees)
+  const canopyBatches = wind.bind(trees).batches
+  const crowns = canopyBatches.filter(mesh => mesh.material.side === DoubleSide)
+  assert.ok(crowns.length)
+  for (const { material } of crowns) {
+    assert.ok(material.mrtNode)
+    assert.ok(material.positionNode)
+  }
   assert.equal(scene.children.length, batches)
   for (const { parts, object, base } of trees) {
     let reach = 0
@@ -89,6 +95,7 @@ test('wind moves crowns above the local cut while roots and neighboring scenery 
   }
   const timber = trees[0].parts.find(({ mesh }) => mesh.primitive.type === 'BoxGeometry').mesh
   assert.equal(post[0].mesh, timber)
+  assert.equal(timber.material.mrtNode, null)
   const roots = timber.geometry.getAttribute('treeRoot')
   assert.equal(roots.getW(post[0].index), 0)
 })

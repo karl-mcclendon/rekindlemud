@@ -1,8 +1,9 @@
 import * as T from 'three/webgpu'
-import { attribute, uniform, wgslFn } from 'three/tsl'
+import { attribute, wgslFn } from 'three/tsl'
 import type { MapObject } from '../world.ts'
 import { gust, gustShader } from './air.ts'
-import { shapePosition, shapeVertex, type ShapeBatch } from './batch.ts'
+import { restVertex, shapePosition, shapeVertex, type ShapeBatch } from './batch.ts'
+import { foliageMotion } from './foliage-motion.ts'
 import { treeWear, type Instance } from './geometry.ts'
 import { cutHeight } from './props.ts'
 
@@ -20,7 +21,8 @@ const bend = wgslFn<[T.Node, T.Node, T.Node]>(`
 `)
 
 export function canopy() {
-  const clock = uniform(0)
+  const motion = foliageMotion()
+  const { clock } = motion
   const root = attribute('treeRoot', 'vec4')
   const position = bend(shapePosition, root, clock)
   const shear = new T.Matrix4()
@@ -45,6 +47,7 @@ export function canopy() {
           if (!material) {
             material = (mesh.material as T.MeshStandardNodeMaterial).clone()
             material.positionNode = position
+            if (material.side === T.DoubleSide) motion.bind(material, position, bend(restVertex, root, motion.previous))
             material.colorNode = treeWear
             materials.set(mesh.material, material)
           }
@@ -56,7 +59,7 @@ export function canopy() {
         roots.setXYZW(index, x, pivot, z, kind === 'bush' ? .14 : flex * weight)
       }
     }
-    return { batches, position: bend(shapeVertex, root, clock) }
+    return { batches, position: bend(shapeVertex, root, clock), motion }
   }
 
   function bendPart(matrix: T.Matrix4, { mesh, index }: Instance) {
@@ -71,5 +74,5 @@ export function canopy() {
     matrix.premultiply(shear)
   }
 
-  return { bind, clock, bendPart }
+  return { bind, clock, bendPart, motion }
 }

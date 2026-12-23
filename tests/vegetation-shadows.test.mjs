@@ -3,6 +3,8 @@ import test from 'node:test'
 import * as T from 'three/webgpu'
 import { positionLocal } from 'three/tsl'
 import { ShapeBatch } from '../web/town/batch.ts'
+import { foliage } from '../web/town/boughs.ts'
+import { foliageMotion } from '../web/town/foliage-motion.ts'
 import { woodcutting } from '../web/town/harvest.ts'
 import { landscape } from '../web/town/land.ts'
 import { Projection } from '../web/town/projection.ts'
@@ -19,6 +21,22 @@ function daylight() {
   sun.shadow.updateMatrices(sun)
   return sun
 }
+
+test('static scenery drawn after a windblown branch keeps its own shadow position', () => {
+  const scene = new T.Scene()
+  scene.overrideMaterial = new T.MeshBasicNodeMaterial()
+  scene.overrideMaterial.isShadowPassMaterial = true
+  const camera = daylight().shadow.camera
+  const branch = foliage(foliageMotion())
+  const positions = []
+  const renderer = { _handleObjectFunction: (_, material) => positions.push(material.positionNode) }
+  for (const material of [branch, new T.MeshStandardMaterial()]) {
+    const mesh = new T.Mesh(new T.BoxGeometry(), material)
+    T.WebGPURenderer.prototype.renderObject.call(renderer, mesh, scene, camera, mesh.geometry, material)
+  }
+  assert.ok(positions[0])
+  assert.equal(positions[1], null)
+})
 
 test('the shadow mesh keeps exact faces, including trees outside the view casting into it', () => {
   const camera = new T.OrthographicCamera(-4, 4, 4, -4, 0.1, 220)
