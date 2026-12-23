@@ -64,8 +64,12 @@ async def harvest(socket, verb, item, minimum, **args):
     for _ in range(60):
         before = socket.game_state
         await action(socket, verb, **args)
-        await until(socket, lambda f: actor(f).get("swing"))
+        active = await until(socket, lambda f: actor(f).get("swing"))
+        activity = active["activity"]
+        assert activity["label"] == {"logs": "Chopping wood", "ore": "Mining", "hide": "Skinning"}[item]
+        assert activity["start"] == active["tick"]
         state = await until(socket, lambda f: not actor(f).get("swing"))
+        assert state["activity"] is None and state["tick"] == activity["end"]
         assert state["goal"] is None
         gained = state["inventory"].get(item, 0) - before["inventory"].get(item, 0)
         assert 0 <= gained <= 2

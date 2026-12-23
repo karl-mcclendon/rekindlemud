@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::collections::VecDeque;
 
 const SWING_TICKS: u64 = 900 / TICK_MS;
-const IMPACT_TICKS: u64 = 550 / TICK_MS;
+const THREE_SWING_TICKS: u64 = 2 * SWING_TICKS + 550 / TICK_MS;
 const AXE_RETURN: u64 = 60_000 / TICK_MS;
 const REGROWTH: u64 = 3_600_000 / TICK_MS;
 const EQUIPPED: &str = "Axe equipped.";
@@ -229,8 +229,11 @@ impl World {
 
     fn work(&mut self, conn: u64, job: Job) {
         let Job { target, work } = job;
-        match work {
+        let timing = match work {
             Work::Craft(_) | Work::Gather | Work::Shear(_) => return self.workshop(conn, job),
+            Work::Chop => Some(("Chopping wood", THREE_SWING_TICKS)),
+            Work::Mine => Some(("Mining", THREE_SWING_TICKS)),
+            Work::Skin(_) => Some(("Skinning", 2000 / TICK_MS)),
             Work::Take | Work::Recover => {
                 if work == Work::Take {
                     self.take_pile(conn, target)
@@ -240,41 +243,34 @@ impl World {
                 self.plan(conn, Plan::default());
                 return;
             }
-            _ => {}
-        }
+            Work::Find | Work::Pickup { .. } => None,
+        };
         let p = self.players.get_mut(&conn).unwrap();
         let from = p.position();
-        if work.gathering() {
+        if let Some((label, duration)) = timing {
             if from.distance(target) != 1 {
                 self.plan(conn, Plan::default());
                 return self.line(conn, "error", "You cannot reach that.");
             }
-            let skinning = matches!(work, Work::Skin(_));
-            let hit = p.plan.swing.map_or(1, |s| s.hit + 1);
-            if hit > if skinning { 1 } else { 3 } {
+            if p.plan.activity.is_some_and(|a| self.now >= a.end) {
                 return self.collect(conn, job, super::draw);
             }
-            let delay = if skinning {
-                2000 / TICK_MS
-            } else if hit == 3 {
-                IMPACT_TICKS
-            } else {
-                SWING_TICKS
-            };
-            let next = self.now + delay;
-            if skinning {
-                p.plan.activity = Some(Activity {
-                    label: "Skinning",
-                    start: self.now,
-                    end: next,
-                });
-            }
+            let activity = p.plan.activity.get_or_insert(Activity {
+                label,
+                start: self.now,
+                end: self.now + duration,
+            });
+            let skinning = matches!(work, Work::Skin(_));
             p.facing = Tile::new(target.x - from.x, target.z - from.z);
             p.plan.swing = Some(Swing {
                 target,
-                hit,
+                hit: p.plan.swing.map_or(1, |s| s.hit + 1),
                 skinning,
-                next,
+                next: if skinning {
+                    activity.end
+                } else {
+                    self.now + SWING_TICKS
+                },
             });
             self.actors_changed = true;
             return;
@@ -332,8 +328,8 @@ impl World {
                 self.request_job(conn, self.residents[i].tile, job.work, true);
             } else if p.plan.path.is_empty()
                 && self.now >= p.step_at
-                && p.plan.activity.is_none_or(|a| self.now >= a.end)
-                && p.plan.swing.is_none_or(|s| self.now >= s.next)
+                && (p.plan.activity.is_none_or(|a| self.now >= a.end)
+                    || p.plan.swing.is_some_and(|s| self.now >= s.next))
             {
                 self.work(conn, job);
             }

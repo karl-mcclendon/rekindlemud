@@ -570,7 +570,11 @@ def check_chopping(page, check_write, writes, select, tile):
     assert pickup["axes"] == {"remove": placed["axes"]}
     assert command("equip")["inventory"] == {"axes": 1, "knife": 1, "logs": 0}
     assert command("chop")["hands"][0][2] == {"x": 21, "z": 19, "hit": 1}
+    progress = game.locator("#work-progress")
+    expect(progress).to_have_text("Chopping wood")
+    expect(progress).to_be_visible()
     assert delta(lambda: page.keyboard.press("Escape"))["hands"][0][2] is None
+    expect(progress).to_be_hidden()
     expect(page.locator("#playtest")).to_be_focused()
     exit_game(page, game)
     assert len(writes) == before

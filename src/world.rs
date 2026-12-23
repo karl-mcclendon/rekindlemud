@@ -341,7 +341,7 @@ impl Plan {
         if let Some(target) = target {
             return Some(Goal::Action {
                 target,
-                working: self.swing.is_some() || self.activity.is_some(),
+                working: self.activity.is_some(),
             });
         }
         self.path.back().copied().map(Goal::Move)

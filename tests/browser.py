@@ -1313,13 +1313,19 @@ def check_harvest(browser, folder, password):
         expect(pack).to_be_hidden()
 
         marker = page.locator("#action-marker")
+        progress = page.locator("#work-progress")
         expect(marker).to_be_hidden()
+        expect(progress).to_be_hidden()
         before = snapshot(page, x + 70, y - 135, 96)
         mouse.dblclick(x + 70, y + 20)
         for hit in (1, 2, 3):
             player.wait(lambda: actor().get("swing") == dict(tree, hit=hit), f"swings the axe {hit}/3")
             assert player.state["goal"] == {"target": tree, "working": True}
             expect(page.locator("#action-marker.working")).to_be_visible()
+            expect(progress).to_be_visible()
+            expect(progress).to_have_text("Chopping wood")
+            if hit == 2:
+                page.screenshot(path=OUTPUT / "desktop-chopping.png")
             if hit < 3:
                 assert player.state["inventory"]["logs"] == 0
                 assert not player.state["stumps"]
@@ -1334,6 +1340,7 @@ def check_harvest(browser, folder, password):
 
         finish_tree(tree, lambda: mouse.dblclick(x + 70, y + 20))
         expect(marker).to_be_hidden()
+        expect(progress).to_be_hidden()
         bark = player.state["inventory"]["bark"]
         assert 1 <= bark <= 3
         assert player.state["inventory"] == {"axes": 1, "knife": 1, "logs": 3, "bark": bark}
@@ -1375,8 +1382,10 @@ def check_harvest(browser, folder, password):
         expect(page.locator("#command")).to_have_value("/chop")
         key("Enter")
         player.wait(lambda: actor().get("swing"), "starts chopping the aspen")
+        expect(progress).to_be_visible()
         key("Escape")
         player.wait(lambda: not actor().get("swing"), "cancels chopping without gaining logs")
+        expect(progress).to_be_hidden()
         expect(marker).to_be_hidden()
         expect(page.locator("#settings")).to_be_hidden()
         assert player.state["inventory"]["logs"] == 3 and player.state["stumps"] == [tree]

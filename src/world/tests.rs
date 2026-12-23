@@ -2802,12 +2802,17 @@ fn mining_requires_a_wielded_pickaxe_through_the_last_blow() {
     assert!(world.players[&1].plan.job.is_none());
     world.gather(1, face);
     assert!(!world.players[&1].plan.path.is_empty());
+    assert!(world.players[&1].plan.activity.is_none());
     for _ in 0..20 {
         world.tick();
     }
     assert!(world.players[&1].plan.swing.is_some());
+    let activity = world.players[&1].plan.activity.unwrap();
+    assert_eq!(activity.label, "Mining");
+    assert_eq!((activity.end - activity.start) * TICK_MS, 2350);
     assert_eq!(world.players[&1].position().distance(face), 1);
     world.equip(1, true);
+    assert!(world.players[&1].plan.activity.is_none());
     for _ in 0..60 {
         world.tick();
     }
@@ -3109,6 +3114,14 @@ fn competing_pickups_and_chops_have_one_owner_and_private_inventory() {
         let out = world.tick();
         if tick % 18 == 0 {
             let frame = &messages(&out, 1)[0];
+            if tick == 0 {
+                assert_eq!(
+                    frame["activity"],
+                    json!({"label":"Chopping wood","start":world.now,"end":world.now+47})
+                );
+            } else {
+                assert!(frame.get("activity").is_none());
+            }
             let swing = json!({"x":5,"z":5,"hit":1+tick/18});
             assert_eq!(
                 frame["hands"],
@@ -3133,6 +3146,7 @@ fn competing_pickups_and_chops_have_one_owner_and_private_inventory() {
     for id in [1, 2] {
         let frame = &messages(&out, id)[0];
         assert_eq!(frame["stumps"], json!({"put":[{"x":5,"z":5}]}));
+        assert_eq!(frame.get("activity"), Some(&Value::Null));
         assert_eq!(frame["hands"], hands);
         assert!(world.players[&id].plan.job.is_none());
     }
@@ -3252,6 +3266,7 @@ fn interrupted_or_invalid_jobs_never_create_items() {
         assert!(world.players[&1].plan.swing.is_some());
         world.input(1, cancel);
         let out = world.tick();
+        assert_eq!(messages(&out, 1)[0].get("activity"), Some(&Value::Null));
         assert_eq!(messages(&out, 2)[0]["hands"][0][2], Value::Null);
         for _ in 0..50 {
             world.tick();
