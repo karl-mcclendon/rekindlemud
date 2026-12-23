@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Group, OrthographicCamera, Vector3 } from 'three/webgpu'
-import { FlameGeometry, sceneryFlames } from '../web/town/flames.ts'
+import { Group, Mesh, OrthographicCamera, Vector3 } from 'three/webgpu'
+import { FlameGeometry, flameMaterial, sceneryFlames } from '../web/town/flames.ts'
 import { Shapes } from '../web/town/geometry.ts'
 import { workshop } from '../web/town/workshops.ts'
 
@@ -25,6 +25,32 @@ test('flame tips move independently, bases stay planted and replaying a frame is
     geometry.animate(0, 98, 93)
     assert.deepEqual(points.array, start)
   }
+})
+
+test('a flame keeps its visible width when its stand rotates', () => {
+  const world = new Group()
+  const candle = new Mesh(new FlameGeometry('candle'), flameMaterial())
+  world.add(candle)
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 20)
+  camera.position.set(5, 7, 5)
+  camera.lookAt(0, 0, 0)
+  camera.updateMatrixWorld()
+  const flames = sceneryFlames(world, camera)
+  const widths = []
+  for (let i = 0; i < 8; i++) {
+    candle.rotation.y = i * Math.PI / 4
+    flames.collect()
+    assert.ok(flames.animate(0))
+    const points = candle.geometry.getAttribute('position')
+    const base = []
+    for (let j = 0; j < points.count; j++) {
+      if (points.getY(j) !== 0) continue
+      base.push(new Vector3().fromBufferAttribute(points, j).applyMatrix4(candle.matrixWorld).project(camera).x)
+    }
+    widths.push(Math.max(...base) - Math.min(...base))
+  }
+  assert.ok(Math.min(...widths) > 0)
+  assert.ok(Math.max(...widths) - Math.min(...widths) < 1e-6)
 })
 
 test('a cooking fire follows its raised site and only animates when visible', () => {

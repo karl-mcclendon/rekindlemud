@@ -136,7 +136,7 @@ function firebed(g: Shapes, kind: 'hearth' | 'oven', y: number) {
     const a = i * TAU / 9
     const r = spread * rand(.42, .87)
     const x = Math.sin(a) * r, z = Math.cos(a) * r
-    g.rock(x, y, z, .121, .065, .116, tint(0xd34113))
+    g.rock(x, y, z, .121, .065, .116, tint(i % 3 ? 0x422923 : 0x8a2910, .32))
   }
   g.flame(kind, 0, y, 0)
 }

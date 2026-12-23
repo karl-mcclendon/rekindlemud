@@ -18,7 +18,7 @@ export function furnace(g: Shapes, outside: boolean) {
   for (const s of sides) {
     for (let j = 0; j < 4; j++)
       ashlar(g, s * 0.875, 0.95 + j * 0.277, 0.42, 0.351, 0.281, 0.89, j % 2 ? basalt : rim, 0.06)
-    g.box(s * 0.694, 1.307, 0.493, 0.025, 0.668, 0.577, 0xaf4218)
+    g.box(s * 0.694, 1.307, 0.493, 0.025, 0.668, 0.577, 0x542823)
   }
   for (let j = 0; j < 9; j++) {
     const angle = (j - 4) * 0.318
@@ -27,14 +27,15 @@ export function furnace(g: Shapes, outside: boolean) {
     g.box(x, y, 0.538, 0.31, j === 4 ? 0.49 : 0.364, 0.888, j === 4 ? rim : basalt, 0, 0, -angle)
   }
   g.box(0, 1.96, 0.31, 1.5, 0.995, 0.31, 0x241816)
+  g.box(0, 0.985, depth - 0.164, 1.342, 0.06, 0.338, 0x8a2910)
   for (let i = 0; i < 23; i++) {
-    const x = rand(-0.645, 0.645),
-      z = rand(0.51, depth)
-    g.rock(x, 0.994, z, 0.15, rand(0.072, 0.162), 0.136, tint(i % 4 ? 0xc54213 : 0x332524))
+    const x = (i % 8 - 3.5) * 0.167 + rand(-0.038, 0.038)
+    const z = depth - Math.floor(i / 8) * 0.172 + rand(-0.05, 0.025)
+    g.rock(x, 1.003, z, 0.117, rand(0.056, 0.114), 0.105, tint(i % 3 ? 0x2e2424 : 0x6e2e18, 0.38))
   }
   g.flame('forge', 0, 1.013, depth - 0.157)
   g.box(0, 1.027, depth + 0.071, 1.56, 0.083, 0.081, iron)
-  g.box(0.18, 1.11, depth - 0.024, 1.15, 0.079, 0.097, 0xf28932, 0.22)
+  g.box(0.12, 1.092, depth - 0.135, 1.15, 0.056, 0.069, 0x50302a, 0.22)
   for (let i = 0; i < 4; i++)
     ashlar(g, 0, 2.55 + i * 0.137, 0.3, 2.24 - 0.193 * i, 0.139, 1.42 - i * 0.078, basalt, 0.068, 0.077)
   if (!outside) return

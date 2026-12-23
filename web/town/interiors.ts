@@ -110,7 +110,7 @@ function hearth(g: Shapes, bakery: boolean) {
   g.block(0, ledge / 2, 0.339, 1.463, ledge, 0.481, brick)
   g.box(0, ledge, 0.344, 1.402, 0.081, 0.493, iron)
   for (const d of [-1, 0, 1]) {
-    g.rock(d * 0.213, ledge + 0.077, 0.433, 0.159, 0.067, 0.123, 0xc84115)
+    g.rock(d * 0.213, ledge + 0.077, 0.433, 0.159, 0.067, 0.123, d ? 0x422923 : 0x8a2910)
   }
   g.flame(bakery ? 'oven' : 'lodge', 0, ledge + 0.081, 0.466)
   g.box(0, 1.144, 0.371, 0.912, 0.219, 0.23, iron)

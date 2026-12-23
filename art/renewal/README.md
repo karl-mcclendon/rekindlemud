@@ -15,6 +15,16 @@ between trees, from silver sage to muted moss. Keep the undersides cool
 and the firs dark. Let sunlight catch the tips of a few branches. Keep
 the leaves matte and the wildflowers sparse.
 
+## Fire
+
+![Campfire and forge in editor Game mode at normal zoom](fire.jpg)
+
+Use the [shared fire effect](../../web/town/flames.ts) for every open flame.
+Keep the brightest amber close to the fuel. Let the edges curl slowly and
+fade into translucent wisps. Coals, logs and iron should remain visible
+through the fire. Keep sparks small and sparse. Scale the fire to the wick,
+grate or firepit.
+
 ## Great Hall
 
 ![Great Hall with a slate roof, a kestrel mosaic and a working market](great-hall.jpg)
@@ -67,8 +77,8 @@ Let light fall across the tables and leave the far corners in shadow.
 
 ## Compare the game with the reference
 
-These frames come from the WebGPU mock at 1440×900 with the controls
-cropped out. The mock now renders the current game map and buildings.
+The fire reference comes from editor Game mode. The other frames come from
+the WebGPU mock at 1440×900 with the controls cropped out.
 Run from the repository root with project dependencies installed.
 
 ```sh

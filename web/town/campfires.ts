@@ -1,4 +1,4 @@
-import { FlameGeometry, flameMaterial } from './flames.ts'
+import { FlameGeometry, flameMaterial, flicker } from './flames.ts'
 import { gust } from './air.ts'
 import * as T from 'three/webgpu'
 import type { Tile } from '../protocol.ts'
@@ -68,12 +68,12 @@ export function campfires(view: Projection) {
     burning.geometry.animate(t, 0, 0)
     for (let i = 0; i < fires.length; i++) {
       pits.getMatrixAt(i, matrix)
-      const phase = t * 10 + fires[i].x * 1.87 + fires[i].z * 3.57
-      const height = .92 + .101 * Math.sin(phase) + .083 * Math.sin(phase * 2.63)
+      const { x, z } = fires[i]
+      const phase = t * 4.4 + x * 1.87 + z * 3.57
       matrix.elements[13] += .158
-      matrix.elements[5] *= height
-      const wind = gust(fires[i].x, fires[i].z, t)
-      matrix.elements[4] += .088 * Math.sin(phase * .71) - .09 * wind
+      matrix.elements[5] *= .92 + .5 * (flicker(t, x, z) - 1)
+      const wind = gust(x, z, t)
+      matrix.elements[4] += .054 * Math.sin(phase) - .09 * wind
       matrix.elements[6] += .56 * wind
       burning.setMatrixAt(i, matrix)
     }

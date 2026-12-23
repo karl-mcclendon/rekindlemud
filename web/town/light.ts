@@ -58,10 +58,10 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
       case 'forge': {
         const side = site.facing === 1 || site.facing === 2 ? 1 : -1
         return [
-          source(2, 1.46, 5.48, 8, true),
+          source(2, 1.34, 5.48, 5, true),
           source(-1.25, 2.12, 5.09, 3.2),
-          source(side * 3.77, 1.46, -0.428, 8, true, true),
-          source(2, 1.24, -1, 3.9, true, true),
+          source(side * 3.77, 1.34, -0.428, 5, true, true),
+          source(2, 0.82, -1, 1.6, true, true),
         ]
       }
       case 'weavery':
@@ -71,7 +71,7 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
       case 'store':
         return [source(0, 2.19, -3.31, 5.4, false, true)]
       case 'lodge':
-        return [source(0, 0.86, -4.23, 5, true, true)]
+        return [source(0, 0.86, -4.23, 2.6, true, true)]
       case 'bakery': {
         const side = site.facing === 1 || site.facing === 2 ? 1 : -1
         return [source(side * 4.21, 1.23, -0.22, 2.4, true, true), source(-2, 1.35, -0.38, 1.6, true, true)]
@@ -79,7 +79,7 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
       case 'oven':
         return [source(0, 0.95, 0.62, 1.6, true)]
       case 'hearth':
-        return [source(0, 0.84, 0, 3.9, true)]
+        return [source(0, 0.42, 0, 1.6, true)]
       default:
         return []
     }
