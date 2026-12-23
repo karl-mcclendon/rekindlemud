@@ -1334,7 +1334,9 @@ def check_harvest(browser, folder, password):
 
         finish_tree(tree, lambda: mouse.dblclick(x + 70, y + 20))
         expect(marker).to_be_hidden()
-        assert player.state["inventory"] == {"axes": 1, "knife": 1, "logs": 3, "bark": 1}
+        bark = player.state["inventory"]["bark"]
+        assert 1 <= bark <= 3
+        assert player.state["inventory"] == {"axes": 1, "knife": 1, "logs": 3, "bark": bark}
         assert player.state["skills"]["Lumberjacking"] in (0, 0.1, 0.2, 0.3)
         expect(page.locator("#log")).to_contain_text("You fell the tree and collect 1 bark.")
         player.arrive(20, 20)
@@ -1348,7 +1350,7 @@ def check_harvest(browser, folder, password):
 
         key("c")
         expect(page.locator("#log-count")).to_have_text("3")
-        expect(page.locator('#contents [data-item="bark"]')).to_have_text("Bark")
+        expect(page.locator('#contents [data-item="bark"]')).to_have_text("Bark" if bark == 1 else f"Bark{bark}")
         expect(inventory).to_be_focused()
         key("Tab")
         expect(player.button("Unequip copper axe")).to_be_focused()
@@ -1387,7 +1389,9 @@ def check_harvest(browser, folder, password):
         finish_tree(aspen, lambda: player.command("chop"))
         player.command("pickup")
         player.wait(lambda: not player.state["axes"], "takes the spare axe from the keyboard")
-        assert player.state["inventory"] == {"axes": 2, "knife": 1, "logs": 6, "bark": 2}
+        total_bark = player.state["inventory"]["bark"]
+        assert 1 <= total_bark - bark <= 3
+        assert player.state["inventory"] == {"axes": 2, "knife": 1, "logs": 6, "bark": total_bark}
         skills = player.state["skills"]
         stats = player.state["stats"]
         player.close()
@@ -1397,7 +1401,7 @@ def check_harvest(browser, folder, password):
         player.enter(create=False)
         assert player.actor(player.name)["axe"]
         assert player.state["stumps"] == []
-        assert player.state["inventory"] == {"axes": 2, "knife": 1, "logs": 6, "bark": 2}
+        assert player.state["inventory"] == {"axes": 2, "knife": 1, "logs": 6, "bark": total_bark}
         assert player.state["skills"] == skills and player.state["stats"] == stats
         player.page.keyboard.press("c")
         expect(player.button("Unequip copper axe")).to_be_visible()

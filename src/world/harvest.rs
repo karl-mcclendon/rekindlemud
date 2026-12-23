@@ -252,7 +252,7 @@ impl World {
             let skinning = matches!(work, Work::Skin(_));
             let hit = p.plan.swing.map_or(1, |s| s.hit + 1);
             if hit > if skinning { 1 } else { 3 } {
-                return self.collect(conn, job);
+                return self.collect(conn, job, super::draw);
             }
             let delay = if skinning {
                 2000 / TICK_MS

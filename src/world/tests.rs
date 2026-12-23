@@ -3031,6 +3031,35 @@ fn approaching_an_axe_or_tree_keeps_it_visible_beside_the_player() {
 }
 
 #[test]
+fn successful_chops_can_yield_bark_before_the_tree_falls() {
+    let mut world = woodlot();
+    let job = Job {
+        target: Tile::new(5, 5),
+        work: Work::Chop,
+    };
+    for (rolls, logs, bark, message) in [
+        (&[1999][..], 0, 0, "fail to cut"),
+        (&[0, 4999, 999, 1][..], 1, 0, "You gather 1 log."),
+        (&[0, 4999, 999, 0][..], 2, 1, "You collect 1 bark."),
+        (&[0, 4999, 999][..], 3, 2, "fell the tree"),
+    ] {
+        let mut rolls = rolls.iter();
+        world.collect(1, job, |limit| {
+            let value = *rolls.next().unwrap();
+            assert!(value < limit);
+            value
+        });
+        assert!(rolls.next().is_none());
+        let out = world.tick();
+        assert!(has_line(&out, 1, message));
+        let inventory = &world.players[&1].character.inventory;
+        assert_eq!(inventory.logs, logs);
+        assert_eq!(inventory.count("bark"), bark);
+        assert_eq!(world.ground.stumps.contains(&job.target), logs == 3);
+    }
+}
+
+#[test]
 fn competing_pickups_and_chops_have_one_owner_and_private_inventory() {
     let mut world = woodlot();
     let take = |x, equip| Input::Pickup {

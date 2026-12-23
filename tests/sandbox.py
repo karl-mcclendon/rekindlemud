@@ -118,12 +118,14 @@ async def workshop(folder):
         await exchange(player, "trade", {"pickaxe": 1}, id=trader, item="pickaxe", count=1, buy=True)
         for x in (16, 19, 18):
             await harvest(player, "chop", "logs", 3, x=x, z=20, run=True)
+        bark = player.game_state["inventory"]["bark"]
+        assert 4 <= bark <= 12
         await action(player, "craft", item="spear")
         active = await until(player, lambda f: f.get("activity"))
         assert active["activity"]["start"] <= active["tick"] < active["activity"]["end"]
         await action(player, "stop")
         stopped = await until(player, lambda f: not f.get("activity"))
-        assert stopped["inventory"] == active["inventory"] == {"axes": 0, "knife": 1, "logs": 9, "bark": 4, "pickaxe": 1}
+        assert stopped["inventory"] == active["inventory"] == {"axes": 0, "knife": 1, "logs": 9, "bark": bark, "pickaxe": 1}
         await craft(player, "spear")
         state = await exchange(player, "use", {"spear": -1, "axes": 1}, item="spear")
         assert actor(state)["gear"]["weapon"] == "spear" and not actor(state).get("axe")

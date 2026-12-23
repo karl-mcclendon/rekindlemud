@@ -1,6 +1,4 @@
-use super::{
-    Character, Ground, Job, Plan, Resident, Species, TICK_MS, Tile, Weapon, Work, World, draw,
-};
+use super::{Character, Ground, Job, Plan, Resident, Species, TICK_MS, Tile, Weapon, Work, World};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -203,11 +201,16 @@ impl World {
         }
     }
 
-    pub(super) fn collect(&mut self, conn: u64, Job { target, work }: Job) {
+    pub(super) fn collect(
+        &mut self,
+        conn: u64,
+        Job { target, work }: Job,
+        mut draw: impl FnMut(u32) -> u32,
+    ) {
         self.plan(conn, Plan::default());
         let p = self.players.get_mut(&conn).unwrap();
         let c = &mut p.character;
-        let Some((amount, gain)) = c.gather_roll(work, draw) else {
+        let Some((amount, gain)) = c.gather_roll(work, &mut draw) else {
             let message = match work {
                 Work::Mine => "You fail to extract any usable ore.",
                 Work::Chop => "You fail to cut any usable wood.",
@@ -242,11 +245,18 @@ impl World {
                     "You gather {count} log{}.",
                     if count == 1 { "" } else { "s" }
                 );
-                if *left == 0 {
+                let felled = *left == 0;
+                if felled {
                     resources.timber.remove(&target);
                     self.ground.fell(target, self.now);
+                }
+                if felled || draw(3) == 0 {
                     c.inventory.add("bark", 1);
-                    message.push_str(" You fell the tree and collect 1 bark.");
+                    message.push_str(if felled {
+                        " You fell the tree and collect 1 bark."
+                    } else {
+                        " You collect 1 bark."
+                    });
                 }
                 message
             }

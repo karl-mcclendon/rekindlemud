@@ -5,7 +5,7 @@
     "shears": { "name": "Sheep shears", "description": "Buy from a trader or forge at an anvil. Equip and click a sheep to shear its fleece." },
     "knife": { "name": "Copper skinning knife", "description": "Equip and double-click a carcass for meat and either hides or unshorn fleece. Deals 9 base damage." },
     "logs": { "name": "Logs", "description": "Double-click a tree with an axe for a chance at 1–2 logs. Each tree holds three." },
-    "bark": { "name": "Bark", "description": "Fell a tree to collect bark for tanning hides." },
+    "bark": { "name": "Bark", "description": "Each successful chop has a 1 in 3 chance to yield bark. The final chop always yields one. Use it to tan hides." },
     "ore": { "name": "Copper ore", "description": "Equip a pickaxe and double-click a mountain. Smelt the ore with charcoal." },
     "wool": { "name": "Wool", "description": "Use sheep shears or skin an unshorn sheep. Spin the wool into yarn." },
     "wheat": { "name": "Wheat", "description": "Reap ripe wheat and grind it into flour at the mill." },

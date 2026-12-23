@@ -273,8 +273,9 @@ Each double-click starts one attempt. Mining and chopping take three
 swings. Skinning takes two seconds. Wait for the attempt to finish before
 trying again. Moving, changing equipment or pressing Escape cancels work.
 
-- A tree holds three logs. The last chop also yields one bark. Stumps grow
-  back after an hour. Ground axes return after one minute.
+- A tree holds three logs. Each successful chop that leaves the tree standing
+  has a 1 in 3 chance to yield one bark. The final chop always yields one bark.
+  Stumps grow back after an hour. Ground axes return after one minute.
 - Each mountain tile holds 8–16 copper ore. An empty tile replenishes in
   10–15 minutes. Try another tile if the journal reports no ore left.
 - The killer has 30 seconds of exclusive access to the carcass. It disappears

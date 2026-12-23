@@ -32,7 +32,7 @@ fn greeting(name: &str) -> (&'static str, &'static str) {
             "Joinery",
         ),
         "tanner" => (
-            "Save the bark when you fell a tree. We need it to tan the hides.",
+            "Save any bark that comes loose as you chop. We need it to tan the hides.",
             "Tannery hall",
         ),
         "weaver" => (

@@ -78,9 +78,10 @@ def journey(player):
         target(790, 470, "Tree", 2)
         player.wait(lambda: me().get("swing"), "starts chopping")
         player.wait(lambda: not me().get("swing"), "finishes one chop")
-        if item("bark"):
+        if item("logs") == 3:
             break
-    assert item("logs") == 3 and item("bark") == 1
+    bark = item("bark")
+    assert item("logs") == 3 and 1 <= bark <= 3
     key("c")
     player.activate("Recipes with logs")
     expect(page.locator("#station-filter option:checked")).to_have_text("Uses logs")
@@ -177,7 +178,7 @@ def journey(player):
     page.locator("#recipes [data-recipe=armor]").click()
     page.locator("[data-ingredient=leather]").click()
     make("leather")
-    assert item("hide") == hides - 1 and not item("bark")
+    assert item("hide") == hides - 1 and item("bark") == bark - 1
     back.click()
     expect(submit).to_be_disabled()
     page.locator("[data-ingredient=thread]").click()
