@@ -23,6 +23,22 @@ fn greeting(name: &str) -> (&'static str, &'static str) {
             "Fresh bread here. The traders set up at the market.",
             "Market",
         ),
+        "farmer" => (
+            "Take the wheat to market, or grind it at the bakery and bake your own bread.",
+            "Bakery",
+        ),
+        "sawyer" => (
+            "Bring a log inside. We cut boards for shields and handles for the smith.",
+            "Joinery",
+        ),
+        "tanner" => (
+            "Save the bark when you fell a tree. We need it to tan the hides.",
+            "Tannery hall",
+        ),
+        "weaver" => (
+            "Both looms are free to use. Bring wool from the sheep and spin it into yarn.",
+            "Weaving hall",
+        ),
         "smith" | "blacksmith" => (
             "I work the forge. For other tools, try the store.",
             "General store",
@@ -32,7 +48,7 @@ fn greeting(name: &str) -> (&'static str, &'static str) {
             "Bakery",
         ),
         "trader" | "merchant" => (
-            "I buy goods and sell supplies. For metalwork, speak to the smith at the forge.",
+            "I buy wheat and wool and sell axes and picks. For metalwork, try the forge.",
             "Forge",
         ),
         "mayor" => (

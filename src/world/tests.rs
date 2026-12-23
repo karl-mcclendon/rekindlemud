@@ -207,10 +207,10 @@ fn roasting_uses_the_chosen_heat_source_and_consumes_only_meat() {
     for (kind, tile, start) in [
         ("hearth", (8, 7), (4, 4)),
         ("oven", (8, 7), (4, 4)),
-        ("forge", (10, 11), (2, 4)),
-        ("forge", (5, 7), (8, 7)),
-        ("lodge", (6, 7), (8, 7)),
-        ("bakery", (6, 7), (8, 7)),
+        ("forge", (10, 12), (2, 4)),
+        ("forge", (4, 7), (8, 7)),
+        ("lodge", (8, 3), (8, 7)),
+        ("bakery", (4, 7), (8, 7)),
     ] {
         let mut file = map();
         file["terrain"] = json!(vec!["g".repeat(16); 16]);
@@ -240,7 +240,14 @@ fn roasting_uses_the_chosen_heat_source_and_consumes_only_meat() {
 
 #[test]
 fn map_limits_use_unicode_for_text_and_ascii_for_terrain() {
-    for (width, height) in [(8, 8), (256, 8), (8, 256), (192, 192), (256, 256)] {
+    for (width, height) in [
+        (8, 8),
+        (384, 8),
+        (8, 384),
+        (192, 192),
+        (256, 256),
+        (384, 384),
+    ] {
         let mut file = map();
         file["name"] = json!("é".repeat(48));
         file["terrain"] = json!(vec!["g".repeat(width); height]);
@@ -255,30 +262,62 @@ fn map_limits_use_unicode_for_text_and_ascii_for_terrain() {
 #[test]
 fn routes_and_spawn_ranges_use_the_full_map() {
     let mut file = map();
-    file["terrain"] = json!(vec!["g".repeat(256); 256]);
+    file["terrain"] = json!(vec!["g".repeat(384); 384]);
     file["spawn"] = json!({"x":0,"z":0});
-    file["arrival"] = rect(0, 0, 256, 256);
+    file["arrival"] = rect(0, 0, 384, 384);
     file["spawns"] = json!([resident(
         "deer",
         "Herd",
         1,
-        rect(255, 254, 1, 1),
-        rect(0, 0, 256, 256)
+        rect(383, 382, 1, 1),
+        rect(0, 0, 384, 384)
     )]);
     let grid = parse(&file).unwrap();
-    let corner = Tile::new(255, 255);
+    let corner = Tile::new(383, 383);
     assert_eq!(grid.bounds().tiles(0).last(), Some(corner));
-    assert!(grid.occupied(Tile::new(255, 254)));
+    assert!(grid.occupied(Tile::new(383, 382)));
     assert_eq!(grid.step(corner, 0, -1), None);
     assert_eq!(grid.step(corner, 1, 0), None);
-    for goal in [corner, Tile::new(255, 127)] {
+    for goal in [corner, Tile::new(383, 255)] {
         let path = grid.route(grid.spawn, goal).unwrap();
-        assert_eq!(path.len(), 255);
+        assert_eq!(path.len(), 383);
         assert_eq!(path.back(), Some(&goal));
     }
-    file["terrain"][128] = json!("m".repeat(256));
+    file["terrain"][256] = json!("m".repeat(384));
     let grid = parse(&file).unwrap();
     assert!(grid.route(grid.spawn, corner).is_none());
+}
+
+#[test]
+fn a_new_arrival_can_reap_wheat_and_buy_an_axe_in_the_valley() {
+    let mut world = World::load(std::path::Path::new("data/world.json")).unwrap();
+    assert!(world.ground.axes.is_empty());
+    world.join(1, character(1));
+    for harvest in 1..=8 {
+        world.source(1, "wheat");
+        for _ in 0..2048 {
+            if world.players[&1].plan.job.is_none() {
+                break;
+            }
+            world.tick();
+        }
+        assert_eq!(
+            world.players[&1].character.inventory.count("wheat"),
+            harvest * 2
+        );
+    }
+    let trader = world.residents.iter().position(|r| r.trader).unwrap();
+    let id = world.residents[trader].id.clone();
+    world.approach(1, trader);
+    for _ in 0..2048 {
+        if world.players[&1].plan.path.is_empty() {
+            break;
+        }
+        world.tick();
+    }
+    world.trade(1, &id, "wheat", false, 16);
+    world.trade(1, &id, "axes", true, 1);
+    assert_eq!(world.players[&1].character.inventory.axes, 1);
 }
 
 #[test]
@@ -292,8 +331,8 @@ fn invalid_maps_rejected_before_simulation() {
         ("terrain", json!([])),
         ("terrain", json!(vec!["ggggggg"; 8])),
         ("terrain", json!(vec!["gggggggg"; 7])),
-        ("terrain", json!(vec!["gggggggg"; 257])),
-        ("terrain", json!(vec!["g".repeat(257); 8])),
+        ("terrain", json!(vec!["gggggggg"; 385])),
+        ("terrain", json!(vec!["g".repeat(385); 8])),
         ("terrain", json!(vec!["ggggggxg"; 8])),
         ("terrain", json!(vec!["ggggggé"; 8])),
         ("terrain", json!(vec!["wwwwwwww"; 8])),
@@ -1907,36 +1946,49 @@ fn floor_is_never_authored_or_supplied_as_a_movement_target() {
 
 #[test]
 fn every_house_has_a_walkable_room_with_one_rotated_door() {
-    for kind in [
-        "cabin", "lodge", "forge", "store", "clinic", "hall", "bank", "bakery",
+    for (kind, radius) in [
+        ("cabin", 2),
+        ("lodge", 5),
+        ("forge", 5),
+        ("store", 4),
+        ("clinic", 3),
+        ("hall", 4),
+        ("bank", 3),
+        ("bakery", 5),
+        ("weavery", 5),
+        ("joinery", 5),
+        ("tanyard", 5),
     ] {
         for (facing, dx, dz) in [(0, 0, 1), (1, 1, 0), (2, 0, -1), (3, -1, 0)] {
-            let mut file = house();
-            file["objects"][0] = json!({"kind":kind,"x":6,"z":6,"facing":facing});
+            let mut file = great_hall(facing);
+            file["objects"][0]["kind"] = json!(kind);
             let mut world = World::new(parse(&file).unwrap());
-            let center = Tile::new(6, 6);
-            let radius = match kind {
-                "cabin" => 2,
-                "forge" | "hall" => 4,
-                _ => 3,
-            };
+            let center = Tile::new(9, 9);
             let outside = center.offset(dx * (radius + 1), dz * (radius + 1));
             let threshold = center.offset(dx * radius, dz * radius);
             assert!(world.grid.route(outside, center).is_none());
             assert_eq!(world.grid.step(outside, -dx, -dz), None);
             world.join(1, character(1));
-            world.input(1, door(true));
+            world.input(1, hall_door(true));
             assert_eq!(world.players[&1].plan.path.back(), Some(&outside));
             assert!(world.players[&1].plan.running);
             assert!(!world.grid.open(threshold));
             settle(&mut world);
             assert_eq!(world.players[&1].position(), outside);
             assert_eq!(world.grid.step(outside, -dx, -dz), Some(threshold));
-            for z in 6 - radius..=6 + radius {
-                for x in 6 - radius..=6 + radius {
-                    let tile = Tile::new(x, z);
-                    let walkable = tile.distance(center) < radius as u16 || tile == threshold;
-                    assert_eq!(world.grid.open(tile), walkable);
+            let stairs = world.grid.doors[0].stairs;
+            assert_eq!(stairs.is_some(), matches!(kind, "lodge" | "store"));
+            for z in -radius..=radius {
+                for x in -radius..=radius {
+                    let tile = center.offset(x * dz + z * dx, z * dz - x * dx);
+                    let inside = tile.distance(center) < radius as u16;
+                    let station =
+                        matches!(kind, "weavery" | "joinery" | "tanyard" | "forge" | "bakery")
+                            && x.abs() == 2
+                            && z == -1;
+                    let table = kind == "lodge" && x.abs() == 2 && z.abs() <= 1;
+                    let walkable = (inside && !station && !table) || tile == threshold;
+                    assert_eq!(world.grid.open(tile), walkable, "{kind} {tile:?}");
                     if walkable {
                         assert!(
                             world
@@ -1946,11 +1998,24 @@ fn every_house_has_a_walkable_room_with_one_rotated_door() {
                                 .contains(&threshold)
                         );
                     }
+                    let furnished = match kind {
+                        "lodge" => matches!(x.abs(), 2 | 3) && matches!(z, -2 | 0 | 2),
+                        "store" => x.abs() <= 1 && z == 0,
+                        _ => false,
+                    };
+                    let upper = tile.on(1);
+                    let accessible =
+                        stairs.is_some() && inside && !furnished && !world.grid.tread(tile);
+                    assert_eq!(world.grid.open(upper), accessible, "{kind} {upper:?}");
+                    if accessible {
+                        let path = world.grid.route(outside, upper).unwrap();
+                        assert!(stairs.unwrap().iter().all(|step| path.contains(step)));
+                    }
                 }
             }
-            command(&mut world, "go 6 6");
+            command(&mut world, "go 9 9");
             assert_eq!(world.players[&1].position(), center);
-            world.input(1, door(false));
+            world.input(1, hall_door(false));
             settle(&mut world);
             assert_eq!(
                 world.players[&1].position(),
@@ -1965,6 +2030,55 @@ fn every_house_has_a_walkable_room_with_one_rotated_door() {
                 file
             );
         }
+    }
+}
+
+#[test]
+fn six_workers_can_finish_orders_in_each_crafting_hall() {
+    for (kind, orders) in [
+        ("weavery", ["yarn", "yarn"]),
+        ("joinery", ["boards", "boards"]),
+        ("tanyard", ["leather", "leather"]),
+        ("forge", ["ingot", "charcoal"]),
+        ("bakery", ["bread", "flour"]),
+    ] {
+        let mut file = great_hall(0);
+        file["objects"][0]["kind"] = json!(kind);
+        let mut world = World::new(parse(&file).unwrap());
+        let benches = [Tile::new(7, 8), Tile::new(11, 8)];
+        for i in 0..6 {
+            let id = i as u64 + 1;
+            let mut worker = character(id as i64);
+            let item = orders[i / 3];
+            for material in [
+                "wool", "logs", "hide", "bark", "ore", "charcoal", "wheat", "flour",
+            ] {
+                if item != material {
+                    worker.inventory.add(material, 2);
+                }
+            }
+            let bench = benches[i / 3];
+            world.join_at(id, worker, Some((bench.x + i as i16 % 3 - 1, 12)));
+            world.craft(id, item, Some(bench));
+        }
+        for _ in 0..128 {
+            world.tick();
+        }
+        for i in 0..6 {
+            let worker = &world.players[&(i as u64 + 1)];
+            let item = orders[i / 3];
+            let tile = worker.position();
+            assert!(worker.character.inventory.count(item) > 0, "{kind}");
+            assert_eq!(tile.distance(benches[i / 3]), 1, "{kind}");
+            assert!(!world.grid.occupied(tile), "{kind} {tile:?}");
+            world.grid.set_occupied(tile, true);
+        }
+        let door = world.grid.doors[0];
+        world.grid.set_door(door, true);
+        world.join_at(7, character(7), Some((9, 5)));
+        world.move_to(7, door.outside, true);
+        settle(&mut world);
+        assert_eq!(world.players[&7].position(), door.outside, "{kind}");
     }
 }
 
@@ -2117,22 +2231,22 @@ fn authored_footprints_stay_reserved_and_residents_do_not_block_open_doors() {
 
 #[test]
 fn village_footprints_block_paths_and_only_clear_doors_give_directions() {
-    for (facing, door) in [(0, (8, 12)), (1, (12, 8)), (2, (8, 4)), (3, (4, 8))] {
+    for (facing, door) in [(0, (10, 16)), (1, (16, 10)), (2, (10, 4)), (3, (4, 10))] {
         let mut file = map();
-        file["terrain"] = json!(vec!["g".repeat(14); 14]);
+        file["terrain"] = json!(vec!["g".repeat(18); 18]);
         file["objects"] = json!([
-            {"kind":"lodge","x":8,"z":8,"facing":facing},
+            {"kind":"lodge","x":10,"z":10,"facing":facing},
             {"kind":"well","x":2,"z":2},
             {"kind":"aspen","x":5,"z":4}
         ]);
-        file["terrain"][0] = json!("ggggggmmmmmmmm");
+        file["terrain"][0] = json!("ggggggmmmmmmmmmmmm");
         let grid = parse(&file).unwrap();
         let door = Tile::new(door.0, door.1);
         assert_eq!(grid.services().collect::<Vec<_>>(), [("Inn", door)]);
         assert!(grid.route(grid.spawn, door).is_some());
         for t in [
             Tile::new(5, 5),
-            Tile::new(11, 11),
+            Tile::new(15, 15),
             Tile::new(3, 3),
             Tile::new(8, 0),
         ] {
@@ -2332,8 +2446,8 @@ fn arrival_and_recall_are_quiet_until_the_player_looks_around() {
 #[test]
 fn villagers_can_be_approached_by_name_role_or_id_and_offer_local_directions() {
     let mut file = map();
-    file["terrain"] = json!(vec!["g".repeat(15); 15]);
-    file["objects"] = json!([{"kind":"forge","x":9,"z":4}]);
+    file["terrain"] = json!(vec!["g".repeat(16); 16]);
+    file["objects"] = json!([{"kind":"forge","x":10,"z":5}]);
     file["spawns"] = json!([
         resident(
             "villager",
@@ -2359,7 +2473,7 @@ fn villagers_can_be_approached_by_name_role_or_id_and_offer_local_directions() {
     assert!(has_line(
         &command(&mut world, "directions"),
         1,
-        "Forge (9, 9)"
+        "Forge (10, 11)"
     ));
     assert!(has_line(&command(&mut world, "talk n2"), 1, "animal"));
     world.command(1, "talk Nia");
@@ -2380,7 +2494,7 @@ fn villagers_can_be_approached_by_name_role_or_id_and_offer_local_directions() {
         assert!(
             messages(&out, 1)
                 .iter()
-                .any(|m| m["destination"] == json!({"label":"Forge","x":9,"z":9}))
+                .any(|m| m["destination"] == json!({"label":"Forge","x":10,"z":11}))
         );
         assert!(
             world.players[&1]

@@ -1,8 +1,10 @@
 import type { Color } from 'three/webgpu'
 import { heightAt } from '../elevation.ts'
 import { isSite, type MapObject, type SiteKind, type WorldMap } from '../world.ts'
-import { fireplaces, type Station } from '../stations.ts'
+import { fireplaces, indoorStations, type Station } from '../stations.ts'
+import { ground } from '../stairs.ts'
 import { cedar, iron, timber } from './furnishings.ts'
+import { wheat } from './fields.ts'
 import { rand, tint, TAU, type Point, type Shapes } from './geometry.ts'
 import type { Projection } from './projection.ts'
 import type { RegisterResource } from './resources.ts'
@@ -78,8 +80,7 @@ function frame(g: Shapes) {
   for (const h of [.346, 1.863]) g.box(0, h, .077 - h * .106, 1.228, .119, .136, oak)
 }
 
-function tannery(g: Shapes) {
-  frame(g)
+export function dryingHide(g: Shapes) {
   const outline = [[.129, 1.731], [.147, 1.617], [.38, 1.724], [.415, 1.607], [.295, 1.439],
     [.35, 1.184], [.302, .932], [.279, .804], [.415, .51], [.332, .474], [.116, .648], [0, .602]]
   const center: Point = [0, 1.117, .016]
@@ -95,12 +96,24 @@ function tannery(g: Shapes) {
       g.beam(skin[i], [i < 3 || i > 7 ? x : .526 * s, end, .155 - end * .106], .023, cord)
     }
   }
+}
+
+function tannery(g: Shapes) {
+  frame(g)
+  dryingHide(g)
   g.local(-.358, 0, .274, 0, () => {
     drum(g, 0, .382, .183, .234, cedar)
     for (const h of [.083, .342]) drum(g, h, .031, .201 + h * .118, .207 + h * .118, iron)
     drum(g, .384, .01, .205, .205, 0x4e2719)
     g.beam([0, .397, 0], [.234, .717, .081], .053, oak)
   })
+}
+
+export function vat(g: Shapes) {
+  drum(g, 0, .67, .353, .397, cedar)
+  for (const y of [.12, .564]) drum(g, y, .041, .37 + y * .067, .37 + y * .067, iron)
+  drum(g, .665, .014, .356, .356, 0x4b281a)
+  g.beam([-.06, .676, -.04], [.31, 1.16, .089], .066, oak)
 }
 
 function loom(g: Shapes) {
@@ -213,27 +226,6 @@ function mill(g: Shapes) {
   })
 }
 
-function wheat(g: Shapes) {
-  for (let row = -1; row <= 1; row++) {
-    g.fixed(() => g.rock(row * .293, -.036, 0, .261, .121, .531, tint(0x604329, .45)))
-    for (let i = -2; i <= 2; i++) {
-      const x = row * .295 + rand(-.068, .068)
-      const z = i * .198 + rand(-.042, .042)
-      const h = rand(.53, .854)
-      const a = rand(-.136, .097)
-      const color = tint(0x9c783b, .43)
-      g.fixed(() => g.box(x, .089, z, .039, .173, .039, color))
-      g.beam([x, .172, z], [x + a, h, z], .026, color)
-      g.face([[x - .042, .028, z - .049], [x + .08, .092, z + .063], [x - a * 1.56, h * .861, z - .157]], tint(0x927538))
-      g.face([[x, .028, z + .049], [x + a, h * .535, z], [x + a + .17, h * .893, z + .089]], tint(0xb98734))
-      const husk = tint(0xca9e55, .35)
-      g.beam([x + a, h, z], [x + a * 1.48, h + .164, z + .057], .065, husk, .051)
-      for (const s of sides) g.face([[x + a, h - .052, z], [x + a + s * .058, h + .078, z + .016],
-        [x + a * 1.644 + s * .059, h + .271, z + .071]], husk)
-    }
-  }
-}
-
 function sheep(g: Shapes) {
   const fleece = [
     [-.493, .628, .163, .149], [-.352, .659, .296, .297],
@@ -303,11 +295,12 @@ export function workshop(g: Shapes, kind: SiteKind, x: number, z: number, facing
 }
 
 export function sitePicker(map: WorldMap, view: Projection) {
-  const targets = map.objects.flatMap(site => {
+  const objects: (MapObject & { room?: MapObject })[] = [...map.objects, ...map.objects.flatMap(indoorStations)]
+  const targets = objects.flatMap(site => {
     if (!isSite(site.kind)) return []
     const [, w, d, h] = sites[site.kind]
     const turned = (site.facing ?? 0) % 2
-    const y = heightAt(map, site.x, site.z)
+    const y = heightAt(map, site.x, site.z) + (site.room ? ground : 0)
     return [{ site, rx: turned ? d : w, rz: turned ? w : d, y, rise: h * Math.SQRT1_2 }]
   })
   const fires = fireplaces(map)
@@ -322,10 +315,10 @@ export function sitePicker(map: WorldMap, view: Projection) {
       if (Math.hypot(point.x - center.x, point.y - center.y) < 21 * view.camera.zoom &&
           !view.occluded(point.x, point.y, y)) return fire
     }
-    if (room) return
     let nearest: MapObject | undefined
     let depth = -Infinity
     for (const { site, rx, rz, y, rise } of targets) {
+      if (site.room !== room) continue
       const x = site.x - floor.x
       const z = site.z - floor.z
       const base = (y - floor.y) * Math.SQRT1_2

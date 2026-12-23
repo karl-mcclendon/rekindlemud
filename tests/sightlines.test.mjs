@@ -48,7 +48,7 @@ test('interiors hide only overlapping foreground trees and restore them on exit'
     terrain: Array(16).fill('g'.repeat(24)),
     objects: [
       { kind: 'aspen', x: 8, z: 8 },
-      { kind: 'fir', x: 20, z: 9 },
+      { kind: 'fir', x: 22, z: 11 },
       { kind: 'tree', x: 2, z: 2 },
       { kind: 'spruce', x: 13, z: 13 },
       { kind: 'aspen', x: 9, z: 3 },
@@ -67,8 +67,8 @@ test('interiors hide only overlapping foreground trees and restore them on exit'
     const tree = trees.get(building)
     assert.ok(tree.visible)
     const center = new Box3().setFromObject(tree).getCenter(new Vector3())
-    assert.equal(Math.round(center.x), building.x + (building === lodge ? 4 : 3))
-    assert.equal(Math.round(center.z), building.z + (building === lodge ? 4 : 3))
+    assert.equal(Math.round(center.x), building.x + (building === lodge ? 6 : 3))
+    assert.equal(Math.round(center.z), building.z + (building === lodge ? 6 : 3))
   }
   houses.update(0, { x: 6, z: 6 })
   assert.equal(trees.get(cabin).visible, false)
@@ -76,6 +76,6 @@ test('interiors hide only overlapping foreground trees and restore them on exit'
   houses.update(0, lodge)
   assert.equal(trees.get(cabin).visible, true)
   assert.equal(trees.get(lodge).visible, false)
-  houses.update(0, { x: 16, z: 9 })
+  houses.update(0, { x: 16, z: 11 })
   assert.equal(trees.get(lodge).visible, true)
 })

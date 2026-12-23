@@ -14,7 +14,7 @@ function pick(objects) {
 }
 
 test('clicking a roof or facade walks to the entrance for every facing', () => {
-  for (const kind of kinds.filter((kind) => footprint(kind) > 1)) {
+  for (const kind of kinds.filter(kind => footprint(kind) > 1 && kind !== 'stonehead')) {
     const r = (footprint(kind) + 1) / 2
     const doors = [[9, 9 + r], [9 + r, 9], [9, 9 - r], [9 - r, 9]]
     for (const [facing, [x, z]] of doors.entries()) {
@@ -27,6 +27,13 @@ test('clicking a roof or facade walks to the entrance for every facing', () => {
       assert.deepEqual(hit(9 + r, 0, 9), { tile: { x: 9 + r, z: 9 } })
     }
   }
+})
+
+test('a buried head blocks its footprint without a doorway', () => {
+  const hit = pick([{ kind: 'stonehead', x: 9, z: 9 }])
+  for (let x = 8; x <= 10; x++)
+    for (let z = 8; z <= 10; z++) assert.equal(hit(x, 0, z), null)
+  assert.deepEqual(hit(9, 0, 11), { tile: { x: 9, z: 11 } })
 })
 
 test('clicking a building never routes into an obstructed doorway', () => {

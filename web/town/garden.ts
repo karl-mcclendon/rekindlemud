@@ -21,6 +21,27 @@ function leaf(g: Shapes, x: number, y: number, z: number, a: number, length: num
   }
 }
 
+export function herbs(g: Shapes) {
+  g.box(0, 0, 0, 1.034, .212, .38, 0x784729)
+  g.box(0, .097, 0, 1.088, .053, .425, 0x9c663b)
+  g.box(0, .122, 0, .984, .016, .339, 0x372b24)
+  for (const side of [-1, 1]) {
+    g.box(side * .387, 0, 0, .057, .24, .42, 0x3e3b38)
+    g.beam([side * .387, -.312, -.169], [side * .387, -.1, .145], .076, 0x584336)
+  }
+  const bloom = pick(petals)
+  for (let i = -2; i <= 2; i++) {
+    const x = .187 * i
+    for (let j = 0; j < 6; j++) {
+      const a = j * 2.4 + i
+      leaf(g, x, .131, .069, a, rand(.149, .258), rand(-.093, .265), pick(leafColors))
+    }
+    const top: Point = [x + rand(-.082, .082), rand(.331, .496), rand(.129, .23)]
+    g.beam([x, .128, 0], top, .021, 0x556334)
+    g.rock(...top, .067, .069, .077, tint(bloom))
+  }
+}
+
 export function windowBox(g: Shapes) {
   g.box(0, 0.071, 0, 1.65, 0.245, 0.477, 0x744122)
   g.box(0, 0.21, 0, 1.741, 0.07, 0.534, 0x9a5a32)

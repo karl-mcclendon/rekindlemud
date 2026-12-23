@@ -2,12 +2,12 @@ import * as T from 'three/webgpu'
 import type { Tile } from '../protocol.ts'
 import { footprint, threshold, type MapObject, type WorldMap } from '../world.ts'
 import { heightAt } from '../elevation.ts'
-import { ground, hallHeight } from '../stairs.ts'
+import { ground, hallHeight, hasStairs } from '../stairs.ts'
 import { resetSeed, Shapes } from './geometry.ts'
 import { blocksInterior, type House } from './houses.ts'
 import { interior } from './interiors.ts'
 import { gate } from './great-hall.ts'
-import { hallInterior } from './hall-interior.ts'
+import { hallInterior, stairwell, trestle } from './hall-interior.ts'
 import { doorHinge, doorLeaf, facade } from './village.ts'
 import { clamp } from './world.ts'
 
@@ -70,7 +70,17 @@ function buildRoom(building: MapObject, elevation: number) {
       resetSeed(x, z, 811 + floor)
       const room = new Shapes()
       if (kind === 'greathall') hallInterior(room, facing, floor)
-      else interior(room, kind, facing)
+      else {
+        if (hasStairs(building)) {
+          const radius = (footprint(kind) - 1) / 2
+          const far = facing === 1 || facing === 2 ? 1 : -1
+          stairwell(room, (radius - 1) * far, floor === 1, radius + 0.14, hinge.z + 0.12)
+        }
+        interior(room, kind, facing, floor)
+        if (kind === 'lodge' && !floor) {
+          for (const x of [-2, 2]) room.local(x, ground, 0, 0, () => trestle(room, 2.8, 0.51))
+        }
+      }
       const level = new T.Group()
       room.finish(level)
       levels[floor] = level
@@ -190,7 +200,7 @@ export function rooms(map: WorldMap) {
     const { building, group } = room
     const distance = Math.max(Math.abs(x - building.x), Math.abs(z - building.z))
     const edge = footprint(building.kind) / 2
-    if (building.kind === 'greathall' && distance < edge - 1)
+    if (hasStairs(building) && distance < edge - 1)
       return group.position.y + hallHeight(building, x, z, floor)
     return group.position.y + ground * clamp((edge - distance) * 1.4, 0, 1)
   }

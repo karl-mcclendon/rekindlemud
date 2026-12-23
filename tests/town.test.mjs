@@ -36,6 +36,9 @@ test('rectangular maps use zero-based columns for x and rows for z', () => {
     [256, 8],
     [8, 256],
     [256, 256],
+    [384, 8],
+    [8, 384],
+    [384, 384],
     [41, 41],
   ]) {
     const map = validateMap(field(width, height))
@@ -71,7 +74,10 @@ test('water, mountains and scenery block movement while ordinary land stays walk
   assert.equal(open(map, 4, 2), false)
   assert.equal(open(map, 5, 2), false)
   assert.ok(open(map, 2, 5))
-  const sizes = { greathall: 7, forge: 4, hall: 4, cabin: 2, lodge: 3, store: 3, clinic: 3, bank: 3, bakery: 3, well: 1, stall: 1 }
+  const sizes = {
+    greathall: 7, forge: 5, hall: 4, cabin: 2, lodge: 5, store: 4, clinic: 3, bank: 3, bakery: 5,
+    weavery: 5, joinery: 5, tanyard: 5, well: 1, stall: 1, stonehead: 1,
+  }
   for (const kind of kinds) {
     const site = field(19, 19)
     site.objects = [{ kind, x: 9, z: 9 }]
@@ -99,8 +105,8 @@ test('malformed or incompatible files fail validation before rendering', () => {
     { ...map, objects: [['tree', 1, 2]] },
     field(7, 8),
     field(8, 7),
-    field(257, 8),
-    field(8, 257),
+    field(385, 8),
+    field(8, 385),
     { ...map, terrain: [...map.terrain, 'g'.repeat(11)] },
     { ...map, terrain: [...map.terrain, 'x'.repeat(12)] },
     { ...map, terrain: [...map.terrain, null] },
@@ -165,19 +171,19 @@ test('the native camera preserves 44-pixel diamonds and picks only walkable tile
 })
 
 test('large worlds keep the last row and column selectable at native scale', () => {
-  const map = field(256, 256)
-  map.spawn = { x: 255, z: 255 }
-  map.objects = [{ kind: 'fir', x: 254, z: 255 }]
+  const map = field(384, 384)
+  map.spawn = { x: 383, z: 383 }
+  map.objects = [{ kind: 'fir', x: 382, z: 383 }]
   const view = new Projection(validateMap(map))
   view.follow(map.spawn, 0.1, 870, 614)
   const hit = (x, z) => {
     const point = view.project(x, 0, z)
     return view.hit(point.x, point.y)
   }
-  assert.deepEqual(hit(255, 255), { tile: map.spawn })
-  assert.equal(hit(254, 255), null)
-  assert.equal(hit(256, 255), null)
-  assert.equal(hit(255, 256), null)
+  assert.deepEqual(hit(383, 383), { tile: map.spawn })
+  assert.equal(hit(382, 383), null)
+  assert.equal(hit(384, 383), null)
+  assert.equal(hit(383, 384), null)
 })
 
 test('editor pans and player tracking translate scenery by whole render pixels at fixed zoom', () => {

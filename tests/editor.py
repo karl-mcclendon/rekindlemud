@@ -440,6 +440,48 @@ def check_great_hall(page, check_write, writes, x, z, step, output):
     print("Editor Game climbed to the council chamber, restored the assembly hall and exited without writes.")
 
 
+def check_weavery(page, check_write, writes, select, tile):
+    select("weavery")
+    hall = check_write(lambda: tile(0, -9))
+    assert hall["objects"] == [{"kind": "weavery", "x": 20, "z": 11}]
+    select("sheep")
+    check_write(lambda: tile(0, 1))
+    before = len(writes)
+    page.locator("#game").click()
+    game = ready_game(page)
+    page.keyboard.press("k")
+    game.locator("#station-filter").select_option("loom")
+    wool = game.locator('[data-ingredient="wool"]')
+    wool.click()
+    expect(wool).to_contain_text("2 / 1")
+    expect(game.locator("#craft-submit")).to_have_text("Go to workshop")
+    page.keyboard.press("Escape")
+    page.keyboard.press("m")
+    game.locator("#map-layer").select_option("Workshops")
+    expect(game.locator('#map-pins [data-site="loom"]')).to_have_count(1)
+    destination = game.get_by_role("button", name="Walk to Loom")
+    expect(destination).to_contain_text("20, 17")
+    destination.click()
+    expect(game.locator("#map-here")).to_contain_text("20, 17")
+    page.keyboard.press("k")
+    game.locator("#station-filter").select_option("loom")
+    submit = game.locator("#craft-submit")
+    for action in ["Open door", "Enter workshop"]:
+        expect(submit).to_have_text(action)
+        submit.click()
+    expect(game.locator("#map-here")).to_contain_text("20, 15")
+    expect(submit).to_have_text("Walk & craft")
+    submit.click()
+    expect(wool).to_contain_text("1 / 1")
+    expect(game.locator("#craft-site")).to_contain_text("In reach")
+    page.keyboard.press("Escape")
+    exit_game(page, game)
+    assert len(writes) == before
+    assert check_write(page.locator("#undo").click) == hall
+    assert check_write(page.locator("#undo").click) == GRASSLAND
+    print("Editor Game routed one loom pin to the weaving hall entrance and spun wool indoors.")
+
+
 def check_chopping(page, check_write, writes, select, tile):
     select("axe")
     placed = check_write(lambda: tile(-1, 1))
@@ -751,6 +793,7 @@ def edit_map(browser, folder, output):
         check_terrain_controls(page, check_write, writes, x, z, step)
         check_game(page, check_write, writes, x, z, step)
         check_great_hall(page, check_write, writes, x, z, step, output)
+        check_weavery(page, check_write, writes, select, tile)
         check_chopping(page, check_write, writes, select, tile)
         check_height_controls(page, check_write, writes, output)
         writes.clear()

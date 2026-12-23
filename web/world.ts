@@ -2,7 +2,7 @@ import type { Tile } from './protocol.ts'
 import { footprint } from './footprint.ts'
 import { validateHeights } from './elevation.ts'
 
-export { footprint, hasDoor, localTile, relativeTo, doorway, threshold, inside } from './footprint.ts'
+export { footprint, hasDoor, hasFront, localTile, relativeTo, doorway, threshold, inside } from './footprint.ts'
 
 export const terrainColors = {
   g: '#687855',
@@ -25,8 +25,9 @@ export function isSite(kind: string): kind is SiteKind {
 
 export const kinds = [
   'tree', 'rock', 'bush', 'wall', 'spruce', 'fir', 'aspen', 'snag', 'stump', 'boulder',
-  'firetree', 'oldcrossing', 'bridgebrace',
+  'firetree', 'oldcrossing', 'bridgebrace', 'stonehead', 'corn',
   'cabin', 'lodge', 'forge', 'store', 'clinic', 'hall', 'greathall', 'bank', 'bakery', 'stall', 'well',
+  'weavery', 'joinery', 'tanyard',
   'lamp', 'fence', 'sign', 'barrel', 'bench', 'crate', 'woodpile', 'cart',
   ...Object.keys(sites) as SiteKind[],
 ] as const
@@ -35,8 +36,10 @@ export const names: Record<Kind, string> = {
   tree: 'Tree', rock: 'Rock', bush: 'Bush', wall: 'Wall', spruce: 'Spruce', fir: 'Fir',
   aspen: 'Aspen', snag: 'Burnt fir', stump: 'Stump', boulder: 'Boulder', cabin: 'Cabin', lodge: 'Inn',
   firetree: 'Fire-split tree', oldcrossing: 'Drowned crossing', bridgebrace: 'Bridge brace',
+  stonehead: 'Buried stone head', corn: 'Corn',
   forge: 'Forge', store: 'General store', clinic: 'Clinic', hall: 'Town hall', greathall: 'Great hall', bank: 'Bank',
   bakery: 'Bakery', stall: 'Market', well: 'Well', lamp: 'Lamp', fence: 'Fence',
+  weavery: 'Weaving hall', joinery: 'Joinery', tanyard: 'Tannery hall',
   sign: 'Sign', barrel: 'Barrel', bench: 'Bench', crate: 'Crate', woodpile: 'Woodpile', cart: 'Cart',
   ...sites,
 }
@@ -60,7 +63,7 @@ export type WorldMap = {
 }
 
 export const minSize = 8
-export const maxSize = 256
+export const maxSize = 384
 
 export function isTree(kind: Kind) {
   return kind === 'tree' || kind === 'aspen' || kind === 'fir' || kind === 'spruce' || kind === 'snag'
@@ -78,8 +81,9 @@ export function inBounds(map: WorldMap, x: number, z: number) {
   return x >= 0 && z >= 0 && x < map.terrain[0].length && z < map.terrain.length
 }
 
-export function open(map: WorldMap, x: number, z: number) {
-  return inBounds(map, x, z) && !'wm'.includes(map.terrain[z][x]) && !objectAt(map, x, z)
+export function open(map: WorldMap, x: number, z: number, cells?: ReadonlyMap<number, MapObject>) {
+  return inBounds(map, x, z) && !'wm'.includes(map.terrain[z][x]) &&
+    !(cells ? cells.has(z * map.terrain[0].length + x) : objectAt(map, x, z))
 }
 
 export function huntingGrounds(map: WorldMap, species: 'deer' | 'bear') {

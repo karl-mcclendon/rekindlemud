@@ -1,7 +1,7 @@
 import { footprint } from '../world.ts'
 import { slates, sweep } from './slate.ts'
 import { carvedPost, postBase } from './carving.ts'
-import { windowBox } from './garden.ts'
+import { herbs, windowBox } from './garden.ts'
 import { chimney, houses, type House } from './houses.ts'
 import { rand, tint, type Point, type Shapes } from './geometry.ts'
 import { brass, cedar, iron, timber } from './furnishings.ts'
@@ -187,8 +187,11 @@ export function timberHouse(g: Shapes, kind: House) {
       if (!entry) {
         const pos = s * width * 0.234
         g.local(pos, 1.93, 0.069, 0, () => windowBay(g, stone ? 0.43 : 0.647, 1.239, bank))
-        if (kind === 'lodge') g.local(pos, 3.975, 0.069, 0, () => windowBay(g, 0.639, 1.168))
+        if (kind === 'lodge' || kind === 'store') {
+          g.local(pos, 4.45, 0.069, 0, () => windowBay(g, 0.639, kind === 'lodge' ? 1.168 : 0.75))
+        }
         if (kind === 'clinic' || kind === 'bakery') g.local(pos, 1.129, 0.305, 0, () => windowBox(g))
+        if (kind === 'cabin' && rand(0, 1) < .45) g.local(pos, 1.113, .351, 0, () => herbs(g))
         g.beam([0, height - 0.864, 0.142], [s * 0.861, height - 0.099, 0.142], 0.139, cedar)
       }
     }
@@ -201,6 +204,6 @@ export function timberHouse(g: Shapes, kind: House) {
   g.local(0, 0, face, 0, () => elevation(w * 2, true, true))
   g.local(0, 0, -radius, Math.PI, () => elevation(w * 2, true, false))
   for (const s of sides) g.local(s * w, 0, mid, (s * Math.PI) / 2, () => elevation(depth, false, false))
-  g.local(0, height, mid, 0, () => slates(g, run, rise, depth + 0.737))
+  g.local(0, height, mid, 0, () => slates(g, run, rise, depth + 0.737, kind))
   if (!smith) stack(g, kind, height)
 }

@@ -31,7 +31,7 @@ function parts(kind, facing, fences) {
 test('rotating village objects keeps solid geometry inside the footprint with a small allowance for trim', () => {
   for (const kind of [...Object.keys(houses), ...Object.keys(furnishings), 'well']) {
     const r = footprint(kind) / 2 + 0.1
-    const height = kind === 'greathall' ? 13.6 : kind === 'forge' ? 8.4 : 8
+    const height = kind === 'greathall' ? 13.6 : kind === 'lodge' ? 9.5 : kind === 'forge' ? 8.4 : 8
     const limit = new Box3(new Vector3(13 - r, -0.05, 9 - r), new Vector3(13 + r, height, 9 + r))
     for (let facing = 0; facing < 4; facing++) {
       const boxes = parts(kind, facing)

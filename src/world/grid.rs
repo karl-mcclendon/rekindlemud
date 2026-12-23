@@ -8,7 +8,7 @@ use std::{
     sync::Mutex,
 };
 
-const MAX_SIDE: usize = 256;
+const MAX_SIDE: usize = 384;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -64,11 +64,16 @@ enum Kind {
     FireTree,
     OldCrossing,
     BridgeBrace,
+    StoneHead,
+    Corn,
     Stump,
     Boulder,
     Cabin,
     Lodge,
     Forge,
+    Weavery,
+    Joinery,
+    Tanyard,
     Store,
     Clinic,
     Hall,
@@ -125,12 +130,33 @@ impl Object {
     fn radius(&self) -> i16 {
         match self.kind {
             Kind::GreatHall => 7,
-            Kind::Forge | Kind::Hall => 4,
-            Kind::Lodge | Kind::Store | Kind::Clinic | Kind::Bank | Kind::Bakery => 3,
+            Kind::Forge
+            | Kind::Lodge
+            | Kind::Bakery
+            | Kind::Weavery
+            | Kind::Joinery
+            | Kind::Tanyard => 5,
+            Kind::Store | Kind::Hall => 4,
+            Kind::Clinic | Kind::Bank => 3,
             Kind::Cabin => 2,
-            Kind::Stall | Kind::Well => 1,
+            Kind::Stall | Kind::Well | Kind::StoneHead => 1,
             _ => 0,
         }
+    }
+
+    fn upstairs(&self) -> bool {
+        matches!(self.kind, Kind::GreatHall | Kind::Store | Kind::Lodge)
+    }
+
+    fn benches(&self) -> Option<[&'static str; 2]> {
+        Some(match self.kind {
+            Kind::Joinery => ["sawbench", "sawbench"],
+            Kind::Weavery => ["loom", "loom"],
+            Kind::Tanyard => ["tannery", "tannery"],
+            Kind::Forge => ["anvil", "hearth"],
+            Kind::Bakery => ["oven", "mill"],
+            _ => return None,
+        })
     }
 
     fn local(&self, x: i16, z: i16) -> Tile {
@@ -146,6 +172,9 @@ impl Object {
         let label = match self.kind {
             Kind::Lodge => "Inn",
             Kind::Forge => "Forge",
+            Kind::Weavery => "Weaving hall",
+            Kind::Joinery => "Joinery",
+            Kind::Tanyard => "Tannery hall",
             Kind::Store => "General store",
             Kind::Clinic => "Clinic",
             Kind::Hall => "Town hall",
@@ -427,35 +456,30 @@ impl Grid {
             );
             grid.corners[i] = Some(mode);
         }
-        if grid
-            .objects
-            .iter()
-            .any(|obj| matches!(obj.kind, Kind::GreatHall))
-        {
+        if grid.objects.iter().any(Object::upstairs) {
             grid.blocked.resize(grid.blocked.len() * 2, true);
         }
         for house in grid.objects.iter().filter(|obj| obj.radius() >= 2) {
             let r = house.radius();
-            if matches!(house.kind, Kind::Lodge | Kind::Bakery | Kind::Forge) {
-                let side = if matches!(house.facing, Some(1 | 2)) {
-                    1
-                } else {
-                    -1
-                };
-                grid.sites
-                    .insert(house.local(side * (r - 1), 0), "fireplace");
+            let far = if matches!(house.facing, Some(1 | 2)) {
+                r - 1
+            } else {
+                1 - r
+            };
+            if let Some([left, right]) = house.benches() {
+                grid.sites.insert(house.local(-2, -1), left);
+                grid.sites.insert(house.local(2, -1), right);
+            }
+            if matches!(house.kind, Kind::Lodge) {
+                grid.sites.insert(house.local(0, 1 - r), "fireplace");
+            } else if matches!(house.kind, Kind::Bakery | Kind::Forge) {
+                grid.sites.insert(house.local(far, 0), "fireplace");
             }
             if matches!(house.kind, Kind::Forge) {
                 grid.sites.insert(house.local(2, r), "fireplace");
             }
-            let hall = matches!(house.kind, Kind::GreatHall);
-            let stairs = if hall {
-                let x = if matches!(house.facing, Some(1 | 2)) {
-                    r - 1
-                } else {
-                    1 - r
-                };
-                let mut path = [2, 1, 0, -1, -2, -3].map(|z| house.local(x, z));
+            let stairs = if house.upstairs() {
+                let mut path = [2, 1, 0, -1, -2, -3].map(|z| house.local(far, z));
                 path[5].floor = 1;
                 for step in path.windows(3) {
                     grid.treads.insert(step[1], [step[0], step[2]]);
@@ -475,13 +499,24 @@ impl Grid {
                 for x in 1 - r..r {
                     let tile = house.local(x, z);
                     let i = grid.index(tile);
-                    grid.blocked[i] = hall
-                        && (((2..=4).contains(&x.abs()) && z.abs() <= 2)
-                            || (x.abs() <= 2 && z <= -5));
-                    if hall {
+                    grid.blocked[i] = match house.kind {
+                        Kind::Lodge => x.abs() == 2 && z.abs() <= 1,
+                        Kind::GreatHall => {
+                            ((2..=4).contains(&x.abs()) && z.abs() <= 2)
+                                || (x.abs() <= 2 && z <= -5)
+                        }
+                        _ => grid
+                            .sites
+                            .get(&tile)
+                            .is_some_and(|&site| site != "fireplace"),
+                    };
+                    if stairs.is_some() {
                         let j = grid.index(tile.on(1));
-                        grid.blocked[j] =
-                            grid.treads.contains_key(&tile) || (z == 0 && x.abs() <= 1);
+                        grid.blocked[j] = grid.treads.contains_key(&tile)
+                            || match house.kind {
+                                Kind::Lodge => matches!(x.abs(), 2 | 3) && matches!(z, -2 | 0 | 2),
+                                _ => z == 0 && x.abs() <= 1,
+                            };
                     }
                 }
             }

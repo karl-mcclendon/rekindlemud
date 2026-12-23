@@ -99,16 +99,16 @@ function wainscot(g: Shapes, length: number, high: boolean) {
   }
 }
 
-function trestle(g: Shapes, length: number, benches: boolean) {
+export function trestle(g: Shapes, length: number, benchOffset = 0) {
   g.shade(0, 0, 0, 2.89, length + 0.57)
   for (const i of [-1, 0, 1]) g.box(i * 0.34, 0.798, 0, 0.335, 0.104, length, tint(0x94643b, 0.19))
   for (const s of sides) {
     const z = s * (length / 2 - 0.34)
     for (const d of sides) g.beam([d * 0.42, 0, z], [d * 0.21, 0.76, z], 0.125, cedar)
     g.box(0, 0.691, z, 1.04, 0.11, 0.158, timber)
-    if (benches) {
-      g.box(s * 0.937, 0.459, 0, 0.382, 0.089, length - 0.12, tint(oak))
-      for (const t of sides) g.box(s * 0.937, 0.211, t * z, 0.307, 0.427, 0.131, cedar)
+    if (benchOffset) {
+      g.box(s * benchOffset, 0.459, 0, 0.382, 0.089, length - 0.12, tint(oak))
+      for (const t of sides) g.box(s * benchOffset, 0.211, t * z, 0.307, 0.427, 0.131, cedar)
     }
   }
   g.box(0, 0.308, 0, 0.103, 0.141, length - 0.34, cedar)
@@ -121,7 +121,7 @@ function trestle(g: Shapes, length: number, benches: boolean) {
       g.rock(s * 0.35, 0.921, z + 0.26, 0.061, 0.093, 0.062, 0x895431)
     }
   }
-  g.local(0, 0.88, 0, Math.PI / 2, () => goods(g, benches))
+  g.local(0, 0.88, 0, Math.PI / 2, () => goods(g, !!benchOffset))
   for (const s of sides) {
     const z = s * length * 0.317
     g.box(0, 0.895, z, 0.173, 0.068, 0.173, brass)
@@ -172,7 +172,7 @@ function dais(g: Shapes) {
   g.box(0, 0.124, 0, 5.82, 0.246, 2.43, timber)
   for (let i = -4; i <= 4; i++) g.box(0, 0.25, i * 0.319, 5.79, 0.069, 0.314, tint(oak))
   g.box(0, 0.081, 1.492, 5.66, 0.163, 0.392, cedar)
-  g.local(0, 0.284, 0.481, Math.PI / 2, () => trestle(g, 4.62, false))
+  g.local(0, 0.284, 0.481, Math.PI / 2, () => trestle(g, 4.62))
   for (const x of [-1.41, 0, 1.41]) {
     g.box(x, 0.53, -0.55, 0.677, 0.51, 0.549, timber)
     g.box(x, 0.808, -0.55, 0.71, 0.094, 0.575, 0x6a3022)
@@ -194,7 +194,7 @@ function assembly(g: Shapes, far: number, frontNear: boolean, front: number) {
     g.box(s * 1.18, 0.032, 1.394, 0.066, 0.013, 10.68, brass)
     g.box(s * 1.066, 0.032, 1.394, 0.029, 0.013, 10.68, 0xb2864a)
     for (let i = 0; i < 13; i++) g.box(s * 0.935, 0.032, 6.2 - i * 0.827, 0.108, 0.013, 0.108, brass, Math.PI / 4)
-    g.local(s * 3, 0, 0, 0, () => trestle(g, 4.82, true))
+    g.local(s * 3, 0, 0, 0, () => trestle(g, 4.82, 0.937))
     g.local(s * half, 0, 0, (-s * Math.PI) / 2, () => wainscot(g, 2 * half, s === far))
     g.local((s * (half + 1.67)) / 2, 0, front, Math.PI, () => wainscot(g, half - 1.67, !frontNear))
     if (frontNear) {
@@ -246,8 +246,8 @@ function council(g: Shapes) {
   g.flame('candle', 1.169, 1.332, 0)
 }
 
-function stairs(g: Shapes, side: number, upper: boolean) {
-  const x = 6 * side
+function stairs(g: Shapes, x: number, upper: boolean) {
+  const side = Math.sign(x)
   for (let i = 0; i < 20; i++) {
     const z = 1.4 - i * 0.2
     const y = (floorHeight * (i + 0.5)) / 20
@@ -275,7 +275,7 @@ function stairs(g: Shapes, side: number, upper: boolean) {
     g.beam([post, level(0) + 0.598, 1.5], [post, level(1) + 0.598, -2.5], 0.048, brass)
   }
   if (upper) return
-  const face = side * 5.465
+  const face = x - side * 0.535
   g.beam([face, 2.97, -2.478], [face, 0.104, 1.107], 0.109, oak)
   for (let i = 0; i < 4; i++) {
     const h = 2.403 - i * 0.64
@@ -398,6 +398,16 @@ function walls(g: Shapes, far: number, frontNear: boolean, front: number, edge: 
   if (!frontNear) g.local(0, 0, front, Math.PI, () => tapestry(g))
 }
 
+export function stairwell(g: Shapes, x: number, upper: boolean, extent: number, front: number) {
+  g.local(0, ground, 0, 0, () => stairs(g, x, upper))
+  if (upper) g.local(0, ground + floorHeight, 0, 0, () => {
+    deck(g, -extent, extent, -extent, -2.5)
+    deck(g, -extent, extent, 1.5, front)
+    deck(g, -extent, x - 0.55, -2.5, 1.5)
+    deck(g, x + 0.55, extent, -2.5, 1.5)
+  })
+}
+
 export function hallInterior(g: Shapes, facing: number, floor: number) {
   const far = facing === 0 || facing === 3 ? -1 : 1
   const upper = floor === 1
@@ -411,14 +421,9 @@ export function hallInterior(g: Shapes, facing: number, floor: number) {
         for (let i = -3; i <= 3; i++) g.local(i * 1.73, 0, 0, 0, () => windowBay(g, 0))
       })
   }
-  g.local(0, ground, 0, 0, () => stairs(g, far, upper))
+  stairwell(g, 6 * far, upper, edge + 0.128, front + 0.128)
   g.local(0, ground + floorHeight * floor, 0, 0, () => {
-    const extent = edge + 0.128
     if (upper) {
-      deck(g, -extent, extent, -extent, -2.5)
-      deck(g, -extent, extent, 1.5, front + 0.128)
-      deck(g, -extent, 6 * far - 0.55, -2.5, 1.5)
-      deck(g, 6 * far + 0.55, extent, -2.5, 1.5)
       council(g)
       walls(g, far, facing < 2, front, edge)
     } else {

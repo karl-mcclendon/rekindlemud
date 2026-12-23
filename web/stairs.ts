@@ -1,12 +1,17 @@
 import type { Tile } from './protocol.ts'
-import { localTile, relativeTo, type MapObject } from './world.ts'
+import { footprint, localTile, relativeTo, type MapObject } from './world.ts'
 
 export const floorHeight = 3.2
 export const ground = 0.4
 const slope = floorHeight / 4
 
+export function hasStairs({ kind }: MapObject) {
+  return kind === 'greathall' || kind === 'lodge' || kind === 'store'
+}
+
 function side(hall: MapObject) {
-  return hall.facing === 1 || hall.facing === 2 ? 6 : -6
+  const edge = (footprint(hall.kind) - 3) / 2
+  return hall.facing === 1 || hall.facing === 2 ? edge : -edge
 }
 
 export function landing(hall: MapObject, upper: boolean) {
@@ -34,7 +39,11 @@ export function hitsStairs(hall: MapObject, floorX: number, floorZ: number) {
 
 export function furnished(hall: MapObject, tile: Tile, floor: number) {
   const { x, z } = relativeTo(hall, tile.x, tile.z)
-  return floor === 1
-    ? Math.abs(x) <= 1 && z === 0
-    : (Math.abs(x) >= 2 && Math.abs(x) <= 4 && Math.abs(z) <= 2) || (Math.abs(x) <= 2 && z <= -5)
+  if (floor === 1) {
+    if (hall.kind === 'lodge') return [2, 3].includes(Math.abs(x)) && [-2, 0, 2].includes(z)
+    return Math.abs(x) <= 1 && z === 0
+  }
+  if (hall.kind === 'lodge') return Math.abs(x) === 2 && Math.abs(z) <= 1
+  return hall.kind === 'greathall' &&
+    ((Math.abs(x) >= 2 && Math.abs(x) <= 4 && Math.abs(z) <= 2) || (Math.abs(x) <= 2 && z <= -5))
 }

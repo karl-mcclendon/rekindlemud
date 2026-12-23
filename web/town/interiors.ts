@@ -1,9 +1,13 @@
-import { brass, cedar, iron, lantern, linen, timber } from './furnishings.ts'
+import { barrel, brass, cedar, crate, fabrics, goods, iron, lantern, linen, sacks, timber } from './furnishings.ts'
 import { pick, rand, tint, type Shapes } from './geometry.ts'
 import { houses, type House } from './houses.ts'
 import { footprint } from '../world.ts'
 import { furnace, toolRack } from './smithy.ts'
 import { doorHinge, steps } from './village.ts'
+import { floorHeight, ground } from '../stairs.ts'
+import { indoorStations } from '../stations.ts'
+import { dryingHide, vat, workshop as station } from './workshops.ts'
+import { tradeStock } from './trade-stock.ts'
 
 const sides = [-1, 1]
 const honey = 0x966e4b
@@ -163,13 +167,31 @@ function banner(g: Shapes, x: number, dye: number, clinic: boolean) {
   }
 }
 
-function workshop(g: Shapes, kind: House, dye: number) {
+function sideWall(g: Shapes, kind: House, dye: number) {
+  if (kind === 'joinery' || kind === 'tanyard' || kind === 'weavery') {
+    tradeStock(g, kind)
+    for (const side of sides) {
+      g.local(side * 2.61, 0, 0, 0, () => {
+        if (kind === 'tanyard') {
+          g.local(0, 0, 0.47, 0, () => vat(g))
+          g.local(0.88 * side, 0, 0.42, 0, () => vat(g))
+        } else {
+          chest(g)
+          if (kind === 'weavery') {
+            g.local(0, 0.53, 0.33, 0, () => fabrics(g))
+            g.local(side * 0.96, 0, 0.38, 0, () => sacks(g))
+          }
+        }
+      })
+    }
+    return
+  }
   if (kind === 'bank') vault(g)
   else if (kind === 'forge') {
     furnace(g, false)
     for (const side of sides) g.local(side * 2.32, 0, 0, 0, () => chest(g))
     return
-  } else if (kind === 'bakery' || kind === 'lodge') hearth(g, kind === 'bakery')
+  } else if (kind === 'bakery') hearth(g, true)
   else shelf(g, kind)
   if (kind === 'hall' || kind === 'clinic') {
     for (const d of sides) banner(g, d * 1.122, dye, kind === 'clinic')
@@ -199,12 +221,9 @@ function counter(g: Shapes, kind: House, dye: number) {
       g.box(0, 0.061, 0, 0.135, 0.078, 0.493, cedar, 0.37)
       g.box(0.079, 0.102, 0.141, 0.486, 0.193, 0.162, iron, 0.37)
       for (const d of sides) g.block(0.695 * d, 0.099, 0, 0.358, 0.198, 0.26, 0xbcc5cb)
-    } else if (kind === 'lodge') {
-      for (const x of [-0.73, -0.39, 0.6]) {
-        g.box(x, 0.14, 0, 0.192, 0.284, 0.191, 0x943e21)
-        g.box(x, 0.285, 0, 0.212, 0.078, 0.203, linen)
-        g.box(x + 0.127, 0.13, 0, 0.09, 0.145, 0.067, brass)
-      }
+    } else if (kind === 'weavery') {
+      fabrics(g)
+      for (const d of sides) g.local(d * 0.736, 0, 0, 0, () => fabrics(g))
     } else {
       g.box(-0.441, 0.024, 0, 0.652, 0.048, 0.406, dye, 0.08)
       for (const d of sides) g.box(-0.441 + 0.152 * d, 0.061, 0, 0.279, 0.046, 0.367, linen, 0.08, 0, d * 0.09)
@@ -213,7 +232,36 @@ function counter(g: Shapes, kind: House, dye: number) {
   })
 }
 
-export function interior(g: Shapes, kind: House, facing: number) {
+function loft(g: Shapes, kind: House) {
+  if (kind === 'lodge') {
+    for (const d of sides) {
+      for (const z of [-2, 0, 2]) {
+        g.local(2.34 * d, 0, z + d * 0.33, d > 0 ? Math.PI : 0, () => bed(g, z ? 0x42544e : 0x743e32))
+      }
+    }
+    g.box(0, -0.008, 0, 1.62, 0.012, 7.31, 0x723e35)
+    for (const d of sides) g.box(d * 0.706, 0, 0, 0.044, 0.012, 7.31, brass)
+  } else {
+    for (const x of [-1, 0, 1]) g.local(x, 0, 0, 0, () => crate(g))
+    g.local(-0.967, 0.824, 0, 0.05, () => crate(g))
+    g.local(0, 0.83, 0, 0, () => fabrics(g))
+    g.local(1, 0.83, 0, 0, () => sacks(g))
+  }
+}
+
+function provisions(g: Shapes, upstairs: boolean) {
+  for (const d of sides) {
+    g.local(d * 2.28, 0, 0.47, 0, () => d > 0 ? barrel(g) : sacks(g))
+    g.local(d * 1.36, 0, 0.44, 0, () => {
+      crate(g)
+      if (upstairs) g.local(0, 0.828, 0, 0, () => d > 0 ? fabrics(g) : sacks(g))
+      else g.local(0, 0.828, 0, 0, () => goods(g, d > 0))
+    })
+  }
+  g.local(0, 0, 0.348, 0, () => sacks(g))
+}
+
+export function interior(g: Shapes, kind: House, facing: number, level: number) {
   const radius = (footprint(kind) - 1) / 2
   const hinge = doorHinge(kind)
   const rear = -radius - 0.066
@@ -221,29 +269,74 @@ export function interior(g: Shapes, kind: House, facing: number) {
   const center = (hinge.z + rear) / 2
   const far = facing === 0 || facing === 3 ? -1 : 1
   const frontNear = facing < 2
+  const stairs = kind === 'lodge' || kind === 'store'
+  const stock = kind === 'weavery' || kind === 'joinery' || kind === 'tanyard'
   const dye = kind === 'cabin' ? pick([0x764138, 0x374556, 0x384943]) : houses[kind].paint
   g.shade(0, 0, center, radius * 4.46, depth * 2)
   steps(g, kind)
-  g.local(0, 0.4, 0, 0, () => {
-    floor(g, kind, dye, radius, rear, depth, center)
+  g.local(0, ground + level * floorHeight, 0, 0, () => {
+    if (level) {
+      loft(g, kind)
+      g.local(0, 0, hinge.z, Math.PI, () => wall(g, kind, 1.25, !frontNear))
+    } else {
+      floor(g, kind, dye, radius, rear, depth, center)
+      for (const site of indoorStations({ kind, x: 0, z: 0 })) station(g, site.kind, site.x, site.z)
+    }
     g.local(0, 0, rear, 0, () => {
       wall(g, kind, 2 * radius + 0.076, frontNear)
-      if (frontNear) {
+      if (frontNear && (kind !== 'lodge' || level)) {
         for (const d of sides) windowFrame(g, d * 1.004)
         lantern(g, 0, 1.596, 0.224)
         g.box(0, 1.97, 0.224, 0.054, 0.311, 0.054, iron)
       }
+      if (kind === 'store') {
+        if (!level) counter(g, kind, dye)
+        else g.local(0, 0, 0.355, 0, () => sacks(g))
+        for (const d of sides) g.local(d * 2.34, 0, 0.066, 0, () => shelf(g, kind))
+        return
+      }
+      if (level) {
+        for (const d of sides) g.local(d * 1.98, 0, 0, 0, () => chest(g))
+        return
+      }
       if (kind === 'cabin' || kind === 'clinic') bed(g, dye)
+      else if (kind === 'lodge') hearth(g, false)
       else counter(g, kind, dye)
       if (kind === 'forge') {
-        g.local(-2.37, 0, 0.22, 0, () => toolRack(g))
-        g.local(2.43, 0, 0.04, 0, () => shelf(g, kind))
+        g.local(-2.91, 0, 0.22, 0, () => toolRack(g))
+        g.local(2.96, 0, 0.04, 0, () => shelf(g, kind))
+      } else if (stock) {
+        for (const d of sides) {
+          g.local(d * 2.94, 0, 0, 0, () => {
+            if (d > 0 && kind !== 'weavery') g.local(0, 0, 0.23, 0, () => toolRack(g))
+            else if (kind === 'tanyard') {
+              for (const x of [-0.52, 0.52]) {
+                g.box(x, 1.916, 0.182, 0.976, 0.094, 0.108, cedar)
+                g.box(x, 0.347, 0.19, 0.976, 0.094, 0.108, cedar)
+                g.local(x, 0, 0.253, 0, () => dryingHide(g))
+              }
+            } else if (kind === 'weavery') {
+              g.local(0, 0, 0.421, 0, () => crate(g))
+              g.local(0, 0.832, 0.421, 0, () => fabrics(g))
+              g.local(d * 0.993, 0, 0.416, 0, () => sacks(g))
+            } else chest(g)
+            g.box(-d * 1.24, 1.93, 0.314, 0.061, 0.06, 0.54, iron)
+            lantern(g, -d * 1.24, 1.661, 0.535)
+          })
+        }
+      } else if (kind === 'bakery' || kind === 'lodge') {
+        for (const d of sides) g.local(2.96 * d, 0, 0.034, 0, () => shelf(g, kind))
       }
     })
     for (const d of sides) {
       g.local(d * (radius + 0.02), 0, center, (-d * Math.PI) / 2, () => {
         wall(g, kind, depth, d === far)
-        if (d === far) workshop(g, kind, dye)
+        if (stairs && d === far) {
+          for (const x of [-1.5, 1.5]) windowFrame(g, x)
+          return
+        }
+        if (kind === 'store') provisions(g, !!level)
+        else if (d === far) sideWall(g, kind, dye)
         else {
           g.local(-0.71, 0, 0, 0, () => chest(g))
           g.box(0.603, 0.165, 0.303, 1.33, 0.334, 0.424, cedar)

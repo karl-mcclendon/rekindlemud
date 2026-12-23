@@ -2,7 +2,7 @@ import type { Shapes, Point } from './geometry.ts'
 import { tint, pick, rand, TAU } from './geometry.ts'
 import { lantern, timber, iron, brass } from './furnishings.ts'
 
-export function canopy(g: Shapes) {
+export function canopy(g: Shapes, dye: number, herbs: boolean) {
   const strips = 9
   const w = 3.07
   const point = (u: number, v: number, h = 0): Point => [
@@ -11,7 +11,7 @@ export function canopy(g: Shapes) {
     -1.5 + 1.62 * v,
   ]
   for (let i = 0; i < strips; i++) {
-    const color = i % 2 === 0 ? 0x853729 : 0xc08b62
+    const color = i % 2 === 0 ? dye : 0xc08b62
     for (let j = 0; j < 8; j++) {
       const a = j / 8,
         b = (j + 1) / 8
@@ -34,6 +34,7 @@ export function canopy(g: Shapes) {
     g.beam([s * 1.407, 2.567, -0.157], point(s < 0 ? 0 : strips, 1), 0.073, timber)
     g.beam([s * 1.407, 3.24, -1.46], point(s < 0 ? 0 : strips, 0), 0.073, timber)
   }
+  if (!herbs) return
   for (let i = 0; i < 3; i++) {
     const x = -1.229 + i * 0.298
     const y = rand(2.155, 2.29)

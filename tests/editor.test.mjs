@@ -195,7 +195,7 @@ test('blank reset creates a centered grass world and drops every authored layer'
   paint(map, { x: 3, z: 2 }, 'spruce', 1)
   arrival(map, { x: 2, z: 2, w: 4, h: 4 })
   map.spawns = [{ kind: 'bear', name: 'Bear', count: 1, area: { x: 6, z: 3, w: 1, h: 1 }, range: { x: 5, z: 2, w: 2, h: 2 } }]
-  for (const size of [128, 192, 256]) {
+  for (const size of [128, 192, 256, 384]) {
     const next = blank(validateMap(map), size, size)
     const center = size / 2
     assert.deepEqual(validateMap(next), {
@@ -204,25 +204,25 @@ test('blank reset creates a centered grass world and drops every authored layer'
   }
 })
 
-test('expansion preserves the northwest origin and supports painting and access through tile 255,255', () => {
+test('expansion preserves the northwest origin and supports painting and access through tile 383,383', () => {
   const map = blank(field(), 192, 192)
   paint(map, { x: 0, z: 0 }, 'm', 1)
   paint(map, { x: 191, z: 191 }, 'tree', 1)
-  resize(map, 256, 256)
-  const far = { x: 255, z: 255 }
-  stroke(map, { x: 254, z: 254 }, far, 'd', 1, true, { shape: 'line' })
+  resize(map, 384, 384)
+  const far = { x: 383, z: 383 }
+  stroke(map, { x: 382, z: 382 }, far, 'd', 1, true, { shape: 'line' })
   assert.deepEqual(map.joins, [{ ...far, mode: 'nw-se' }])
   assert.equal(map.terrain[0][0], 'm')
   assert.deepEqual(map.objects, [{ x: 191, z: 191, kind: 'tree' }])
   const area = { ...far, w: 1, h: 1 }
-  map.spawns = [{ kind: 'deer', name: 'East', count: 1, area, range: { x: 0, z: 0, w: 256, h: 256 } }]
+  map.spawns = [{ kind: 'deer', name: 'East', count: 1, area, range: { x: 0, z: 0, w: 384, h: 384 } }]
   const survey = access(validateMap(JSON.parse(JSON.stringify(map))))
-  assert.equal(survey.cells.length, 65536)
+  assert.equal(survey.cells.length, 384 * 384)
   assert.deepEqual(survey.residents, [far])
   assert.ok(survey.reachable(far))
   assert.equal(survey.isolated, 0)
-  assert.throws(() => validateMap(blank(map, 257, 256)))
-  assert.throws(() => validateMap(blank(map, 256, 257)))
+  assert.throws(() => validateMap(blank(map, 385, 384)))
+  assert.throws(() => validateMap(blank(map, 384, 385)))
 })
 
 test('filled shapes use inclusive bounds and deterministic scatter only adds objects on empty grass', () => {
@@ -290,16 +290,16 @@ test('arrival chooses the nearest open tile and the access layer detects isolate
   assert.equal(arrival(map, rect), '')
   assert.deepEqual(map.spawn, { x: 2, z: 1 })
   assert.deepEqual(map.arrival, rect)
-  stroke(map, { x: 4, z: 0 }, { x: 4, z: 7 }, 'm', 1, false, { shape: 'line' })
-  resize(map, 13, 8)
-  paint(map, { x: 8, z: 3 }, 'lodge', 1)
-  const area = { x: 8, z: 7, w: 1, h: 1 }
+  resize(map, 17, 12)
+  stroke(map, { x: 4, z: 0 }, { x: 4, z: 11 }, 'm', 1, false, { shape: 'line' })
+  paint(map, { x: 10, z: 5 }, 'lodge', 1)
+  const area = { x: 10, z: 11, w: 1, h: 1 }
   map.spawns = [{ kind: 'villager', name: 'Innkeeper', count: 1, area, range: area }]
   const before = access(validateMap(map))
   assert.equal(before.doors.length, 1)
   assert.equal(before.reachable(before.doors[0]), false)
   assert.equal(before.reachable(before.residents[0]), false)
-  paint(map, { x: 4, z: 7 }, 'g', 1)
+  paint(map, { x: 4, z: 11 }, 'g', 1)
   assert.equal(access(map).reachable(area), true)
 })
 

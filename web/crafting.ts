@@ -3,8 +3,8 @@ import catalog from '../data/crafting.json'
 import { clothingId, dyes, garments, type Garment } from './clothing'
 import { byId, element, icon } from './dom'
 import type { Action, Actor, State, Tile } from './protocol'
-import { huntingGrounds, inside, isTree, threshold, type WorldMap } from './world'
-import { fireplaces, stationNames, type Station } from './stations'
+import { doorway, footprint, huntingGrounds, inside, isTree, localTile, names, threshold, type WorldMap } from './world'
+import { fireplaces, indoorStations, stationNames, type Station } from './stations'
 
 type Recipe = { output: string; count: number; inputs: Record<string, number>; station: string; sources?: string[]; skill: string }
 const recipes: Recipe[] = catalog.recipes.map(recipe => ({
@@ -66,7 +66,9 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
   const detail = byId('recipe-detail')
   const submit = byId<HTMLButtonElement>('craft-submit')
   const stations = new Set(recipes.flatMap(sources))
-  const sites: Station[] = [...world.objects.filter(obj => stations.has(obj.kind)), ...fireplaces(world)]
+  const sites: Station[] = [
+    ...world.objects.filter(obj => stations.has(obj.kind)), ...world.objects.flatMap(indoorStations), ...fireplaces(world),
+  ]
   const campfire = recipes.find(r => r.output === 'campfire')!
   const fireAction = element('button')
   fireAction.className = 'fire-action'
@@ -155,6 +157,7 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
       const task = source ? undefined : gather(item)
       hint.textContent = source ? 'View recipe · ' + stationNames[source.station]
         : task ? task.label + ' ↗'
+        : (item === 'logs' || item === 'bark') && !me.axe ? 'Sell wheat or wool to a trader to buy an axe'
         : item === 'ore' ? me.gear.weapon === 'pickaxe' ? 'Double-click a mountain' : 'Buy a pickaxe from a trader'
         : goods[item].description
       amount.textContent = owned + ' / ' + count
@@ -207,7 +210,6 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
     if (recipe.station === 'field') return
     const matches = (site: Station) => allowed.includes(site.kind)
       && (!stations.has(filter.value) || site.kind === filter.value)
-      && (!site.room || inside(site.room, me) || distance(threshold(site.room), me) === 0)
     const options = sites.filter(matches)
     if (allowed.includes('campfire') && (!stations.has(filter.value) || filter.value === 'campfire')) {
       for (const fire of state.campfires) options.push({ ...fire, kind: 'campfire' })
@@ -216,7 +218,16 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
     if (chosen && allowed.includes(chosen.kind)) {
       return options.find(s => s.kind === chosen.kind && s.x === chosen.x && s.z === chosen.z)
     }
-    return nearest(me, options.filter(s => s.room)) ?? nearest(me, options)
+    return nearest(me, options.filter(s => s.room && !outside(s))) ??
+      nearest(me, options.filter(s => !s.room)) ?? nearest(me, options)
+  }
+
+  function outside(site: Station) {
+    return site.room && !inside(site.room, me) && distance(threshold(site.room), me) !== 0 ? site.room : undefined
+  }
+
+  function openDoor(building: Tile) {
+    return state.doors?.some(door => distance(door, building) === 0)
   }
 
   fireAction.addEventListener('click', () => {
@@ -237,12 +248,13 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
     const { station, output } = recipe
     const field = station === 'field'
     const place = destination()
+    const building = place && outside(place)
     const tiles = place ? distance(me, place) : 0
     const travel = place && (tiles > 1 || me.floor)
     skill.textContent = recipe.skill + ' · ' + (state.skills[recipe.skill] ?? 0).toFixed(1)
     owned.textContent = (state.inventory[output] ?? 0) + ' in backpack'
     site.textContent = stationNames[place?.kind ?? station] + ' · ' + (field ? 'Anywhere' : !place ? 'Unavailable'
-      : travel ? tiles + ' tiles away' : 'In reach')
+      : building ? names[building.kind] : travel ? tiles + ' tiles away' : 'In reach')
     if ((recipe === campfire && state.inventory.campfire) ||
         (sources(recipe).includes('campfire') && (!place || travel && state.inventory.campfire))) {
       fireAction.textContent = state.inventory.campfire ? 'Place campfire' : 'Make campfire kit'
@@ -251,8 +263,10 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
       else site.append(' · ', fireAction)
     }
     const missing = Object.entries(recipe.inputs).some(([id, count]) => (state.inventory[id] ?? 0) < count)
-    submit.disabled = !!busy || missing || (!field && !place)
-    submit.textContent = busy || (missing ? 'Need materials' : !field && !place ? 'Need station' : travel ? 'Walk & craft' : 'Craft')
+    submit.disabled = !!busy || (!building && (missing || (!field && !place)))
+    submit.textContent = busy || (building
+      ? distance(me, threshold(building)) > 1 ? 'Go to workshop' : openDoor(building) ? 'Enter workshop' : 'Open door'
+      : missing ? 'Need materials' : !field && !place ? 'Need station' : travel ? 'Walk & craft' : 'Craft')
   }
 
   function open(station?: Station, ingredient?: string) {
@@ -285,6 +299,12 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
   submit.addEventListener('click', () => {
     const site = destination()
     if (recipe.station !== 'field' && !site) return
+    const building = site && outside(site)
+    if (building) {
+      if (distance(me, threshold(building)) > 1) return send({ type: 'move', ...doorway(building), run: true })
+      if (!openDoor(building)) return send({ type: 'door', x: building.x, z: building.z, open: true, run: false })
+      return send({ type: 'move', ...localTile(building, 0, (footprint(building.kind) - 3) / 2), run: false })
+    }
     send({ type: 'craft', item: recipe.output, at: site && { x: site.x, z: site.z } })
   }, { signal })
 
@@ -296,7 +316,7 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
       state = next
       if (pane.hidden) return
       const hunting = (recipe.inputs.hide || recipe.inputs.meat) && [...next.actors.values()].some(a => a.kind === 'deer')
-      const refs = [me, next.skills, next.inventory, next.campfires, next.activity, next.hunting, next.goal, hunting, next.corpses]
+      const refs = [me, next.skills, next.inventory, next.campfires, next.doors, next.activity, next.hunting, next.goal, hunting, next.corpses]
       if (refs.some((v, i) => v !== previous[i])) draw()
       previous = refs
     },

@@ -24,23 +24,23 @@ test('the great hall floor and top step meet without overlapping beside the rug'
   }
 })
 
-test('the great hall picks the current floor, including the sloped stairs and their opening', () => {
+function checkFloors(kind, radius) {
   for (let facing = 0; facing < 4; facing++) {
-    const hall = { x: 12, z: 12, kind: 'greathall', facing }
+    const hall = { x: 12, z: 12, kind, facing }
     const map = { terrain: Array(25).fill('g'.repeat(25)), objects: [hall] }
     const town = rooms(map)
     const view = new Projection(map)
     town.add(hall)
     for (const floor of [0, 1, 0]) {
-      const side = facing === 1 || facing === 2 ? 6 : -6
+      const side = facing === 1 || facing === 2 ? radius : -radius
       const step = landing(hall, floor === 1)
       town.update(0.1, step, floor)
       town.group.updateMatrixWorld()
       view.snapCamera()
       view.follow(step, 0.1, 1140, 720, 2280, 1440, floor * 3.2)
       assert.equal(town.current.floor, floor)
-      for (let across = -6; across <= 6; across++) {
-        for (let forward = -6; forward <= 6; forward++) {
+      for (let across = -radius; across <= radius; across++) {
+        for (let forward = -radius; forward <= radius; forward++) {
           const tile = localTile(hall, across, forward)
           const stair = across === side && forward >= -2 && forward <= 1
           const height = town.height(tile.x, tile.z, floor)
@@ -51,15 +51,24 @@ test('the great hall picks the current floor, including the sloped stairs and th
           if (stair) {
             assert.deepEqual(hit, { tile: step, stairs: floor ? 'Downstairs' : 'Upstairs' })
           } else {
-            const blocked = floor ? Math.abs(across) <= 1 && forward === 0
-              : (Math.abs(across) >= 2 && Math.abs(across) <= 4 && Math.abs(forward) <= 2) ||
-                (Math.abs(across) <= 2 && forward <= -5)
-            assert.deepEqual(hit, blocked ? null : { tile }, JSON.stringify({ facing, floor, tile }))
+            const x = Math.abs(across)
+            let blocked = floor === 1 && x <= 1 && forward === 0
+            if (kind === 'lodge') blocked = floor ? [2, 3].includes(x) && [-2, 0, 2].includes(forward)
+              : x === 2 && Math.abs(forward) <= 1
+            if (kind === 'greathall' && !floor)
+              blocked = (x >= 2 && x <= 4 && Math.abs(forward) <= 2) || (x <= 2 && forward <= -5)
+            assert.deepEqual(hit, blocked ? null : { tile }, JSON.stringify({ kind, facing, floor, tile }))
           }
         }
       }
     }
   }
+}
+
+test('the great hall, store and inn pick the current floor, sloped stairs and stair opening', () => {
+  checkFloors('greathall', 6)
+  checkFloors('store', 3)
+  checkFloors('lodge', 4)
 })
 
 test('the hall stays solid while nearby steps behind it remain selectable', () => {

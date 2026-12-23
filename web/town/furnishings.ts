@@ -1,4 +1,4 @@
-import { canopy,bushels } from './harvest-stall.ts'
+import { canopy, bushels } from './harvest-stall.ts'
 import { Color } from 'three/webgpu'
 import type { Tile } from '../protocol.ts'
 import { pick, rand, TAU, tint, type Point, type Shapes } from './geometry.ts'
@@ -203,10 +203,30 @@ export function goods(g: Shapes, bread: boolean) {
   }
 }
 
+export function fabrics(g: Shapes) {
+  for (const [i, shade] of [0x38504a, 0x914936, 0x646432].entries()) {
+    g.box(0, 0.045 + i * 0.089, 0, 0.617 - i * 0.029, 0.083, 0.382, tint(shade), i * 0.063)
+  }
+  for (const side of [-1, 1]) {
+    g.rock(side * 0.098, 0.343, 0, 0.113, 0.121, 0.139, side > 0 ? linen : 0x987443)
+  }
+}
+
+export function sacks(g: Shapes) {
+  for (const s of [-1, 1]) {
+    const h = s > 0 ? 0.31 : 0.245
+    const x = 0.208 * s
+    g.rock(x, h, 0, 0.255, h, 0.288, tint(0xb49870, 0.21))
+    g.box(x, 2 * h, 0, 0.144, 0.076, 0.134, timber)
+    g.rock(x, 2 * h + 0.087, 0, 0.153, 0.101, 0.13, linen)
+  }
+}
+
 function stall(g: Shapes) {
+  const trade = pick(['bread', 'produce', 'cloth'] as const)
   g.shade(0,0,0,4.2,3.8)
-  canopy(g)
-  g.local(.28,0,-.73,0,()=>bushels(g))
+  canopy(g, { bread: 0x853729, produce: 0x445837, cloth: 0x344c60 }[trade], trade === 'produce')
+  g.local(.28, 0, -.73, 0, () => trade === 'produce' ? bushels(g) : sacks(g))
   for(const s of [-1,1]) {
     g.box(1.4*s,1.62,-1.46,.093,3.24,.098,timber)
     g.box(1.4*s,1.324,-.11,.093,2.648,.098,timber)
@@ -219,9 +239,22 @@ function stall(g: Shapes) {
     g.box(0,.918,.38+i*.27,3.03,.093,.26,tint(0x825a38))
     g.box(0,.327+i*.221,.978,2.812,.214,.085,tint(0x583922))
   }
-  for(const s of [-1,1]) g.local(s*.9,.962,.68,0,()=>goods(g,s>0))
-  g.local(-.1,.962,.68,0,()=>goods(g,true))
+  for (const x of [-.9, 0, .9]) {
+    g.local(x, .962, .68, 0, () => {
+      if (trade === 'cloth') fabrics(g)
+      else goods(g, trade === 'bread')
+    })
+  }
   g.local(-.99,0,-.43,0,()=>barrel(g))
+  if (trade === 'cloth') {
+    for (const [i, color] of [0x384a60, 0x893f30, 0x69703d].entries()) {
+      const x = .48 * i - 1.07
+      const h = 1.12 + .11 * i
+      g.box(x, 2.58 - h / 2, -.035, .424, h, .066, color)
+      g.box(x, 2.68 - h, .003, .424, .046, .014, linen)
+    }
+    return
+  }
   g.beam([.841,2.61,-.11],[.841,2.61,.92],.047,timber)
   g.box(.841,2.15,.92,.027,.92,.027,iron)
   g.box(.841,1.689,.92,.62,.021,.023,brass)

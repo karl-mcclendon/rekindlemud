@@ -111,6 +111,9 @@
 }
 #map-pins i[data-site=bear] { color: #fca984 }
 #map-pins i[data-site=deer] { color: #d7dfac }
+#atlas:has(#map-layer option:checked[value=Workshops]) #map-frame.focused #map-pins i:not(.active) {
+  --size: min(21px, calc(3.5 * var(--tile)));
+}
 #atlas:has(#map-layer option:checked:not([value=Landmarks])) #map-frame.large:not(.focused) #map-pins i:not(.active) {
   --size: clamp(8px, calc(3.75 * var(--tile)), 16px);
 }

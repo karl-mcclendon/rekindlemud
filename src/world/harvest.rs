@@ -153,7 +153,11 @@ impl World {
         } else if !self.ground.axes.is_empty() {
             self.line(conn, "error", "No axe within sight. Try ‘find axe’.");
         } else if self.grid.axes.is_empty() {
-            self.line(conn, "error", "There are no axes here.");
+            self.line(
+                conn,
+                "error",
+                "There are no loose axes here. Traders sell them.",
+            );
         } else {
             self.line(conn, "error", "All axes have been taken.");
         }
@@ -329,22 +333,43 @@ fn smith_patrol_never_blocks_the_route_from_the_mountain_to_the_anvil() {
     let mut crafter = Character::new(1, "Rowan".into(), Look::default());
     crafter.inventory.add("ore", 2);
     crafter.inventory.add("charcoal", 1);
-    world.join_at(1, crafter, Some((169, 85)));
-    assert_eq!(world.players[&1].position(), Tile::new(169, 85));
-    assert!(world.grid.mountain_face(Tile::new(170, 85)));
+    let anvil = *world
+        .grid
+        .sites
+        .iter()
+        .find(|(_, kind)| **kind == "anvil")
+        .unwrap()
+        .0;
+    let forge = world.grid.room(anvil).unwrap();
+    let mine = world
+        .grid
+        .bounds()
+        .tiles(0)
+        .filter(|&t| world.grid.outdoors(t) && world.grid.mountain_face(t.offset(1, 0)))
+        .min_by_key(|t| t.distance(forge.outside))
+        .unwrap();
+    world.grid.set_door(forge, true);
+    world.join_at(1, crafter, Some((forge.inside.x, forge.inside.z)));
+    assert_eq!(world.players[&1].position(), forge.inside);
     let smith = world
         .residents
         .iter()
         .position(|r| world.grid.spawns[r.group].name == "Otis the Smith")
         .unwrap();
     let patrol = world.grid.spawns[world.residents[smith].group].range;
-    let anvil = Tile::new(124, 84);
+    let mut checked = 0;
     for tile in patrol.tiles(0) {
         if !world.grid.outdoors(tile) || !world.grid.roaming_tile(tile) {
             continue;
         }
         world.grid.move_resident(world.residents[smith].tile, tile);
         world.residents[smith].tile = tile;
+        checked += 1;
+        let path = world
+            .grid
+            .route(mine, forge.inside)
+            .unwrap_or_else(|| panic!("Smith at {tile:?} blocks forge access from {mine:?}"));
+        assert!(path.contains(&forge.threshold));
         world.craft(1, "ingot", None);
         let plan = &world.players[&1].plan;
         assert!(
@@ -354,4 +379,5 @@ fn smith_patrol_never_blocks_the_route_from_the_mountain_to_the_anvil() {
         );
         world.plan(1, Plan::default());
     }
+    assert!(checked > 0);
 }

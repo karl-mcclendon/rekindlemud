@@ -3,17 +3,43 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Box3, Group } from 'three/webgpu'
 import { heightAt } from '../web/elevation.ts'
-import { fireplaces } from '../web/stations.ts'
+import { ground } from '../web/stairs.ts'
+import { fireplaces, indoorStations } from '../web/stations.ts'
 import { campfires } from '../web/town/campfires.ts'
+import { corn, wheat } from '../web/town/fields.ts'
 import { resetSeed, Shapes } from '../web/town/geometry.ts'
 import { groundLoot } from '../web/town/loot.ts'
 import { Projection } from '../web/town/projection.ts'
 import { resources } from '../web/town/resources.ts'
+import { stoneHead } from '../web/town/stonehead.ts'
 import { sitePicker, workshop } from '../web/town/workshops.ts'
-import { isSite, open, validateMap } from '../web/world.ts'
+import { inside, isSite, open, validateMap } from '../web/world.ts'
 
 const world = validateMap(JSON.parse(readFileSync(new URL('../data/world.json', import.meta.url), 'utf8')))
-const sites = world.objects.filter(o => isSite(o.kind))
+const resourcesOutside = world.objects.filter(o => isSite(o.kind))
+const sites = [...resourcesOutside, ...world.objects.flatMap(indoorStations)]
+
+test('summer crops stay waist-high and the ruined heads vary in burial depth', () => {
+  const heads = []
+  for (const { kind, x, z } of world.objects) {
+    if (kind !== 'corn' && kind !== 'wheat' && kind !== 'stonehead') continue
+    const shapes = new Shapes()
+    resetSeed(x, z, 713)
+    if (kind === 'stonehead') stoneHead(shapes)
+    else if (kind === 'corn') corn(shapes)
+    else wheat(shapes)
+    const group = new Group()
+    shapes.finish(group)
+    const box = new Box3().setFromObject(group)
+    assert.ok(box.min.y < .05)
+    if (kind === 'stonehead') {
+      assert.ok(box.max.y > 1.75 && box.min.y < 0)
+      heads.push(box.max.y)
+    } else assert.ok(box.max.y >= .9 && box.max.y <= 1.15, kind)
+    for (const mesh of group.children) mesh.geometry.dispose()
+  }
+  assert.ok(Math.max(...heads) - Math.min(...heads) > .5)
+})
 
 test('the valley has an accessible workshop for every station recipe and space to harvest each resource', () => {
   const { recipes } = JSON.parse(readFileSync(new URL('../data/crafting.json', import.meta.url), 'utf8'))
@@ -22,9 +48,13 @@ test('the valley has an accessible workshop for every station recipe and space t
     if (station !== 'field') assert.ok(sources.some(kind => placed.has(kind)), station)
   }
   for (const kind of ['wheat', 'sheep', 'hearth']) assert.ok(placed.has(kind), kind)
-  for (const { x, z, kind } of sites) {
+  for (const { x, z, kind } of resourcesOutside) {
+    assert.ok(['wheat', 'sheep'].includes(kind), `Outdoor ${kind} at ${x}, ${z}`)
     const accessible = [-1, 1].some(d => open(world, x + d, z) || open(world, x, z + d))
     assert.ok(accessible, kind + ' at ' + x + ', ' + z)
+  }
+  for (const { room, x, z } of sites) {
+    if (room) assert.ok(inside(room, { x, z }))
   }
 })
 
@@ -32,8 +62,8 @@ test('workshops and resource patches have selectable centers at different camera
   const view = new Projection(world, 'preview')
   const pick = sitePicker(world, view)
   for (const site of sites) {
-    const { x, z, kind, facing } = site
-    const y = heightAt(world, x, z)
+    const { x, z, kind, facing, room } = site
+    const y = heightAt(world, x, z) + (room ? ground : 0)
     const shapes = new Shapes()
     resetSeed(x, z, 713)
     workshop(shapes, kind, x, z, facing)
@@ -50,8 +80,10 @@ test('workshops and resource patches have selectable centers at different camera
       view.zoomBy(scale)
       view.snapCamera()
       view.follow({ x: x + 2, z: z - 1 }, 1 / 60, 1440, 900)
-      assert.equal(pick(view.project(x, y + .75, z)), site, kind)
-      assert.equal(pick(view.project(x, y + bounds.max.y * .5, z)), site, kind)
+      const point = view.project(x, y + .75, z)
+      assert.deepEqual(pick(point, room), site, kind)
+      assert.deepEqual(pick(view.project(x, y + bounds.max.y * .5, z), room), site, kind)
+      if (room) assert.equal(pick(point), undefined)
     }
   }
 })

@@ -177,6 +177,18 @@ function tileArt(material: Material, seed: number) {
       box(43, 2, 12, 24, '#777c80')
       box(41, 1, 16, 5, iron)
     }
+    if (material === 'joinery') {
+      shape('#eed396', 17, 12, 48, 12, 48, 16, 34, 16, 34, 31, 30, 31, 30, 16, 17, 16)
+      box(23, 19, 18, 3, '#bd9452')
+    }
+    if (material === 'weavery') {
+      box(21, 10, 22, 19, '#296159')
+      for (const y of [11, 25]) box(21, y, 22, 3, '#ead6ac')
+      shape('#ead6ac', 32, 14, 39, 20, 32, 25, 25, 20)
+    }
+    if (material === 'tanyard') {
+      shape('#dba66e', 18, 11, 32, 15, 46, 11, 42, 20, 46, 29, 32, 26, 18, 29, 22, 20)
+    }
   } else if (material === 'well') {
     oval(32, 44, 29, 17, '#626465')
     oval(32, 37, 29, 16, '#d7d1bb')
@@ -269,6 +281,13 @@ function tileArt(material: Material, seed: number) {
     oval(32, 37, 17, 15, '#351f20')
     shape('#ffaf3d', 17, 42, 24, 33, 26, 39, 31, 28, 41, 39, 45, 35, 46, 42)
     box(1, 43, 62, 6, '#bd9d79')
+  } else if (material === 'corn') {
+    box(30, 8, 4, 51, '#a4a552')
+    for (const y of [22, 40]) {
+      shape('#455c32', 32, y + 18, 14, y, 4, y + 3, 11, y - 6, 23, y - 3)
+      shape('#859846', 32, y + 13, 44, y - 5, 55, y - 7, 61, y, 51, y - 1, 40, y + 11)
+    }
+    shape('#dcc483', 32, 15, 24, 3, 31, 9, 33, 0, 35, 8, 42, 3)
   } else if (material === 'wheat') {
     for (const x of [11, 31, 51]) {
       const y = x === 31 ? 20 : 29
@@ -310,6 +329,15 @@ function tileArt(material: Material, seed: number) {
           x + 6, h - 1, x + 3, h + 5, x - 3, h, x - 10, h + 4)
       }
     }
+  } else if (material === 'stonehead') {
+    shape('#656661', 12, 59, 8, 18, 20, 3, 43, 4, 55, 16, 51, 58)
+    shape('#a9a58e', 11, 21, 20, 3, 37, 4, 45, 19, 31, 26)
+    shape('#938b76', 13, 29, 30, 35, 29, 53, 17, 48)
+    shape('#393933', 12, 26, 30, 29, 29, 36, 18, 33)
+    shape('#393933', 48, 25, 32, 29, 34, 36, 42, 33)
+    shape('#d1c8a9', 31, 24, 34, 44, 25, 43)
+    shape('#465734', 37, 8, 46, 2, 57, 15, 52, 31, 43, 18)
+    shape('#758143', 3, 49, 19, 55, 30, 45, 27, 56, 43, 58, 55, 42, 54, 61, 11, 61)
   } else if (material === 'rock' || material === 'boulder') {
     if (material === 'rock') {
       ctx.translate(9, 10)

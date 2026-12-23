@@ -192,7 +192,7 @@ test('only direct leveling moves connected foundations and a shoreline locks the
   const p = { x: 4, z: 5 }
   map.objects = [
     { ...p, kind: 'cabin', facing: 1 }, { x: 19, z: 5, kind: 'well' },
-    { x: 12, z: 5, kind: 'forge', facing: 1 },
+    { x: 12, z: 5, kind: 'hall', facing: 1 },
   ]
   const level = { tool: 'level', target: -2.25, size: 1 }
   map.heights = heightStroke(map, p, level)(p).heights

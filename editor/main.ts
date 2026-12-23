@@ -437,7 +437,8 @@ function palette() {
     const n = isBuilding(id) ? footprint(id) : 1
     item.title = labels[id] + (n > 1 ? ' · ' + n + ' × ' + n : '') + (id === 'axe' ? ' · Pick up in game' : !terrain || 'wm'.includes(id) ? ' · Blocks movement' : '')
     if (id === 'oldcrossing') item.title += ' · Place on a bank facing open water'
-    const palette = terrain ? 'terrain' : wilderness.includes(id) ? 'objects' : n > 1 ? 'buildings' : isSite(id) ? 'sites' : 'details'
+    const palette = terrain ? 'terrain' : wilderness.includes(id) || id === 'stonehead' ? 'objects'
+      : n > 1 ? 'buildings' : isSite(id) || id === 'corn' ? 'sites' : 'details'
     get(palette).append(item)
   }
   for (const item of document.querySelectorAll<HTMLButtonElement>('[data-tool]'))

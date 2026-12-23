@@ -10,6 +10,8 @@ import { Shapes, rand, random, pick, resetSeed, TAU, tint, type Instance } from 
 import { bridges, type Pier } from './bridges.ts'
 import { ashlar } from './hall-craft.ts'
 import { mosaic } from './mosaic.ts'
+import { corn } from './fields.ts'
+import { stoneHead } from './stonehead.ts'
 import { prop } from './props.ts'
 import { village } from './village.ts'
 import { workshop } from './workshops.ts'
@@ -38,7 +40,7 @@ export function field(x: number, z: number) {
 }
 
 const resolution = 14
-const draped = new Set(['wall', 'fence', 'wheat', 'rock', 'boulder'])
+const draped = new Set(['wall', 'fence', 'wheat', 'corn', 'rock', 'boulder'])
 type Surface = ReturnType<typeof terrainSurface>
 
 function tracks(terrain: string[], buildings: Map<number, MapObject>) {
@@ -376,6 +378,8 @@ export function landscape(
       resetSeed(x, z, 713)
       const draw = () => {
         if (kind === 'wall') wall(g, walls, x, z)
+        else if (kind === 'corn') g.local(x, 0, z, (facing ?? 0) * Math.PI / 2, () => corn(g))
+        else if (kind === 'stonehead') g.local(x, 0, z, (facing ?? 0) * Math.PI / 2, () => stoneHead(g))
         else if (isSite(kind)) workshop(g, kind, x, z, facing, registerResource)
         else if (registerPlant && (isTree(kind) || kind === 'bush')) registerPlant(object, g.instances(() => prop(g, kind, x, z)))
         else if (!village(g, kind, x, z, facing, fences)) prop(g, kind, x, z)

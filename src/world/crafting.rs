@@ -502,6 +502,14 @@ impl World {
             });
         if let Some(target) = target {
             self.request_job(conn, target, work, true);
+        } else if self.stations().any(|(tile, kind)| {
+            at.is_none_or(|pos| pos == tile) && r.accepts(kind) && self.grid.room(tile).is_some()
+        }) {
+            self.line(
+                conn,
+                "error",
+                "Enter the workshop before using that station.",
+            );
         } else if at.is_some() {
             self.line(
                 conn,

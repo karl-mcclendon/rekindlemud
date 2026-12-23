@@ -9,10 +9,10 @@ The TypeScript client uses Three.js with WebGPU and WGSL shaders.
 The game and 3D editor preview require a WebGPU device and a secure
 origin (HTTPS or loopback). The 2D map editor works without WebGPU.
 The server loads [Kestrel Vale](data/world.json) at startup. Players arrive
-on the river road outside the Great Hall in a 192×192 valley. Follow the
-road north to the market and inn, or cross the northern timber bridge
-to reach the forge. The southern bridge leads back to the clinic and
-the cabin yards.
+outside the Great Hall in a 384×384 valley. The market and well lie
+northwest of the hall. The north bridge leads to the forge and joinery.
+The south bridge connects the weaving hall and clinic to the tannery.
+Three farms supply the town with grain and wool.
 
 ## Edit the map
 
@@ -26,7 +26,7 @@ The first run installs the locked packages and builds the local playtest
 server. You need Node.js 22.18 or newer, npm, stable Rust, a C compiler
 and Make. For Paint and 3D preview alone, run `npm ci` and `npm run editor`.
 
-- Select the map name to rename or resize the map (8–256 tiles per
+- Select the map name to rename or resize the map (8–384 tiles per
   axis). Resizing keeps the northwest corner fixed. **New blank map**
   clears the level and centers the player start.
 - Select terrain or scenery and paint freehand, draw a line or drag a
@@ -80,9 +80,11 @@ and Make. For Paint and 3D preview alone, run `npm ci` and `npm run editor`.
   marks the preferred tile. Players can leave the area freely.
 - Select **Axe** under Details to place a pickup on open ground.
   Right-click to erase it. Players can walk across its tile.
-- **Crafting and resources** places seven workshops, wheat
-  and sheep. Leave walkable space beside each site and enough room to
-  pass a villager standing in the entrance. Try the routes in **Game**.
+- Placing a forge, joinery, weaving hall, tannery or bakery includes
+  its indoor workstations. **Crafting and resources** also offers
+  individual stations, sheep, harvestable wheat and decorative corn.
+  Leave an aisle beside each wheat row and space to pass a villager
+  at each entrance. Try the routes in **Game**.
 - For villagers, deer and bears, set the name and count, then click a
   tile or drag a starting area. Select **Range** and draw a rectangle
   containing that area to allow roaming. Select a group from the list
@@ -231,8 +233,9 @@ the current window before opening Settings.
 
 ### First expedition
 
-1. Press **K**, choose **Wooden spear** and select **Logs** to fetch and
-   equip an axe. Select **Logs** again for each chop until the tree falls.
+1. Harvest wheat and sell 16 wheat to a trader to buy an axe. Equip it
+   with **I**. Press **K**, choose **Wooden spear** and select **Logs**
+   for each chop until the tree falls.
    Craft the spear and equip it from the backpack with **I**.
 2. Kill a deer, switch back to the axe and double-click its carcass to
    skin it. Tan a hide with bark at the tannery.
@@ -296,8 +299,10 @@ Try `look`, `directions`, `go 83 76`, `who`, `skills`, `score`, `recall`
 or `help`. Recall returns you to spawn outside combat. Residents offer
 directions outside the buildings.
 
-Cabins have a 3×3 interior. Shops, the clinic and the lodge have 5×5 interiors.
-The forge and town halls have 7×7 interiors. The roof lifts out of view
+Cabins have a 3×3 interior. The bank and clinic have 5×5 interiors.
+The general store and town hall have 7×7 interiors. The inn, bakery,
+forge, joinery, weaving hall and tannery have 9×9 interiors. The inn
+and general store have stairs to an upper floor. The roof lifts out of view
 when you cross the threshold. Players share door positions and can use
 `open`, `close` or `door` within one tile of the doorway. Step clear before
 closing a door. Doors start closed after a server or playtest restart.

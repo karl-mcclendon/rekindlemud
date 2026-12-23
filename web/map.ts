@@ -1,7 +1,8 @@
 import { draw } from './chart'
 import { minimap } from './minimap'
 import { byId, element, icon, toggle } from './dom'
-import { doorway, footprint, huntingGrounds, inBounds, isSite, names, objectAt, open, type Kind, type WorldMap } from './world'
+import { doorway, hasFront, huntingGrounds, inBounds, isSite, names, objectCells, open, type Kind, type WorldMap } from './world'
+import { indoorStations } from './stations'
 import type { Action, Tile } from './protocol'
 
 type Place = Tile & { kind: Kind | 'deer' | 'bear'; label: string; goal: Tile }
@@ -33,6 +34,8 @@ export function atlas(world: WorldMap, send: (action: Action) => void) {
   const destinations = byId('destinations')
   const width = world.terrain[0].length
   const height = world.terrain.length
+  const occupied = objectCells(world)
+  const clearTile = ({ x, z }: Tile) => open(world, x, z, occupied)
   const layers = new Map<string, Place[]>()
   function include(layer: string, place: Place) {
     if (!layers.has(layer)) layers.set(layer, [])
@@ -40,11 +43,18 @@ export function atlas(world: WorldMap, send: (action: Action) => void) {
   }
   for (const obj of world.objects) {
     const { x, z, kind } = obj
-    if (footprint(kind) > 1 && kind !== 'cabin') {
+    if (hasFront(kind) && kind !== 'cabin') {
       const goal = doorway(obj)
-      if (open(world, goal.x, goal.z)) include('Landmarks', { x, z, kind, label: names[kind], goal })
+      if (!clearTile(goal)) continue
+      include('Landmarks', { x, z, kind, label: names[kind], goal })
+      const seen = new Set<Kind>()
+      for (const site of indoorStations(obj)) {
+        if (seen.has(site.kind)) continue
+        seen.add(site.kind)
+        include('Workshops', { x: site.x, z: site.z, kind: site.kind, label: names[site.kind], goal })
+      }
     } else if (isSite(kind)) {
-      const goal = [{x,z:z+1},{x:x+1,z},{x:x-1,z},{x,z:z-1}].find(t => open(world, t.x, t.z))
+      const goal = [{x,z:z+1},{x:x+1,z},{x:x-1,z},{x,z:z-1}].find(clearTile)
       const resources = kind === 'wheat' || kind === 'sheep'
       if (goal) include(resources ? 'Resources' : 'Workshops', {x,z,kind,label:names[kind],goal})
     }
@@ -117,11 +127,11 @@ export function atlas(world: WorldMap, send: (action: Action) => void) {
   function highlight(tile: Tile) {
     if (!inBounds(world, tile.x, tile.z)) return
     target = tile
-    const obj = objectAt(world, tile.x, tile.z)
-    const building = obj && footprint(obj.kind) > 1 ? obj : null
+    const obj = occupied.get(tile.z * width + tile.x)
+    const building = obj && hasFront(obj.kind) ? obj : null
     const site = places.find(p => p.x === tile.x && p.z === tile.z)
     const { x, z } = site ? site.goal : building ? doorway(building) : tile
-    const clear = open(world, x, z)
+    const clear = clearTile({ x, z })
     place(cursor, clear ? { x, z } : tile)
     cursor.hidden = false
     cursor.classList.toggle('blocked', !clear)
@@ -162,7 +172,8 @@ export function atlas(world: WorldMap, send: (action: Action) => void) {
     markers.push(obj)
     const pin = element('i')
     pin.dataset.site = kind
-    pin.append(icon('pin-' + kind))
+    const symbol = kind === 'joinery' ? 'sawbench' : kind === 'weavery' ? 'loom' : kind === 'tanyard' ? 'tannery' : kind
+    pin.append(icon('pin-' + symbol))
     place(pin, obj)
     pins.append(pin)
     const existing = listed.get(kind)
@@ -173,7 +184,7 @@ export function atlas(world: WorldMap, send: (action: Action) => void) {
     const button = element('button')
     const location = element('small')
     coordinates.set(kind, location)
-    button.append(icon('pin-' + kind), obj.label, location)
+    button.append(icon('pin-' + symbol), obj.label, location)
     button.ariaLabel = 'Walk to ' + obj.label
     listed.set(kind, [pin, button])
     button.onpointerenter = button.onfocus = () => highlight(nearest(kind))

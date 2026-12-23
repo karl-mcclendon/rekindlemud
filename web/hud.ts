@@ -4,6 +4,7 @@ import { atlas } from './map'
 import { market } from './market'
 import type { Actor, Action, Line, State, Stats } from './protocol'
 import { inside, type WorldMap } from './world'
+import { hasStairs } from './stairs'
 
 function stats(values: Stats) {
   const names = { str: 'Strength', int: 'Intelligence', dex: 'Dexterity' }
@@ -23,7 +24,7 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
   const journal = byId('journal')
   const visibility = byId('toggle-journal')
   const expand = byId('expand-log')
-  const halls = world.objects.filter(o => o.kind === 'greathall')
+  const halls = world.objects.filter(hasStairs)
   const floor = byId('hall-floor')
   const stairs = byId('stairs')
   const stairLabel = stairs.querySelector('span')!
@@ -82,9 +83,12 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
         })
       }
     }
-    const inHall = halls.some(hall => inside(hall, me))
+    const inHall = halls.find(hall => inside(hall, me))
     const upper = me.floor === 1
-    const title = inHall ? upper ? 'Council chamber' : 'Assembly hall' : ''
+    const title = !inHall ? ''
+      : inHall.kind === 'lodge' ? upper ? 'Guest rooms' : 'Common room'
+      : inHall.kind === 'store' ? upper ? 'Stockroom' : 'General store'
+      : upper ? 'Council chamber' : 'Assembly hall'
     if (floor.textContent !== title) {
       floor.textContent = title
       stairs.hidden = floor.hidden = !inHall

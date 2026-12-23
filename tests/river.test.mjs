@@ -76,13 +76,15 @@ test('Kestrel Vale flows under both bridges, turns southeast then east, and stop
     [...row].map((tile, x) => spans.has(z * row.length + x) ? 'w' : tile).join(''))
   const current = currents(rows, terrainSurface(rows, undefined, map.joins))
   for (const cell of spans) assert.ok(current(cell % rows[0].length, Math.floor(cell / rows[0].length))[1] > 0.8)
-  const [x, z] = current(112, 120)
+  const [x, z] = current(222, 251)
   assert.ok(x > 0.6 && z > 0.6)
-  assert.ok(current(129, 130)[0] > 0.9)
-  const speeds = Array.from({ length: 12 }, (_, i) => Math.hypot(...current(129 + i, 130)))
+  assert.ok(current(254, 267)[0] > 0.9)
+  const speeds = Array.from({ length: 48 }, (_, i) => Math.hypot(...current(254 + i, 267)))
   assert.ok(speeds.some(v => v > 0.1 && v < 0.9))
-  assert.deepEqual(current(145, 130), [0, 0])
-  assert.deepEqual(current(45, 55), [0, 0])
+  for (const [u, v] of [[302, 267], [111, 121]]) {
+    assert.equal(rows[v][u], 'w')
+    assert.deepEqual(current(u, v), [0, 0])
+  }
 })
 
 test('the northern bridge splits the current upstream and the lost route breaks it downstream', () => {

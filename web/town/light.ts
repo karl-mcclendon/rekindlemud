@@ -50,15 +50,23 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, camera: T.O
       case 'forge': {
         const side = site.facing === 1 || site.facing === 2 ? 1 : -1
         return [
-          source(2, 1.46, 4.48, 8, true),
-          source(-1.25, 2.12, 4.09, 3.2),
-          source(side * 2.77, 1.46, -0.428, 8, true, true),
+          source(2, 1.46, 5.48, 8, true),
+          source(-1.25, 2.12, 5.09, 3.2),
+          source(side * 3.77, 1.46, -0.428, 8, true, true),
+          source(2, 1.24, -1, 3.9, true, true),
         ]
       }
+      case 'weavery':
+      case 'joinery':
+      case 'tanyard':
+        return [-1, 1].map(side => source(side * 1.83, 2.12, -4.21, 5, false, true))
+      case 'store':
+        return [source(0, 2.19, -3.31, 5.4, false, true)]
       case 'lodge':
+        return [source(0, 0.86, -4.23, 5, true, true)]
       case 'bakery': {
         const side = site.facing === 1 || site.facing === 2 ? 1 : -1
-        return [source(side * 2.21, site.kind === 'bakery' ? 1.23 : 0.86, -0.22, 2.4, true, true)]
+        return [source(side * 4.21, 1.23, -0.22, 2.4, true, true), source(-2, 1.35, -0.38, 1.6, true, true)]
       }
       case 'oven':
         return [source(0, 0.95, 0.62, 1.6, true)]

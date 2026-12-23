@@ -3,7 +3,9 @@ import type { fenceLinks } from '../fence-links.ts'
 import { footprint, type Kind } from '../world.ts'
 import { houses, type House } from './houses.ts'
 import { gate, hall, greatHall, hallSteps, hallWing, wing } from './great-hall.ts'
-import { ashlar } from './hall-craft.ts'
+import { ashlar, wings } from './hall-craft.ts'
+import { tradeStock } from './trade-stock.ts'
+import { herbs } from './garden.ts'
 import { wallFront, roof, timberHouse, windowBay } from './timber-house.ts'
 import { pick, tint, TAU, type Point, type Shapes } from './geometry.ts'
 import {
@@ -68,7 +70,7 @@ function well(g: Shapes) {
 export function steps(g: Shapes, kind: House) {
   if (kind === 'greathall') return hallSteps(g, hall.front)
   const offset = (footprint(kind) - 5) / 2
-  if (kind === 'forge') g.block(0, 0.16, 3.258, 1.478, 0.32, 0.476, 0x77706a)
+  if (kind === 'forge') g.block(0, 0.16, offset + 1.258, 1.478, 0.32, 0.476, 0x77706a)
   g.block(0, 0.067, offset + 1.976, 1.783, 0.135, 1.034, 0x716e6a)
   ashlar(g, 0, 0.129, offset + 1.862, 1.641, 0.134, 0.798, 0x827f77, 0.039)
   ashlar(g, 0, 0.256, offset + 1.724, 1.478, 0.136, 0.589, 0x89837a, 0.034)
@@ -125,6 +127,20 @@ function crest(g: Shapes, kind: House, paint: number) {
   if (kind === 'forge') {
     g.box(-0.046, -0.034, 0.153, 0.094, 0.627, 0.06, brass, 0, 0, -0.618)
     g.box(0.114, 0.158, 0.161, 0.49, 0.196, 0.061, linen, 0, 0, -0.618)
+  } else if (kind === 'weavery') {
+    for (let i = -2; i <= 2; i++) g.box(i * 0.106, 0, 0.147, 0.038, 0.553, 0.046, linen)
+    for (const s of sides) g.box(0, s * 0.269, 0.151, 0.682, 0.084, 0.05, brass)
+    g.box(0, 0, 0.183, 0.734, 0.098, 0.055, brass, 0, 0, 0.37)
+  } else if (kind === 'joinery') {
+    g.box(-0.236, 0, 0.161, 0.123, 0.633, 0.053, brass)
+    g.box(0.041, -0.267, 0.161, 0.477, 0.091, 0.053, brass)
+    g.box(0, 0, 0.204, 0.808, 0.074, 0.053, linen, 0, 0, 0.786)
+  } else if (kind === 'tanyard') {
+    for (const s of sides) {
+      g.face([[0, 0.223, 0.18], [0.276 * s, 0.316, 0.18], [0.164 * s, 0.026, 0.18]], linen)
+      g.face([[0, 0.223, 0.18], [0.164 * s, 0.026, 0.18], [0, -0.238, 0.18]], linen)
+      g.face([[0, -0.238, 0.18], [0.308 * s, -0.31, 0.18], [0.164 * s, 0.026, 0.18]], brass)
+    }
   } else if (kind === 'bank') {
     g.box(0, 0, 0.153, 0.408, 0.408, 0.066, brass)
     g.box(0, 0, 0.161, 0.401, 0.401, 0.064, brass, 0, 0, Math.PI / 4)
@@ -157,18 +173,18 @@ function crest(g: Shapes, kind: House, paint: number) {
 }
 
 function balcony(g: Shapes) {
-  g.box(0, 2.971, 0.453, 4.172, 0.204, 0.981, timber)
-  g.box(0, 3.811, 0.879, 4.24, 0.126, 0.142, cedar)
+  g.box(0, 3.498, 0.453, 4.172, 0.204, 0.981, timber)
+  g.box(0, 4.338, 0.879, 4.24, 0.126, 0.142, cedar)
   for (const s of sides) {
     g.box(s * 1.934, 2.473, 0.864, 0.204, 4.946, 0.204, timber)
-    g.beam([s * 1.936, 2.244, 0.864], [s * 1.338, 2.944, 0.864], 0.153, timber)
+    g.beam([s * 1.936, 2.721, 0.864], [s * 1.338, 3.456, 0.864], 0.153, timber)
     g.beam([s * 1.936, 4.371, 0.864], [s * 1.934, 5.198, 0.149], 0.148, timber)
-    g.box(s * 1.934, 3.805, 0.417, 0.109, 0.126, 0.889, cedar)
+    g.box(s * 1.934, 4.338, 0.417, 0.109, 0.126, 0.889, cedar)
     for (const y of [0.28, 2.788, 4.37]) g.box(s * 1.934, y, 0.864, 0.243, 0.151, 0.245, iron)
-    g.local(s * 1.137, 4.206, 0, 0, () => windowBay(g, 0.584, 1.169))
+    g.local(s * 1.137, 4.65, 0, 0, () => windowBay(g, 0.584, 1.169))
     g.local(s * 1.311, 0, 0.569, 0, () => barrel(g))
   }
-  for (let i = -7; i <= 7; i++) g.box(i * 0.251, 3.39, 0.881, 0.092, 0.68, 0.116, timber)
+  for (let i = -7; i <= 7; i++) g.box(i * 0.251, 3.93, 0.881, 0.092, 0.68, 0.116, timber)
 }
 
 function hoist(g: Shapes) {
@@ -197,14 +213,30 @@ function frontage(g: Shapes, kind: House, paint: number) {
     g.local(0, y, z, 0, () => crest(g, kind, paint))
   }
   if (kind === 'lodge') balcony(g)
-  if (kind === 'store') hoist(g)
+  if (kind === 'store') g.local(0, 0.35, 0, 0, () => hoist(g))
   if (kind === 'bank' || kind === 'clinic') {
     for (const s of sides) {
       g.beam([s * 0.729, 2.784, 0.168], [s * 1.788, height, 0.168], 0.186, timber)
-      if (kind === 'bank') g.local(s * 1.216, 3.787, 0, 0, () => windowBay(g, 0.328, 1.024, true))
+      if (kind === 'bank') wings(g, s * 1.79, 3.37, 0.245, 0.278)
     }
   }
+  const stores = kind === 'cabin' ? pick(sides) : 0
   for (const s of sides) {
+    if (footprint(kind) === 11) {
+      const post = s * (kind === 'forge' ? 3.33 : 2.45)
+      g.box(post, height / 2, 0.102, 0.24, height, 0.231, timber)
+      g.block(post, 0.372, 0.138, 0.381, 0.743, 0.448, 0x716961)
+      g.beam([post, height - 1.136, 0.147], [post + s * 0.726, height - 0.215, 0.147], 0.158, cedar)
+      if (kind === 'weavery' || kind === 'joinery' || kind === 'tanyard') {
+        g.local(s * 3.564, 0, 0.094, 0, () => tradeStock(g, kind))
+        g.local(s * 3.564, 2.485, 0, 0, () => awning(g, 2.29, 0.885, paint, 5))
+      } else {
+        const x = s * (kind === 'forge' ? 4.074 : 3.53)
+        g.local(x, 1.946, 0, 0, () => windowBay(g, 0.621, 1.067))
+        if (kind === 'lodge') g.local(x, 4.65, 0, 0, () => windowBay(g, 0.613, 1.167))
+        if (kind === 'bakery') g.local(x, 0, 0.513, 0, () => s > 0 ? barrel(g) : woodpile(g))
+      }
+    }
     const x = (kind === 'cabin' ? 1.332 : kind === 'forge' ? 2 : 1.657) * s
     if (kind === 'forge') {
       if (s > 0) g.local(x, 0, 0, 0, () => furnace(g, true))
@@ -224,13 +256,10 @@ function frontage(g: Shapes, kind: House, paint: number) {
         crate(g)
         g.local(0, 0.832, 0, 0, () => goods(g, kind === 'bakery'))
       })
-    } else if (kind === 'cabin' && s === -1) g.local(x, 0, 0.577, 0, () => woodpile(g))
-    else if (kind === 'clinic') {
-      g.box(x, 1.017, 0.288, 1.032, 0.236, 0.384, cedar)
-      for (let i = -3; i <= 3; i++) {
-        const p = x + i * 0.134
-        g.beam([p, 1.121, 0.312], [p + 0.048 * i, 1.387 - 0.047 * Math.abs(i), 0.42], 0.061, tint(0x626748))
-      }
+    } else if (s === stores) {
+      g.local(x, 0, .577, 0, () => pick([woodpile, woodpile, barrel])(g))
+    } else if (kind === 'clinic' || kind === 'cabin') {
+      g.local(x, 1.017, .303, 0, () => herbs(g))
     }
   }
 }

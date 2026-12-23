@@ -6,6 +6,7 @@ import { footprint, terrainColors, type Ground, type Kind, type WorldMap } from 
 const ink: Partial<Record<Kind, string>> = {
   tree: '#264e32', aspen: '#54702f', spruce: '#2d5b39', fir: '#173f33',
   bush: '#466328', rock: '#60574b', boulder: '#4c4f47', wall: '#403936',
+  wheat: '#d6b96d', corn: '#7b8d44',
 }
 
 export function draw(chart: HTMLCanvasElement, world: WorldMap) {
@@ -41,6 +42,7 @@ export function draw(chart: HTMLCanvasElement, world: WorldMap) {
   drawCorners(ctx, world.terrain, 1, undefined, world.joins)
   drawWallLinks(ctx, world, 1, ink.wall!)
   const conifer = new Path2D('M0 -.74 L.42 .08 H.25 L.55 .5 H-.55 L-.25 .08 H-.42 Z')
+  const head = new Path2D('M-1 1.1 L-1.2 -.65 L-.65 -1.3 H.65 L1.2 -.65 L1 1.1 Z')
   const fences = new Set(world.objects.filter((o) => o.kind === 'fence').map((o) => o.z * (width + 1) + o.x))
   for (const { x, z, kind, facing = 0 } of world.objects) {
     const size = footprint(kind)
@@ -51,6 +53,14 @@ export function draw(chart: HTMLCanvasElement, world: WorldMap) {
       ctx.fillRect(x + 0.3, z + 0.3, 0.4, 0.4)
       if (fences.has(cell + 1)) ctx.fillRect(x + 0.5, z + 0.38, 1, 0.24)
       if (fences.has(cell + width + 1)) ctx.fillRect(x + 0.38, z + 0.5, 0.24, 1)
+    } else if (kind === 'stonehead') {
+      ctx.translate(x + .5, z + .5)
+      ctx.fillStyle = '#aca899'
+      ctx.fill(head)
+      ctx.fillStyle = '#444544'
+      ctx.fillRect(-1, -.27, 2, .41)
+      ctx.fillRect(-.2, .14, .4, .5)
+      ctx.translate(-x - .5, -z - .5)
     } else if (size > 1) {
       ctx.save()
       ctx.translate(x + 0.5, z + 0.5)

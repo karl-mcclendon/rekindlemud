@@ -1,17 +1,51 @@
 import type { Shapes, Point } from './geometry.ts'
 import { rand, tint, pick } from './geometry.ts'
 import { windowBay } from './timber-house.ts'
+import type { House } from './houses.ts'
 
 const oak = 0x603824,
   cedar = 0x965730
 const sides = [-1, 1]
 const slate = [0x465e70, 0x475c6b, 0x4d6c73, 0x576779, 0x42566b, 0x4d5c65]
+const soot = [0x3f4e5e, 0x404954, 0x414d5b, 0x526170, 0x555b68, 0x3e4148]
+const weathered = [0x515756, 0x505651, 0x505956, 0x5a6362, 0x4e5f62, 0x55605c]
 
 export function sweep(t: number, rise: number) {
   return rise * (1 - t) * (1 - 0.51 * t) + 0.128 * t ** 6
 }
 
-export function slates(g: Shapes, run: number, rise: number, depth: number) {
+function ridgeVent(g: Shapes, glazed: boolean) {
+  const span = glazed ? 4.63 : 1.48
+  const h = glazed ? .539 : .99
+  g.box(0, h / 2 - .22, 0, 1.28, h + .44, span, 0x272525)
+  for (const s of sides) {
+    g.box(.66 * s, 0, 0, .159, .153, span + .12, oak)
+    if (glazed) {
+      for (let i = -4; i <= 4; i++) {
+        g.box(.685 * s, .239, i * .497, .099, .341, .438, tint(0xf59746, .24).multiplyScalar(2.624))
+        g.box(.727 * s, .253, i * .497, .055, .363, .052, oak)
+      }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const y = .172 + i * .212
+        g.box(.68 * s, y, 0, .055, .142, span, tint(cedar), 0, 0, .57 * s)
+        g.box(0, y, (span / 2 + .041) * s, 1.283, .142, .055, tint(cedar), 0, -.57 * s)
+      }
+    }
+    const end = span / 2 * s
+    g.face([[-.713, h, end], [0, h + .29, end], [.713, h, end]], oak)
+    for (const d of sides) {
+      g.box(.642 * d, h / 2 - .055, end, .128, h + .19, .142, oak)
+      g.box(.397 * d, h + .138, end + .128 * s, .92, .166, .082, cedar, 0, 0, -.394 * d)
+    }
+    g.box(.397 * s, h + .138, 0, .929, .157, span + .269, 0x34414a, 0, 0, -.394 * s)
+  }
+  g.box(0, h + .33, 0, .128, .132, span + .421, 0x302e34, 0, 0, Math.PI / 4)
+}
+
+export function slates(g: Shapes, run: number, rise: number, depth: number, kind?: House) {
+  const palette = kind === 'cabin' ? pick([slate, soot, weathered])
+    : kind === 'joinery' ? weathered : kind === 'tanyard' ? soot : slate
   const rows = Math.ceil(Math.hypot(run, rise) / 0.484)
   const cols = Math.ceil(depth / 0.413)
   for (const s of sides) {
@@ -38,7 +72,7 @@ export function slates(g: Shapes, run: number, rise: number, depth: number) {
         const tip = rand(1, 1.14)
         const lift = rand(0.192, 0.221)
         const width = end - start
-        const color = tint(pick(slate), 0.18)
+        const color = tint(pick(palette), 0.18)
         const lip = [
           at(tip - 0.174, start, lift),
           at(tip, start + width * 0.22, lift),
@@ -61,6 +95,10 @@ export function slates(g: Shapes, run: number, rise: number, depth: number) {
     }
   }
   g.box(0, rise + 0.145, 0, 0.263, 0.281, depth + 0.26, 0x333b41, 0, 0, Math.PI / 4)
+  if (kind === 'weavery') g.local(0, rise, 0, 0, () => ridgeVent(g, true))
+  if (kind === 'tanyard') {
+    for (const side of sides) g.local(0, rise, side * 2.15, 0, () => ridgeVent(g, false))
+  }
 }
 
 export function dormer(g: Shapes) {

@@ -67,7 +67,7 @@ async def enter(url, cookie, world=GRASSLAND, *, character=None, origin=True, ex
         socket = await connect(
             url.replace("http", "ws") + "/ws" + ("?" + urlencode(params) if params else ""),
             origin=url if origin is True else origin,
-            additional_headers={"Cookie": cookie}, proxy=None, max_queue=256,
+            additional_headers={"Cookie": cookie}, proxy=None, max_queue=256, max_size=8 * 1024 * 1024,
         )
     except InvalidStatus as error:
         assert error.response.status_code == expected, (error.response.status_code, expected)
@@ -247,7 +247,7 @@ async def check_maps(folder):
 
 
 async def shared_door(folder):
-    center = {"x": 20, "z": 12}
+    center = {"x": 20, "z": 10}
     world = dict(GRASSLAND, objects=[dict(kind="lodge", **center)])
     with serve(folder, write_world(folder, world)) as url:
         first = await enter(url, register(url, 0), world)

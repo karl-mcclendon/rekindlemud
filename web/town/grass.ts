@@ -144,6 +144,7 @@ export function grass(group: T.Group, map: WorldMap, at: (x: number, z: number) 
     const kind = rows[z][x]
     if (!'gds'.includes(kind)) return
     const object = cells.get(z * width + x)
+    if (object?.kind === 'stonehead') return 'ruin'
     if (object && object.kind !== 'fence') return
     let margin = object?.kind === 'fence'
     let shore = false, paved = false, worn = false
@@ -155,7 +156,8 @@ export function grass(group: T.Group, map: WorldMap, at: (x: number, z: number) 
       if (adjacent === 'd') worn = true
       const near = cells.get((z + dz) * width + x + dx)
       if (!near) continue
-      if (isSite(near.kind)) return
+      if (isSite(near.kind) || near.kind === 'corn') return
+      if (near.kind === 'stonehead' && kind === 'g') return 'ruin'
       if (near.kind === 'fence' || footprint(near.kind) > 1) margin = true
       if (hasDoor(near.kind)) {
         const local = relativeTo(near, x, z)
@@ -171,7 +173,7 @@ export function grass(group: T.Group, map: WorldMap, at: (x: number, z: number) 
     const area = habitat(x, z)
     if (!area) return
     resetSeed(x, z, 631)
-    const bank = area === 'bank', verge = area === 'verge'
+    const bank = area === 'bank', verge = area === 'verge', ruin = area === 'ruin'
     if ((bank && random() < .23) || (verge && random() < .29)) return
     const count = bank ? Math.round(rand(6, 13)) : verge ? Math.round(rand(3, 7)) : 16
     const bloom = random() < (verge ? .13 : .052) ? pick(petals) : 0
@@ -184,11 +186,11 @@ export function grass(group: T.Group, map: WorldMap, at: (x: number, z: number) 
       if (at(u + .5, v + .5) !== kind) continue
       if (area !== 'meadow' && directions.some(([dx, dz]) => at(u + .5 + dx * .19, v + .5 + dz * .19) === 'p')) continue
       const y = heightAt(map, u, v)
-      const height = (bank ? .64 : verge ? .22 : .22 + .38 * lush) * rand(.7, 1.19)
+      const height = (ruin ? .62 + .46 * lush : bank ? .64 : verge ? .22 : .22 + .38 * lush) * rand(.7, 1.19)
       const spread = Math.min(.48, height * .71 + (verge ? .15 : .09))
       tufts.add(u, y, v, height, spread, pick(bank || plot < .45 ? sage : greens))
       if (bloom && i < 3) flowers.add(u, y, v, height * 1.4, .44, bloom)
-      else if (height > .35 && random() < .065) stems.add(u, y, v, height * 1.21, .44, pick(straw))
+      else if (height > .35 && random() < (ruin ? .24 : .065)) stems.add(u, y, v, height * 1.21, .44, pick(straw))
     }
   }
 

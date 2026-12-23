@@ -1,6 +1,6 @@
 import type { access } from './access'
 import { art, groundTile, plan, swatch } from './art'
-import { doorway, footprint, hasDoor, inBounds, names, objectAt, open, type Ground, type Kind, type MapObject, type Rect, type WorldMap } from '../web/world'
+import { doorway, footprint, hasDoor, hasFront, inBounds, names, objectAt, open, type Ground, type Kind, type MapObject, type Rect, type WorldMap } from '../web/world'
 import { fenceLinks } from '../web/fence-links'
 import { drawCorners, drawWallLinks } from '../web/map-joins'
 import type { Tile } from '../web/protocol'
@@ -386,7 +386,7 @@ export function board(canvas: HTMLCanvasElement) {
       object(building, hover.x, hover.z, facing)
       ctx.globalAlpha = 1
       outline({ x: hover.x - r, z: hover.z - r, w: size, h: size }, error ? '#ff8466' : '#fff4d4')
-      outline({ ...door, w: 1, h: 1 }, open(map, door.x, door.z) ? '#93efbb' : '#ff8466')
+      if (hasFront(building)) outline({ ...door, w: 1, h: 1 }, open(map, door.x, door.z) ? '#93efbb' : '#ff8466')
     } else if (hover && inBounds(map, hover.x, hover.z)) {
       const radius = (size - 1) / 2
       const left = Math.max(0, hover.x - radius)

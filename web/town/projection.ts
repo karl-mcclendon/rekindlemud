@@ -1,8 +1,8 @@
 import { Box3, Matrix4, OrthographicCamera, Ray, Vector3, WebGPUCoordinateSystem, type Object3D } from 'three/webgpu'
 import type { Tile } from '../protocol.ts'
 import { heightAt, maxHeight, minHeight } from '../elevation.ts'
-import { doorway, footprint, inside, open, threshold, type MapObject, type WorldMap } from '../world.ts'
-import { floorHeight, furnished, ground, hitsStairs, landing, onStairs } from '../stairs.ts'
+import { doorway, footprint, hasFront, inside, objectCells, open, threshold, type MapObject, type WorldMap } from '../world.ts'
+import { floorHeight, furnished, ground, hasStairs, hitsStairs, landing, onStairs } from '../stairs.ts'
 import { cameraZoom, clamp, responsiveZoom, SCALE, TILE } from './world.ts'
 import { blocksInterior, house } from './houses.ts'
 
@@ -29,11 +29,14 @@ export class Projection {
   private first = true
   readonly map: WorldMap
   private buildings: MapObject[]
+  private occupied: Map<number, MapObject>
 
   constructor(map: WorldMap, mode: 'game' | 'preview' = 'game') {
     this.map = map
     this.mode = mode
-    this.buildings = map.objects.filter(({ kind }) => footprint(kind) > 1).sort((a, b) => b.x + b.z - (a.x + a.z))
+    this.occupied = objectCells(map)
+    this.buildings = map.objects.filter(({ kind }) => hasFront(kind))
+      .sort((a, b) => b.x + b.z - (a.x + a.z))
     this.camera.coordinateSystem = WebGPUCoordinateSystem
   }
 
@@ -133,7 +136,7 @@ export class Projection {
       const floorZ = floor.z + (roomY - floor.y) * Math.SQRT1_2
       const rise = (ground + interior.floor * floorHeight) / Math.SQRT2
       const tile = { x: Math.round(floorX + rise), z: Math.round(floorZ + rise) }
-      if (room.kind === 'greathall') {
+      if (hasStairs(room)) {
         const upper = interior.floor === 1
         if (upper ? onStairs(room, tile) : hitsStairs(room, floorX, floorZ))
           return { tile: landing(room, upper), stairs: upper ? 'Downstairs' : 'Upstairs' }
@@ -191,8 +194,8 @@ export class Projection {
     }
     if (front) {
       const entrance = doorway(front)
-      return open(this.map, entrance.x, entrance.z) ? { tile: entrance, building: front } : null
+      return open(this.map, entrance.x, entrance.z, this.occupied) ? { tile: entrance, building: front } : null
     }
-    return !floor.outside && open(this.map, tile.x, tile.z) ? { tile } : null
+    return !floor.outside && open(this.map, tile.x, tile.z, this.occupied) ? { tile } : null
   }
 }

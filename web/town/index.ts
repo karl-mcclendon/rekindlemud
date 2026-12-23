@@ -179,7 +179,9 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
     treeAt: wood.treeAt,
     mountainAt: (p: { x: number; y: number }, player: Tile) => world.mountainAt?.(view.groundAt(p.x, p.y), player),
     axeAt: wood.axeAt,
-    siteAt: (point: { x: number; y: number }) => fires.pick(point) ?? siteAt(point, houses.current?.building),
+    siteAt: (point: { x: number; y: number }) => houses.current
+      ? houses.current.floor === 0 ? siteAt(point, houses.current.building) : undefined
+      : fires.pick(point) ?? siteAt(point),
     campfires: fires.sync,
     previewFire: fires.show,
     reserved: fires.reserved,

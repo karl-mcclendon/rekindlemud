@@ -1,4 +1,4 @@
-import { footprint, inBounds, joinModes, kinds, objectAt, objectCells, open, type Ground, type Join, type Kind, type MapObject, type Rect, type WorldMap } from '../web/world.ts'
+import { footprint, inBounds, joinModes, kinds, objectCells, open, type Ground, type Join, type Kind, type MapObject, type Rect, type WorldMap } from '../web/world.ts'
 import { cornerHeight, heightConstraints, normalizeHeights } from '../web/elevation.ts'
 import type { Tile } from '../web/protocol.ts'
 import { wilderness } from './access.ts'
@@ -70,12 +70,13 @@ export function isBuilding(tool: string): tool is Kind {
 
 function placement(map: WorldMap, point: Tile, kind: Kind, facing: number) {
   const r = (footprint(kind) - 1) / 2
+  const occupied = objectCells(map)
   for (let z = point.z - r; z <= point.z + r; z++) {
     for (let x = point.x - r; x <= point.x + r; x++) {
       if (!inBounds(map, x, z) || 'wm'.includes(map.terrain[z][x])) return 'Place the entire footprint on land.'
       if (map.spawn.x === x && map.spawn.z === z) return 'Move the spawn before building here.'
       if (map.axes?.some(axe => axe.x === x && axe.z === z)) return 'Clear the axe before building here.'
-      const other = objectAt(map, x, z)
+      const other = occupied.get(z * map.terrain[0].length + x)
       if (other && (other.x !== point.x || other.z !== point.z || !isBuilding(other.kind)))
         return 'Clear the building footprint first.'
     }
