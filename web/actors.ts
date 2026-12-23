@@ -242,7 +242,7 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
   const figures = new Map<string, ReturnType<typeof spawn>>()
   const bodies = new Map<number, { body: Corpse; figure: ReturnType<typeof wildlife>; start?: number }>()
   const panels = [
-    ...document.querySelectorAll<HTMLElement>('#journal, #alerts, #profile, #hall-floor, #show-map, #actions, #wardrobe'),
+    ...document.querySelectorAll<HTMLElement>('#journal, #alerts, #profile, #hall-floor, #show-map, #actions, #wardrobe, #work-progress'),
   ]
   let player: ReturnType<typeof spawn> | undefined
   let hovered: string | undefined
@@ -312,17 +312,21 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
   }
 
   const marker = byId('action-marker')
-  function markAction(goal: Goal | null) {
+  const progress = byId('work-progress')
+  const game = byId('game')
+  function markAction(goal: Goal | null, feet?: Point) {
     if (!goal || !('target' in goal)) {
       marker.hidden = true
       return
     }
     let point: Point | undefined
+    let animalGround: number | undefined
     if (typeof goal.target === 'string') {
       const figure = figures.get(goal.target)
       if (figure?.exposed) {
         const { x, y, z } = figure.root.position
         point = town.project(x, y, z)
+        animalGround = point.y
       }
     } else {
       point = town.actionPoint(goal.target)
@@ -330,6 +334,7 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
       if (point) {
         for (const { body } of bodies.values()) {
           if (body.x === x && body.z === z) {
+            animalGround = point.y
             point = town.project(x, town.height(x, z, 0) + (body.kind === 'bear' ? 0.62 : 0.39), z)
             break
           }
@@ -339,7 +344,15 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
     marker.hidden = !point
     if (!point) return
     marker.classList.toggle('working', goal.working)
-    marker.style.transform = 'translate(' + Math.round(point.x) + 'px,' + Math.round(point.y + 9 * town.zoom) + 'px)'
+    let y = point.y + 9 * town.zoom
+    const inFront = feet && Math.abs(point.x - feet.x) < 12 * town.zoom + 10
+    const clearance = animalGround ?? (inFront ? point.y : undefined)
+    const baseline = feet && Math.max(feet.y, clearance ?? feet.y)
+    if (baseline !== undefined) {
+      y = Math.min(y, baseline + 8)
+    }
+    marker.style.transform = 'translate(' + Math.round(point.x) + 'px,' + Math.round(y) + 'px)'
+    return baseline
   }
 
   function draw(dt: number, time: number, hover: Tile | null, goal: Goal | null) {
@@ -367,7 +380,12 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
     const animating = town.render(dt, time, pos, acting ? null : hover, acting ? null : goal, player.actor)
     follow(pos, player.root.rotation.y, town.defaultGroundDiagonal)
     for (const figure of figures.values()) figure.project(time, pos)
-    markAction(goal)
+    const feet = !progress.hidden && progress.parentElement === game ? town.project(pos.x, pos.y, pos.z) : undefined
+    const baseline = markAction(goal, feet)
+    if (feet) {
+      progress.style.left = Math.round(feet.x) + 'px'
+      progress.style.top = Math.round(baseline ?? feet.y) + 'px'
+    }
     obstacles = panels
       .filter((node) => node.offsetHeight > 0)
       .map((node) => node.getBoundingClientRect())

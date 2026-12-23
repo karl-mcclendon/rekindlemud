@@ -128,9 +128,7 @@
 #work-progress {
   position: absolute;
   pointer-events: none;
-  left: 50%;
-  bottom: 28%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 22px);
   font: 600 14px/1.4 var(--serif);
   color: var(--cream);
   text-align: center;

@@ -1379,6 +1379,11 @@ def check_harvest(browser, folder, password):
             expect(progress).to_be_visible()
             expect(progress).to_have_text("Chopping wood")
             if hit == 2:
+                bar = progress.bounding_box()
+                diamond = marker.bounding_box()
+                assert abs(bar["x"] + bar["width"] / 2 - x) <= 1
+                assert 20 <= bar["y"] - (y + 50) <= 24, bar
+                assert diamond["y"] + diamond["height"] < bar["y"]
                 page.screenshot(path=OUTPUT / "desktop-chopping.png")
             if hit < 3:
                 assert player.state["inventory"]["logs"] == 0
