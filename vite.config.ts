@@ -2,9 +2,13 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
 const server = 'http://127.0.0.1:4000'
+const publicOrigin = process.env.REKINDLEMUD_PUBLIC_ORIGIN
 
 export default defineConfig({
   root: 'web',
+  define: {
+    'import.meta.env.PUBLIC_ORIGIN': JSON.stringify(publicOrigin ? new URL(publicOrigin).origin : ''),
+  },
   plugins: [{
     name: 'license-files',
     apply: 'build',

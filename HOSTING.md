@@ -22,7 +22,9 @@ run the binary without arguments. Keep the socket in a private directory.
 The server refuses to start if the required save is missing.
 
 Visit <http://127.0.0.1:4000> and create an account and character.
-For remote play, point a DNS record at your host. Allow inbound TCP 80
+For remote play, point a DNS record at your host. Build with
+`REKINDLEMUD_PUBLIC_ORIGIN=https://game.example.org make web` using your
+own domain so link previews use absolute URLs. Allow inbound TCP 80
 and 443 and use a reverse proxy that terminates HTTPS, preserves the Host
 header and forwards WebSocket upgrades. For example, in a Caddyfile use
 

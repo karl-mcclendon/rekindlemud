@@ -8,6 +8,7 @@ import base64
 import hashlib
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -46,13 +47,17 @@ def check_http(url, root):
     assert get(url, "/healthz") == b""
     page = get(url, "/").decode()
     assert "<title>RekindleMUD</title>" in page
+    origin = os.environ.get("REKINDLEMUD_PUBLIC_ORIGIN", "").rstrip("/")
+    assert f'property="og:url" content="{origin}/"' in page
+    assert f'property="og:image" content="{origin}/north-bridge.jpg"' in page
+    assert 'rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"' in page
     assets = set(re.findall(r'(?:src|href)="(/[^"]+)"', page))
     for suffix in (".js", ".css"):
         assert any(path.startswith("/assets/") and path.endswith(suffix) for path in assets)
     assets.remove("/admin")
     get(url, "/admin", 401)
     get(url, "/api/audit", 401)
-    for path in assets | {"/admin.js", "/admin.css", "/goods.svg"}:
+    for path in assets | {"/admin.js", "/admin.css", "/goods.svg", "/north-bridge.jpg"}:
         assert get(url, path) == (root / "dist" / path[1:]).read_bytes() != b"", path
     assert b"Tokio Contributors" in get(url, "/server-licenses.txt")
     for name in ("LICENSE", "NOTICE"):
