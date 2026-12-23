@@ -8,7 +8,7 @@ main { width: min(1320px,100%); margin: auto; border: 1px solid #8b7550; border-
 header, form, footer { display: flex; align-items: center; gap: 16px; padding: 20px 24px }
 p, h1 { margin: 0; font: 600 24px/1.3 Cinzel, Georgia, serif }
 p { color: var(--gold); font-size: 12px; letter-spacing: .09em; margin-bottom: 3px }
-a { margin-left: auto; color: var(--gold); text-underline-offset: 4px }
+#close-admin { margin-left: auto; width: 26px; height: 26px; padding: 0; font-size: 20px; line-height: 1 }
 [role=tablist] { display: flex; gap: 6px; padding-inline: 24px }
 [role=tab] { height: 38px; padding-inline: 20px; background: transparent; border-color: transparent; color: #cec5af }
 [role=tab][aria-selected=true] { color: var(--ink); background: #070d1045; border-color: var(--line); border-top: 2px solid var(--gold); border-bottom-color: transparent; position: relative; top: 1px }
@@ -18,7 +18,7 @@ label:first-child { flex: 1 }
 input,select,button { height: 35px; min-width: 0; color: var(--ink); font: 14px Tahoma, sans-serif; border: 1px solid #87775688; border-radius: 0; background: #101617; padding: 0 10px }
 button { background: #292c28; color: var(--gold); padding: 0 16px; cursor: pointer }
 button:disabled { opacity: .45; cursor: default }
-button:enabled:hover, a:hover { color: #ffe4b1 }
+button:enabled:hover { color: #ffe4b1 }
 :focus-visible { outline: 1px solid var(--gold); outline-offset: 2px }
 table { border-collapse: collapse; table-layout: fixed; width: 100% }
 th,td { padding: 11px 10px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere }

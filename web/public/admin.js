@@ -5,6 +5,8 @@ const submit = remove.querySelector('[type=submit]')
 const failure = remove.querySelector('output')
 let selected
 
+document.querySelector('#close-admin').addEventListener('click', () => window.close())
+
 async function post(route, data, signal) {
   const response = await fetch('/api/' + route, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

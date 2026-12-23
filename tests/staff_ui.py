@@ -48,6 +48,12 @@ def check_staff(browser, output):
             capture(page, "roster")
             with page.expect_popup() as opened:
                 page.locator("#admin-link").click()
+            admin = opened.value
+            with admin.expect_event("close"):
+                admin.get_by_role("button", name="Close administration").click()
+            expect(page.locator("#slots")).to_be_visible()
+            with page.expect_popup() as opened:
+                page.locator("#admin-link").click()
             audit = opened.value
             expect(audit.locator("tbody tr")).to_have_count(1)
             page.bring_to_front()
