@@ -16,9 +16,9 @@ function grove(kind) {
   const shapes = new Shapes()
   const scene = new Group()
   resetSeed(tree.x, tree.z, 713)
-  const parts = shapes.instances(() => prop(shapes, kind, tree.x, tree.z))
+  const plant = shapes.plant(() => prop(shapes, kind, tree.x, tree.z))
   shapes.finish(scene)
-  wood.registerPlant(tree, parts)
+  wood.registerPlant(tree, plant)
   wood.bindWind()
   function solid() {
     const parts = []

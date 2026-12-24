@@ -7,7 +7,7 @@ import type { Actor, Tile } from '../protocol.ts'
 import type { MapObject, WorldMap } from '../world.ts'
 import { ShapeBatch, shapePosition } from './batch.ts'
 import { canopy, type Tree } from './canopy.ts'
-import { wear, type Instance } from './geometry.ts'
+import { wear, type Instance, type Plant } from './geometry.ts'
 import type { Projection } from './projection.ts'
 import { cutHeight } from './props.ts'
 
@@ -136,9 +136,9 @@ export function woodcutting(map: WorldMap, view: Projection) {
   const transitions = new Map<Tree, ReturnType<typeof transition>>()
 
   let highestBase = -Infinity
-  function registerPlant(object: MapObject, parts: Instance[]) {
+  function registerPlant(object: MapObject, { parts, roots }: Plant) {
     const base = heightAt(map, object.x, object.z)
-    const plant = { object, parts, base }
+    const plant = { object, parts, roots, base }
     plants.push(plant)
     if (object.kind === 'bush') return
     highestBase = Math.max(highestBase, base)
@@ -201,6 +201,17 @@ export function woodcutting(map: WorldMap, view: Projection) {
   ray.ray.direction.set(-0.5, -Math.SQRT1_2, -0.5)
   const probe = new T.Mesh<T.BufferGeometry, T.Material | T.Material[]>(undefined, material)
   const hits: T.Intersection[] = []
+  function intersect(part: Instance, sway: boolean, original?: T.Matrix4) {
+    const { mesh, index } = part
+    if (!mesh.castShadow) return
+    probe.geometry = mesh.primitive
+    probe.material = mesh.material
+    if (original) probe.matrixWorld.copy(original)
+    else mesh.getMatrixAt(index, probe.matrixWorld)
+    if (sway) wind.bendPart(probe.matrixWorld, part)
+    probe.raycast(ray, hits)
+  }
+
   function treeAt(px: number, py: number) {
     if (!trees.size) return
     const floor = view.groundAt(px, py)
@@ -216,16 +227,8 @@ export function woodcutting(map: WorldMap, view: Projection) {
         if (!tree || cut.has(tree) || !tree.parts[0].mesh.parent?.visible) continue
         hits.length = 0
         const growing = transitions.get(tree)
-        for (let i = 0; i < tree.parts.length; i++) {
-          const { mesh, index } = tree.parts[i]
-          if (!mesh.castShadow) continue
-          probe.geometry = mesh.primitive
-          probe.material = mesh.material
-          if (growing) probe.matrixWorld.copy(growing.original[i])
-          else mesh.getMatrixAt(index, probe.matrixWorld)
-          wind.bendPart(probe.matrixWorld, tree.parts[i])
-          probe.raycast(ray, hits)
-        }
+        for (const root of tree.roots) intersect(root, false)
+        for (let i = 0; i < tree.parts.length; i++) intersect(tree.parts[i], true, growing?.original[i])
         for (const hit of hits) {
           if (hit.distance < nearest) {
             best = tree.object

@@ -23,14 +23,16 @@ export function controls(
   const travel = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
   const pointers = new Set<number>()
   let pointer: Point | null = null
-  let down: Point | null = null
+  type Selection = ReturnType<typeof inspect>
+  type Press = Selection & { time: number; repeated: boolean }
+  let down: Press | null = null
   let right = false
   let lock = false
   let shift = false
   let navigating = false
   let nextStep = 0
   let wakeUntil = 0
-  let pending: { perform: (run: boolean) => void; point: Point; timer: number } | undefined
+  let pending: { selection: Selection; perform: (run: boolean) => void; timer?: number; until?: number } | undefined
 
   const point = (e: MouseEvent) => ({ x: e.clientX, y: e.clientY })
   const wake = () => {
@@ -76,20 +78,33 @@ export function controls(
     const villager = resident?.kind === 'villager' ? resident : undefined
     const hit = villager ? null : town.hit(p.x, p.y)
     const target = villager || hit?.stairs ? undefined : actions.target(p, hit, resident)
-    return { villager, hit, target }
+    return { point: p, villager, hit, target }
   }
-  function click(p: Point, run: boolean) {
-    if (actions.placing) return actions.placeAt(p)
+  function matches(first: Selection, second: Selection) {
+    const a = first.target
+    const b = second.target
+    if (second.villager || second.hit?.stairs) return false
+    if (!b) {
+      if (second.hit?.building) return !a && first.hit?.building === second.hit.building
+      return Math.hypot(second.point.x - first.point.x, second.point.y - first.point.y) <= 16
+    }
+    if (!a) return false
+    if (a.kind === 'self' || b.kind === 'self') return a.kind === b.kind
+    if (a.kind === 'hunt' || a.kind === 'skin') return 'id' in b.tile && a.tile.id === b.tile.id && a.kind === b.kind
+    return a.kind === b.kind && a.tile.x === b.tile.x && a.tile.z === b.tile.z
+  }
+  function click(selection: Press, run: boolean, released: number) {
     const first = pending
     cancelClick()
-    if (first && Math.hypot(p.x - first.point.x, p.y - first.point.y) <= 16) {
+    if (first && (first.until === undefined || selection.repeated || selection.time <= first.until) &&
+        matches(first.selection, selection)) {
       pointer = null
       return first.perform(run)
     }
-    const { villager, hit, target } = inspect(p)
-    if (actions.swinging && (target?.kind === 'tree' || target?.kind === 'mountain' || target?.kind === 'skin')) return
+    const { villager, hit, target } = selection
+    if (actions.swinging && (target?.kind === 'tree' || target?.kind === 'mountain')) return
     if (villager) return talk(villager.id)
-    if (target && target.kind !== 'axe' && target.kind !== 'tree' && target.kind !== 'skin' && target.kind !== 'mountain' && target.kind !== 'self')
+    if (target && (target.kind === 'shear' || target.kind === 'site' || target.kind === 'take' || target.kind === 'recover'))
       return actions.activate(target, run)
     if (hit?.stairs) return send({ type: 'stairs', run })
     const building = hit?.building
@@ -102,9 +117,13 @@ export function controls(
       if (hit) send({ type: 'move', ...hit.tile, run })
       return
     }
+    if (target?.kind === 'hunt' || target?.kind === 'skin') {
+      pending = { selection, perform, until: released + 500 }
+      return
+    }
     const timer = window.setTimeout(() => {
       pending = undefined
-      if (modal() || target?.kind === 'self' || target?.kind === 'mountain' || target?.kind === 'skin') return
+      if (modal() || target?.kind === 'self' || target?.kind === 'mountain') return
       if (target?.kind === 'axe') return send({ type: 'find', ...target.tile, run })
       if (!hit) return
       if (!building) return send({ type: 'move', ...hit.tile, run })
@@ -114,7 +133,7 @@ export function controls(
       const { x, z } = open && building !== town.room ? building : hit.tile
       send({ type: 'move', x, z, run })
     }, 400)
-    pending = { perform, point: p, timer }
+    pending = { selection, perform, timer }
   }
   function update(time: number) {
     if (modal()) {
@@ -254,6 +273,8 @@ export function controls(
         lock = true
         halt.hidden = false
         down = null
+      } else if (event.button === 0 && down) {
+        down.repeated = event.detail >= 2
       }
     },
     { signal }
@@ -285,8 +306,12 @@ export function controls(
         cancelClick()
         return actions.cancel()
       }
-      down = event.button === 0 && !following() ? point(event) : null
-      if (down && !actions.placing) actions.press(down)
+      down = event.button === 0 && !following()
+        ? { ...inspect(point(event)), time: event.timeStamp, repeated: false } : null
+      if (down) {
+        clearTimeout(pending?.timer)
+        if (!actions.placing) actions.press(down.target)
+      }
     },
     { signal }
   )
@@ -295,7 +320,7 @@ export function controls(
     (event) => {
       if (event.pointerType !== 'touch' && !keys.size) pointer = point(event)
       if (down && pointers.has(event.pointerId)) {
-        actions.drag(down, point(event))
+        actions.drag(down.point, point(event))
         if (actions.dragging) cancelClick()
       }
       wake()
@@ -315,15 +340,13 @@ export function controls(
       const start = down
       down = null
       pointers.delete(event.pointerId)
-      if (start && actions.release(point(event), event.shiftKey)) return
-      if (
-        event.button === 0 &&
-        start &&
-        !following() &&
-        Math.hypot(event.clientX - start.x, event.clientY - start.y) < 12
-      ) {
-        click(point(event), event.shiftKey)
-      }
+      if (!start) return
+      const end = point(event)
+      if (actions.release(end, event.shiftKey)) return
+      if (event.button !== 0 || following() || Math.hypot(end.x - start.point.x, end.y - start.point.y) >= 12)
+        return cancelClick()
+      if (actions.placing) return actions.placeAt(end)
+      click(start, event.shiftKey, event.timeStamp)
     },
     { signal }
   )

@@ -3,6 +3,7 @@
 # ///
 
 from pathlib import Path
+import json
 import secrets
 import shutil
 import tempfile
@@ -69,13 +70,19 @@ def journey(player):
 
     player.enter(create=True)
     assert item("axes") == item("knife") == 1
-    key("c")
+    mouse.click(720, 450)
+    mouse.click(720, 450, delay=550)
+    expect(page.locator("#wardrobe")).to_be_visible()
     player.capture("starter-tools")
     player.activate("Equip copper axe")
     player.wait(lambda: me().get("axe"), "equipped the axe")
     key("Escape")
-    for _ in range(45):
-        target(790, 470, "Tree", 2)
+    for attempt in range(45):
+        if attempt == 0:
+            target(790, 470, "Tree")
+            mouse.click(790, 440)
+        else:
+            target(790, 470, "Tree", 2)
         player.wait(lambda: me().get("swing"), "starts chopping")
         player.wait(lambda: not me().get("swing"), "finishes one chop")
         if item("logs") == 3:
@@ -94,8 +101,25 @@ def journey(player):
     player.wait(lambda: me()["gear"].get("weapon") == "spear", "equipped a crafted spear")
     assert item("axes") == 1 and not me().get("axe")
     key("Escape")
-    target(720, 600, "Deer")
+    sent = []
+    def record(raw):
+        sent.append(json.loads(raw)["type"])
+
+    socket = player.sockets[-1]
+    socket.on("framesent", record)
+    target(727, 642, "Deer · Double-click to attack")
+    page.wait_for_timeout(600)
+    assert "attack" not in sent and "move" not in sent, sent
+    mouse.move(765, 600)
+    expect(tip).to_be_hidden()
+    mouse.move(753, 600)
+    expect(tip).to_contain_text("Deer · Double-click to attack")
+    mouse.down()
+    mouse.move(764, 600)
+    mouse.up()
+    mouse.click(765, 600)
     expect(page.locator("#action-marker.working")).to_be_visible()
+    assert sent.count("attack") == 1 and "move" not in sent, sent
     player.wait(lambda: player.state["corpses"], "killed the deer")
     assert not item("hide") and not item("meat")
     key("c")
@@ -105,9 +129,19 @@ def journey(player):
     key("Escape")
     for attempt in range(30):
         x, z = player.position(player.name)
-        target(720 + (z - x) * 35, 484 + (44 - x - z) * 35, "Skin deer", 2)
+        cx, cy = 720 + (z - x) * 35, 484 + (44 - x - z) * 35
+        if attempt == 0:
+            target(cx, cy, "Skin deer")
+            page.wait_for_timeout(600)
+            assert "skin" not in sent, sent
+            mouse.click(cx - 10, cy)
+            mouse.click(cx + 10, cy)
+        else:
+            target(cx, cy, "Skin deer", 2)
         player.wait(lambda: player.state["activity"], "starts skinning")
         if attempt == 0:
+            socket.remove_listener("framesent", record)
+            assert sent.count("skin") == 1, sent
             page.wait_for_timeout(800)
             player.capture("skinning")
         player.wait(lambda: not player.state["activity"], "finishes one cut")
@@ -128,19 +162,25 @@ def journey(player):
     page.locator("#recipes [data-recipe=armor]").click()
     expect(submit).to_be_disabled()
     key("Escape")
-    target(790, 530, "Sheep · Attack")
+    target(790, 530, "Sheep · Double-click to attack", 2)
     player.wait(lambda: player.state["corpses"], "killed the unshorn sheep")
     assert not item("wool")
     key("i")
     player.activate("Equip copper skinning knife")
     player.wait(lambda: me()["gear"].get("weapon") == "knife", "equipped the blade")
     key("Escape")
+    target(790, 540, "Skin sheep")
+    page.wait_for_timeout(550)
+    mouse.down(click_count=2)
+    mouse.up(click_count=2)
     for _ in range(30):
-        target(790, 540, "Skin sheep", 2)
         player.wait(lambda: player.state["activity"], "started skinning the sheep")
+        page.wait_for_timeout(1800)
+        mouse.click(790, 540)
         player.wait(lambda: not player.state["activity"], "finished skinning attempt")
         if item("wool"):
             break
+        mouse.click(790, 540)
     assert item("wool") == 2 and item("meat") == 4 and item("hide") == hides
     player.command("talk n4")
     player.activate("Trade")

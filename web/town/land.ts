@@ -6,7 +6,7 @@ import { fenceLinks } from '../fence-links.ts'
 import { terrainSurface } from '../terrain.ts'
 import { footprint, hasDoor, isSite, isTree, localTile, objectCells, terrainColors, type WorldMap, type Ground, type MapObject } from '../world.ts'
 import { ShapeBatch } from './batch.ts'
-import { Shapes, rand, random, pick, resetSeed, TAU, tint, type Instance } from './geometry.ts'
+import { Shapes, rand, random, pick, resetSeed, TAU, tint, type Plant } from './geometry.ts'
 import { bridges, type Pier } from './bridges.ts'
 import { ashlar } from './hall-craft.ts'
 import { mosaic } from './mosaic.ts'
@@ -290,7 +290,7 @@ export function landscape(
   map: WorldMap,
   addHouse?: (building: MapObject) => void,
   registerObstruction?: (building: MapObject, tree: T.Group) => void,
-  registerPlant?: (plant: MapObject, parts: Instance[]) => void,
+  registerPlant?: (object: MapObject, plant: Plant) => void,
   addWater?: (map: WorldMap, ground: Surface, group: T.Group, spans: ReadonlySet<number>, piers: Pier[]) => void,
   registerResource?: RegisterResource
 ) {
@@ -370,12 +370,12 @@ export function landscape(
         const tree = new T.Group()
         const shapes = new Shapes(height)
         resetSeed(x, z, 713)
-        const parts = shapes.instances(() => shapes.upright(x, z, () => prop(shapes, kind, x, z)))
+        const plant = shapes.plant(() => shapes.upright(x, z, () => prop(shapes, kind, x, z)))
         shapes.finish(tree)
         const blocked = nearby.filter(building => obstructs(tree, building, heightAt(map, building.x, building.z)))
         if (blocked.length) {
           group.add(tree)
-          registerPlant?.(object, parts)
+          registerPlant?.(object, plant)
           for (const building of blocked) registerObstruction(building, tree)
           continue
         }
@@ -386,7 +386,7 @@ export function landscape(
         else if (kind === 'corn') g.local(x, 0, z, (facing ?? 0) * Math.PI / 2, () => corn(g))
         else if (kind === 'stonehead') g.local(x, 0, z, (facing ?? 0) * Math.PI / 2, () => stoneHead(g))
         else if (isSite(kind)) workshop(g, kind, x, z, facing, registerResource)
-        else if (registerPlant && (isTree(kind) || kind === 'bush')) registerPlant(object, g.instances(() => prop(g, kind, x, z)))
+        else if (registerPlant && (isTree(kind) || kind === 'bush')) registerPlant(object, g.plant(() => prop(g, kind, x, z)))
         else if (!village(g, kind, x, z, facing, fences)) prop(g, kind, x, z)
       }
       if (draped.has(kind)) draw()

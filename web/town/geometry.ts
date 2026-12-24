@@ -204,6 +204,7 @@ const wet = materials(weather(positionWorld, float(1)))
 
 export type Point = [number, number, number]
 export type Instance = { mesh: ShapeBatch; index: number }
+export type Plant = { parts: Instance[]; roots: Instance[] }
 export type Section = { instances: Instance[]; start: number; end: number; surface?: T.Mesh }
 
 type Batch = {
@@ -242,6 +243,7 @@ export class Shapes {
   private flames: T.Mesh[] = []
   private batches = new Map<number, Batch>()
   private owner?: Instance[]
+  private roots?: Instance[]
   private sections: Section[] = []
   private faces: number[] = []
   private colors: number[] = []
@@ -330,6 +332,14 @@ export class Shapes {
     return parts
   }
 
+  plant(draw: () => void): Plant {
+    const roots: Instance[] = []
+    this.roots = roots
+    const parts = this.instances(draw)
+    this.roots = undefined
+    return { parts, roots }
+  }
+
   section(draw: () => void) {
     const start = this.faces.length
     const instances = this.instances(draw)
@@ -340,7 +350,7 @@ export class Shapes {
 
   fixed(draw: () => void) {
     const owner = this.owner
-    this.owner = undefined
+    this.owner = this.roots
     draw()
     this.owner = owner
   }

@@ -1,3 +1,4 @@
+import { residentPicker } from './picking'
 import { byId, element } from './dom'
 import { impact, pickstrike, woodstrike } from './audio'
 import { actorFigure } from './figures/actor'
@@ -159,6 +160,7 @@ function spawn(actor: Actor, self: boolean, town: Town, returning: boolean) {
 
   return {
     root,
+    animal: figure.animal,
     setInView,
     arrive,
     travel,
@@ -269,29 +271,9 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
     }
   }
 
-  function corpseAt(point: Point) {
-    if (town.room) return
-    let nearest: Corpse | undefined
-    let best = 1
-    for (const { body, figure } of bodies.values()) {
-      if (!figure.root.visible) continue
-      const { x, y, z } = figure.root.position
-      const bear = body.kind === 'bear'
-      const center = town.project(x, y + (bear ? 0.52 : 0.32), z)
-      const angle = figure.root.rotation.y
-      const tip = town.project(x + Math.sin(angle), y + (bear ? 0.52 : 0.32), z + Math.cos(angle))
-      const ax = (tip.x - center.x) / town.zoom
-      const ay = (tip.y - center.y) / town.zoom
-      const dx = (point.x - center.x) / town.zoom
-      const dy = (point.y - center.y) / town.zoom
-      const along = Math.max(bear ? -0.66 : -0.5, Math.min(1.1, (dx * ax + dy * ay) / (ax * ax + ay * ay)))
-      const score = ((dx - along * ax) ** 2 + (dy - along * ay) ** 2) / (bear ? 23 : 17) ** 2
-      if (score < best) {
-        best = score
-        nearest = body
-      }
-    }
-    return nearest
+  const pick = residentPicker(town, figures, bodies)
+  function residentAt(point: Point) {
+    if (!town.room) return pick(point, innerWidth, innerHeight)
   }
 
   function sync(me: string, { changed, removed }: ActorChanges, targets: ActorChanges, added?: Actor[]) {
@@ -393,26 +375,6 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
     return moving || animating
   }
 
-  function residentAt(point: Point) {
-    if (town.room) return
-    let nearest: Actor | undefined
-    let best = 1
-    for (const { actor, exposed, position } of figures.values()) {
-      if (!actor.kind || !exposed) continue
-      const dx = (point.x - position.x) / town.zoom
-      const dy = (point.y - position.y) / town.zoom
-      const score = actor.kind === 'villager'
-        ? (dx / 14) ** 2 + ((dy - 36) / 34) ** 2
-        : actor.kind === 'sheep' ? (dx / 23) ** 2 + ((dy - 47) / 18) ** 2
-        : (dx / (actor.kind === 'bear' ? 30 : 24)) ** 2 + ((dy - 42) / 24) ** 2
-      if (score < best) {
-        best = score
-        nearest = actor
-      }
-    }
-    return nearest
-  }
-
   function center() {
     if (!player) return { x: innerWidth / 2, y: innerHeight / 2 }
     const { x, y, z } = player.root.position
@@ -426,7 +388,6 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
     reset: () => player?.travel.reset(player.actor),
     draw,
     residentAt,
-    corpseAt,
     syncBodies,
     obscured: (rect: Bounds) => overlapsPanel(obstacles, rect),
     hoverVillager(id?: string) { hovered = id },

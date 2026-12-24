@@ -4,10 +4,10 @@ import type { MapObject } from '../world.ts'
 import { gust, gustShader } from './air.ts'
 import { restVertex, shapePosition, shapeVertex, type ShapeBatch } from './batch.ts'
 import { foliageMotion } from './foliage-motion.ts'
-import { treeWear, type Instance } from './geometry.ts'
+import { treeWear, type Instance, type Plant } from './geometry.ts'
 import { cutHeight } from './props.ts'
 
-export type Tree = { object: MapObject; parts: Instance[]; base: number }
+export type Tree = Plant & { object: MapObject; base: number }
 
 const bend = wgslFn<[T.Node, T.Node, T.Node]>(`
   fn swayTree(pos: vec3f, root: vec4f, clock: f32) -> vec3f {

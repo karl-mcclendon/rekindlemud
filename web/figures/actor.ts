@@ -26,6 +26,7 @@ export function actorFigure(actor: Model, self: boolean, height?: Height) {
   const phase = (index * 3.8197) % 10
   return {
     root: figure.root,
+    animal: 'model' in figure ? figure.model : undefined,
     dispose: figure.dispose,
     setShorn: 'setShorn' in figure ? figure.setShorn : undefined,
     appear: 'appear' in figure ? figure.appear : undefined,

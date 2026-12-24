@@ -213,7 +213,7 @@ second account for multiplayer.
 | Place a campfire | Select a kit in the backpack, then click open ground beside you. Escape or right-click cancels placement |
 | Gather | Click wheat to reap it. Equip sheep shears and click a sheep to shear it |
 | Mine | Equip a pickaxe and double-click a mountain |
-| Hunt | Click a deer, bear or sheep. Unequip shears before hunting sheep. Move to break off the attack |
+| Hunt | Double-click a deer, bear or sheep. Unequip shears before hunting sheep. Move to break off the attack |
 | Skin | Equip a skinning knife, axe or sword and double-click the carcass |
 | Trade | Speak to a trader, then select Trade in the journal |
 | Share items | Open the backpack and choose Give or Drop |

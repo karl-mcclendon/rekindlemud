@@ -162,7 +162,7 @@ function play(
     if (resizeTimer) reportViewport()
     if (action.type === 'stop') actors.stop()
     if (action.type === 'move' || action.type === 'teleport' || action.type === 'door' || action.type === 'stairs' ||
-        action.type === 'attack' || action.type === 'shear' || action.type === 'gather' || action.type === 'craft' ||
+        action.type === 'attack' || action.type === 'skin' || action.type === 'shear' || action.type === 'gather' || action.type === 'craft' ||
         action.type === 'recover' || action.type === 'take' || action.type === 'place' ||
         action.type === 'pickup' || action.type === 'chop' || action.type === 'find' || action.type === 'source' ||
         (action.type === 'command' && /^\/?(recall|rec|talk|open|close|door|stairs|up|down|find axe|pickup|take|get|chop|hunt|attack|craft|place)\b/i.test(action.text)))

@@ -97,7 +97,8 @@ export function interactions(
     if (!me?.swing) send({ type: 'chop', x, z, run })
   }
 
-  function target(p: Point, hit: ReturnType<Town['hit']>, animal?: Actor): Target | undefined {
+  function target(p: Point, hit: ReturnType<Town['hit']>, animal?: Actor | Corpse): Target | undefined {
+    if (animal && 'animal' in animal) return inView(animal) ? { kind: 'skin', tile: animal } : undefined
     if (animal?.kind === 'sheep' && me?.gear.weapon === 'shears') return { kind: 'shear', tile: animal }
     if (animal) return { kind: 'hunt', tile: animal }
     const item = !town.room && town.axeAt(p.x, p.y)
@@ -108,8 +109,6 @@ export function interactions(
       const pile = world.drops.find(d => same(d, loot))
       if (pile) return { kind: 'take', tile: loot, title: 'Take ' + goods[pile.item].name + ' × ' + pile.count }
     }
-    const body = actors.corpseAt(p)
-    if (body && inView(body)) return { kind: 'skin', tile: body }
     if (onAvatar(actors, town, p)) return { kind: 'self' }
     const site = town.siteAt(p)
     if (site && inView(site)) return { kind: 'site', tile: site }
@@ -128,9 +127,13 @@ export function interactions(
     else if (target.kind === 'self') pack.toggle()
     else if (target.kind === 'take') send({ type: 'take', x: target.tile.x, z: target.tile.z })
     else if (target.kind === 'recover') send({ type: 'recover' })
-    else if (target.kind === 'skin') send({ type: 'skin', id: target.tile.id })
+    else if (target.kind === 'skin') {
+      if (!me?.swing && world?.corpses.some(body => body.id === target.tile.id)) send({ type: 'skin', id: target.tile.id })
+    }
     else if (target.kind === 'shear') send({ type: 'shear', id: target.tile.id })
-    else if (target.kind === 'hunt') send({ type: 'attack', id: target.tile.id })
+    else if (target.kind === 'hunt') {
+      if (world?.actors.has(target.tile.id)) send({ type: 'attack', id: target.tile.id })
+    }
     else if (target.kind === 'mountain') send({ type: 'gather', x: target.tile.x, z: target.tile.z })
     else if (target.kind === 'site') {
       const { kind, x, z } = target.tile
@@ -155,7 +158,7 @@ export function interactions(
     const text = target?.kind === 'axe' ? goods.axes.name
       : target?.kind === 'self' ? me?.name
       : target?.kind === 'shear' ? target.tile.vitals?.shorn ? 'Sheep · Already shorn' : 'Sheep · Shear'
-      : target?.kind === 'hunt' ? target.tile.name + (target.tile.kind === 'sheep' ? ' · Attack · Equip shears to shear' : ' · Attack')
+      : target?.kind === 'hunt' ? target.tile.name + ' · Double-click to attack' + (target.tile.kind === 'sheep' ? ' · Equip shears to shear' : '')
       : target?.kind === 'skin' ? 'Skin ' + target.tile.kind + ' · Double-click'
       : target?.kind === 'mountain' ? 'Mine copper · Double-click'
       : target?.kind === 'site' ? siteHint(target.tile)
@@ -181,9 +184,8 @@ export function interactions(
     tip.style.transform = 'translate(' + Math.round(left) + 'px,' + Math.round(top) + 'px)'
   }
 
-  function press(p: Point) {
-    const item = town.room ? undefined : town.axeAt(p.x, p.y)
-    grabbed = item && inView(item) ? item : undefined
+  function press(target?: Target) {
+    grabbed = target?.kind === 'axe' ? target.tile : undefined
   }
 
   function drag(start: Point, p: Point) {

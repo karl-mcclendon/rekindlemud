@@ -302,5 +302,5 @@ export function wildlife(kind: 'deer' | 'bear' | 'sheep', index: number, height?
     shadow.geometry.dispose()
     shadow.material.dispose()
   }
-  return { root, update, dispose, setShorn, appear }
+  return { root, model, update, dispose, setShorn, appear }
 }
