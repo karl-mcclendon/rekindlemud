@@ -30,7 +30,31 @@ export function message(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.'
 }
 
+function bindFullscreen() {
+  if (!document.fullscreenEnabled) return
+  const button = byId<HTMLButtonElement>('fullscreen')
+  const error = byId('fullscreen-error')
+  function update() {
+    error.textContent = ''
+    if (document.fullscreenElement) button.replaceChildren(icon('fullscreen-exit'), 'Exit fullscreen')
+    else button.replaceChildren(icon('fullscreen-enter'), 'Enter fullscreen')
+  }
+  button.onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      error.textContent = 'Could not change fullscreen mode.'
+    }
+  }
+  document.addEventListener('fullscreenchange', update)
+  settings.addEventListener('close', () => { error.textContent = '' })
+  update()
+  button.hidden = false
+}
+
 export function bindDialogs() {
+  bindFullscreen()
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-guide]')) {
     button.onclick = () => toggle(guide)
   }
