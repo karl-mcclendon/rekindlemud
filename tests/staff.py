@@ -179,7 +179,8 @@ async def check(folder, path):
         staff = await enter(url, cookie, character=new_id)
         for value in range(1, 36):
             await edit(staff, new_id, "Dexterity", value)
-        await staff.close()
+        api(url, "leave", {"id": new_id}, cookie)
+        await closed(staff, 1000)
         first = api(url, "audit", cookie=cookie)[0]
         assert len(first["events"]) == 50 and first["more"]
         last = first["events"][-1]["id"]
