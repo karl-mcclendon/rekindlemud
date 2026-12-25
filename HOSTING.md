@@ -103,65 +103,26 @@ export REKINDLEMUD_DATA="$PWD/saves/restored"
 sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" 'PRAGMA user_version'
 ```
 
-Start at the step matching the reported version and continue in order.
-For version 4, skip directly to validation.
+Run the migration command on the copy. It applies all pending steps
+from versions 1, 2 or 3 in one transaction. Normal startup requires
+the current schema.
 
-#### Manual leather armor save upgrade
-
-For version 1, prepare the existing durability data on the copy first.
-Version 1 has no material or wear history. Its vests start as intact
-deer leather with 35 durability.
-
-```sh
-sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" <<'SQL'
-BEGIN IMMEDIATE;
-.read migrations/002_durability.sql
-PRAGMA user_version=2;
-COMMIT;
-SQL
-```
-
-For version 2, run the following in one session. The temporary table
-holds equipped vests while the equipment slots change. Leather bundles
-split by treatment in both inventory and graves. Cuirasses retain their
-material, item identifier suffix and current and maximum durability.
-
-```sh
-sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" <<'SQL'
-PRAGMA foreign_keys=ON;
-BEGIN IMMEDIATE;
-.read tools/leather-save.sql
-.read migrations/003_equipment.sql
-INSERT INTO equipment SELECT * FROM previous_vests;
-DROP TABLE previous_vests;
-PRAGMA user_version=3;
-COMMIT;
-SQL
-```
-
-For version 3, including saves just converted above, assign
-[Flawless quality](docs/craftsmanship.md) (100%) to unscored hides,
-leather and armor. This preserves base protection, wear, quantities
-and equipment IDs. The script leaves existing scores unchanged.
-The server does not assign missing scores at startup.
-
-```sh
-sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" <<'SQL'
-BEGIN IMMEDIATE;
-.read tools/craftsmanship-save.sql
-COMMIT;
-SQL
-```
-
-#### Validation and bank migration
+- Version 1 vests have no material or wear history. They start as intact
+  deer leather with 35 durability.
+- The [equipment conversion](tools/leather-save.sql) splits leather by
+  treatment and moves worn vests to the torso slot. Existing material,
+  item identifiers and wear are preserved.
+- The [craftsmanship conversion](tools/craftsmanship-save.sql) assigns
+  [Flawless quality](docs/craftsmanship.md) (100%) to unscored hides,
+  leather and armor. Existing scores are preserved.
 
 ```sh
 target/release/rekindlemud --migrate-save
 sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" 'PRAGMA user_version'
 ```
 
-The command upgrades version 3 to 4 and validates all characters, banks
-and database integrity in one transaction. At version 4 it only validates.
+The command validates all characters, banks and database integrity before
+committing. At version 4 it only validates.
 Verify the reported version is 4. Existing accounts start with empty boxes
 and zero bank balances. Existing coins stay in each character’s purse.
 Compare purse balances and counts per character and location against the

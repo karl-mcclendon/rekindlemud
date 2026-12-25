@@ -5,8 +5,15 @@ use rusqlite::Connection;
 const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/001_initial.sql"),
     include_str!("../../migrations/002_durability.sql"),
-    include_str!("../../migrations/003_equipment.sql"),
-    include_str!("../../migrations/004_banking.sql"),
+    concat!(
+        include_str!("../../tools/leather-save.sql"),
+        include_str!("../../migrations/003_equipment.sql"),
+        "INSERT INTO equipment SELECT * FROM previous_vests; DROP TABLE previous_vests;",
+    ),
+    concat!(
+        include_str!("../../tools/craftsmanship-save.sql"),
+        include_str!("../../migrations/004_banking.sql"),
+    ),
 ];
 
 fn version(db: &Connection) -> Result<usize> {
@@ -99,7 +106,7 @@ pub(super) fn open(db: &Connection, mode: SaveMode) -> Result<()> {
     } else {
         ensure!(
             current == MIGRATIONS.len(),
-            "Incompatible save schema: follow the manual save upgrade in HOSTING.md before starting"
+            "Incompatible save schema: run --migrate-save before starting"
         );
         validate(db)
     }
@@ -114,7 +121,14 @@ mod tests {
     };
 
     #[test]
-    fn manual_conversion_preserves_pack_worn_items_and_graves() -> Result<()> {
+    fn upgrade_preserves_pack_worn_items_and_graves() -> Result<()> {
+        for source in 1..=3 {
+            upgrade_from(source)?;
+        }
+        Ok(())
+    }
+
+    fn upgrade_from(source: usize) -> Result<()> {
         let db = Connection::open_in_memory()?;
         db.execute_batch(MIGRATIONS[0])?;
         db.execute_batch("
@@ -127,29 +141,24 @@ mod tests {
             INSERT INTO graves VALUES(1,2,3,0);
             INSERT INTO grave_items VALUES(1,'shield',2),(1,'armor',1),(1,'hide',1);
         ")?;
+        for step in 2..=source {
+            db.execute_batch(MIGRATIONS[step - 1])?;
+            db.pragma_update(None, "user_version", step)?;
+        }
+        if source >= 2 {
+            db.execute_batch(
+                "UPDATE equipment SET piece=json_set(piece, '$.condition.current', 12)
+                 WHERE slot IN ('armor','torso');",
+            )?;
+        }
+        if source == 3 {
+            db.execute_batch(
+                "UPDATE grave_items SET lots=json_set(lots, '$[0].material.quality_thirds', 360)
+                 WHERE item='leather_cuirass';",
+            )?;
+        }
         assert!(open(&db, SaveMode::Local).is_err());
-        assert_eq!(version(&db)?, 1);
-        assert!(open(&db, SaveMode::Migrate).is_err());
-        assert_eq!(version(&db)?, 1);
-        db.execute_batch("BEGIN IMMEDIATE")?;
-        db.execute_batch(MIGRATIONS[1])?;
-        db.execute_batch("PRAGMA user_version=2")?;
-        db.execute_batch(include_str!("../../tools/leather-save.sql"))?;
-        db.execute_batch(MIGRATIONS[2])?;
-        db.execute_batch(
-            "INSERT INTO equipment SELECT * FROM previous_vests;
-            DROP TABLE previous_vests;
-            PRAGMA user_version=3;
-            UPDATE equipment SET piece=json_set(piece, '$.condition.current', 12) WHERE slot='torso';",
-        )?;
-        let score_materials = include_str!("../../tools/craftsmanship-save.sql");
-        db.execute_batch(score_materials)?;
-        db.execute_batch(
-            "UPDATE grave_items SET lots=json_set(lots, '$[0].material.quality_thirds', 360)
-             WHERE item='leather_cuirass';",
-        )?;
-        db.execute_batch(score_materials)?;
-        db.execute_batch("COMMIT")?;
+        assert_eq!(version(&db)?, source);
         open(&db, SaveMode::Migrate)?;
         open(&db, SaveMode::Local)?;
         let mut c = characters::load(&db, 1)?;
@@ -164,7 +173,10 @@ mod tests {
         assert_eq!(deer.quality_thirds, 300);
         let worn = c.gear.armor[0].as_ref().unwrap();
         assert_eq!(worn.material, Some(deer));
-        assert_eq!(worn.condition.unwrap().current, 12);
+        assert_eq!(
+            worn.condition.unwrap().current,
+            if source == 1 { 35 } else { 12 }
+        );
         assert_eq!(worn.protection(), 8);
         assert_eq!(c.gear.weapon.as_ref().unwrap().item(), "knife");
         assert_eq!(c.gear.clothes.garments().next().unwrap().1, "shirt:0");
@@ -173,7 +185,9 @@ mod tests {
         assert_eq!(grave["shield"][0].condition.unwrap().max, 20);
         assert_eq!(grave["leather_cuirass"][0].condition.unwrap().max, 35);
         let mut scored = deer;
-        scored.quality_thirds = 360;
+        if source == 3 {
+            scored.quality_thirds = 360;
+        }
         assert_eq!(grave["leather_cuirass"][0].material, Some(scored));
         assert_eq!(c.grave.as_ref().unwrap().coins, 0);
         assert_eq!(banks::load(&db, 1)?, Default::default());

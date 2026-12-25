@@ -409,8 +409,8 @@ sign back in.
   worker commits affected characters together and writes only positions
   for movement checkpoints. Before starting with an older save, stop
   the server and follow the [schema 4 upgrade](HOSTING.md#save-upgrade-for-banking)
-  on a copy. Complete any manual equipment conversion before running
-  `--migrate-save`. Local builds use `target/debug/rekindlemud`.
+  on a copy. The `--migrate-save` command includes the equipment
+  conversion. Local builds use `target/debug/rekindlemud`.
   Use one server per save directory. `REKINDLEMUD_LISTEN` defaults to
   `127.0.0.1:4000`.
 - The server saves movement every 30 seconds for characters that moved.
