@@ -13,6 +13,8 @@ pub(crate) mod items;
 pub use items::{Equipment, Lot, Material};
 mod market;
 mod population;
+mod progression;
+pub use progression::{Mode, SKILL_CAP, STAT_CAP, Training};
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -125,7 +127,7 @@ pub struct Character {
     pub tile: Tile,
     pub stats: Stats,
     pub tenths: BTreeMap<String, u16>,
-    pub practice: gathering::Practice,
+    pub training: Training,
     pub inventory: Inventory,
     pub gear: Box<Equipment>,
     pub coins: u32,
@@ -150,7 +152,7 @@ impl Character {
                 dex: 10,
             },
             tenths: BTreeMap::new(),
-            practice: gathering::Practice::default(),
+            training: Training::new(),
             inventory: Inventory::starter(),
             gear: Box::new(Equipment {
                 clothes: look.into(),
@@ -289,6 +291,10 @@ pub enum Input {
         z: i16,
         open: bool,
         run: bool,
+    },
+    Training {
+        field: String,
+        mode: Mode,
     },
     Targets,
     AddCoins {
@@ -667,6 +673,7 @@ impl World {
                     self.plan(conn, Plan::default());
                 }
             }
+            Input::Training { field, mode } => self.set_training(conn, field, mode),
             Input::Targets => self.gm_targets(conn),
             Input::AddCoins { target, amount } => self.gm_add_coins(conn, target, amount),
             Input::Teleport { x, z } => self.gm_teleport(conn, Tile::new(x, z)),

@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
         include_str!("../../tools/craftsmanship-save.sql"),
         include_str!("../../migrations/004_banking.sql"),
     ),
+    include_str!("../../migrations/005_progression.sql"),
 ];
 
 fn version(db: &Connection) -> Result<usize> {
@@ -34,7 +35,7 @@ fn structure(db: &Connection) -> Result<()> {
         "SELECT a.id,a.role,a.email,a.password,a.session,a.expires,c.id,c.owner,c.slot,c.name,c.name_key,
          c.map,c.x,c.z,c.floor,c.str,c.int,c.dex,c.hp,c.stamina,c.coins,
          l.figure,l.skin,l.style,l.hair,l.facial_hair,l.glasses,l.hood,l.shirt,l.pants,l.boots,l.cloak,
-         s.skill,s.tenths,s.practice,i.item,i.quantity,i.lots,e.slot,e.item,e.piece,g.x,g.z,g.floor,g.coins,b.item,b.quantity,b.lots
+         c.training,s.skill,s.tenths,i.item,i.quantity,i.lots,e.slot,e.item,e.piece,g.x,g.z,g.floor,g.coins,b.item,b.quantity,b.lots
          FROM accounts a JOIN characters c ON c.owner=a.id
          JOIN character_appearance l ON l.character_id=c.id JOIN character_skills s ON s.character_id=c.id
          JOIN inventory i ON i.character_id=c.id JOIN equipment e ON e.character_id=c.id
@@ -102,6 +103,26 @@ pub(super) fn open(db: &Connection, mode: SaveMode) -> Result<()> {
         "Incompatible save schema: version {current} is newer than this server"
     );
     if mode == SaveMode::Migrate {
+        let mut query = db.prepare(
+            "SELECT c.id, c.str+c.dex+c.int AS stats, coalesce(sum(s.tenths),0) AS skills
+             FROM characters c LEFT JOIN character_skills s ON c.id=s.character_id
+             GROUP BY c.id HAVING stats > ? OR skills > ? ORDER BY c.id",
+        )?;
+        let invalid = query
+            .query_map([crate::world::STAT_CAP, crate::world::SKILL_CAP], |row| {
+                Ok(format!(
+                    "character {} (stats {}, skills {:.1})",
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)? as f64 / 10.0
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        ensure!(
+            invalid.is_empty(),
+            "Over progression caps: {}",
+            invalid.join(", ")
+        );
         apply(db, &MIGRATIONS[current..], current)
     } else {
         ensure!(
@@ -234,6 +255,53 @@ mod tests {
         for mode in [SaveMode::Local, SaveMode::Migrate] {
             assert!(open(&db, mode).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn manual_upgrade_reports_caps_before_removing_practice() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        for (i, sql) in MIGRATIONS[..4].iter().enumerate() {
+            db.execute_batch(sql)?;
+            db.pragma_update(None, "user_version", i + 1)?;
+        }
+        db.execute_batch(
+            "
+            INSERT INTO accounts(email,password,expires) VALUES('a@b.org','hash',0);
+            INSERT INTO characters VALUES(1,1,0,'Ash','ash','Meadow',4,5,0,100,100,26,80,90,12);
+            INSERT INTO character_appearance VALUES(1,0,0,0,0,0,0,0,0,0,0,0);
+            INSERT INTO character_skills VALUES(1,'Mining',451,19);",
+        )?;
+        assert!(
+            open(&db, SaveMode::Migrate)
+                .unwrap_err()
+                .to_string()
+                .contains("character 1 (stats 226")
+        );
+        assert_eq!(version(&db)?, 4);
+        db.execute("UPDATE characters SET dex=25", [])?;
+        for skill in &crate::world::SKILLS[..7] {
+            db.execute("INSERT INTO character_skills VALUES(1,?,1000,0)", [skill])?;
+        }
+        assert!(
+            open(&db, SaveMode::Migrate)
+                .unwrap_err()
+                .to_string()
+                .contains("skills 745.1")
+        );
+        assert_eq!(
+            db.query_row(
+                "SELECT practice FROM character_skills WHERE skill='Mining'",
+                [],
+                |r| r.get::<_, i32>(0)
+            )?,
+            19
+        );
+        db.execute("DELETE FROM character_skills WHERE skill='Cooking'", [])?;
+        open(&db, SaveMode::Migrate)?;
+        let c = characters::load(&db, 1)?;
+        assert_eq!(c.tenths["Mining"], 451);
+        assert!(c.training.is_empty());
         Ok(())
     }
 

@@ -76,7 +76,7 @@ def journey(player):
         submit.click()
         player.wait(lambda: item(product) == quantity, "made " + product)
 
-    player.enter(create=True)
+    player.enter(create=False)
     assert item("axes") == item("knife") == 1
     mouse.click(720, 450)
     mouse.click(720, 450, delay=550)
@@ -322,8 +322,8 @@ def journey(player):
     expect(crafting.locator("#craft-toggle")).to_be_hidden()
     expect(crafting.locator("#craft-mix")).to_be_hidden()
     expect(rows.locator("[data-ingredient=hardened_leather]")).to_contain_text(leather)
-    expect(preview).to_contain_text("Poor deer hardened leather helm · 24%")
-    expect(preview).to_contain_text("3 armor")
+    expect(preview).to_contain_text("Good deer hardened leather helm · 56%")
+    expect(preview).to_contain_text("7 armor")
     expect(submit).to_have_text("One")
     expect(submit).to_be_enabled()
     expect(rows.locator(".batch")).to_be_disabled()
@@ -355,6 +355,24 @@ def journey(player):
         assert value > 0, skill
         expect(page.get_by_role("progressbar", name=skill, exact=True)).to_have_js_property("value", value)
 
+    expect(page.locator("#skills select")).to_have_count(17)
+    expect(page.locator("#stats select")).to_have_count(3)
+    expect(page.locator("#skill-total")).to_have_text(f"{sum(player.state['skills'].values()):.1f} / 720")
+    expect(page.locator("#stat-total")).to_have_text(f"{sum(player.state['stats'].values())} / 225")
+    page.get_by_role("combobox", name="Mining advancement").select_option("lock")
+    page.get_by_role("combobox", name="Strength advancement").select_option("lower")
+    player.wait(lambda: player.state["training"] == {"Mining": "lock", "Strength": "lower"}, "set advancement")
+    last = page.get_by_role("combobox", name="Weaving advancement")
+    expect(last).to_be_in_viewport(ratio=0.99)
+    player.capture("training")
+    page.set_viewport_size({"width": 1024, "height": 640})
+    last.press("l")
+    player.wait(lambda: player.state["training"].get("Weaving") == "lock", "locked Weaving by keyboard")
+    expect(last).to_be_focused()
+    expect(last).to_be_in_viewport(ratio=0.99)
+    player.capture("training-compact")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.locator("#details-tab").focus()
     key("i")
     expect(page.locator("#inventory-pane")).to_be_visible()
     key("i")
@@ -502,6 +520,7 @@ def mixed_grades(browser, folder):
         return dict(key=f"{item}#{species}-30-{units}-{int(hardened)}-{3 * quality}", count=count, material=material)
 
     with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
+        db.execute("INSERT INTO character_skills SELECT id,'Leatherworking',700 FROM characters")
         db.execute("UPDATE inventory SET lots=json_set(lots, '$[0].condition.current', 20) WHERE item='axes'")
         plain = [leather("deer", 24, 2, 40), leather("deer", 36, 8, 65), leather("bear", 36, 1, 65)]
         db.executemany("INSERT INTO inventory(character_id,item,quantity,lots) SELECT id,?,?,? FROM characters", [
@@ -571,14 +590,26 @@ if __name__ == "__main__":
         folder = Path(directory)
         world, path = workshop(folder)
         channel = "chrome" if CHROME.exists() or shutil.which("google-chrome") else None
+        password = secrets.token_urlsafe(18)
+        browser = automation.chromium.launch(channel=channel)
         with serve(folder, path) as url:
-            browser = automation.chromium.launch(channel=channel)
+            novice = Hunter(browser, url, "Eira", password, world=world)
+            novice.enter(create=True)
+            novice.page.keyboard.press("k")
+            novice.page.locator("[data-recipe=hardened_helm]").click()
+            expect(novice.page.locator("#craft-skill")).to_contain_text("Requires 45 Leatherworking")
+            novice.close()
+        with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
+            db.executemany("INSERT INTO character_skills SELECT id,?,? FROM characters", [
+                ("Carpentry", 300), ("Cooking", 450), ("Tanning", 800), ("Spinning", 450), ("Leatherworking", 800),
+            ])
+        with serve(folder, path) as url:
             try:
                 with tempfile.TemporaryDirectory() as isolated:
                     banking(browser, Path(isolated))
                 with tempfile.TemporaryDirectory() as isolated:
                     mixed_grades(browser, Path(isolated))
-                player = Hunter(browser, url, "Eira", secrets.token_urlsafe(18), world=world)
+                player = Hunter(browser, url, "Eira", password, world=world)
                 try:
                     journey(player)
                     recover_belongings(player)

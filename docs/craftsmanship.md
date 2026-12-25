@@ -39,9 +39,11 @@ durability and material identity stay fixed. Any species can reach 200%.
 
 ## From animal to armor
 
-Start with 100% potential. Each worker applies their own skill before
-earning practice for the action. A low score produces a usable item.
-The chance of successfully gathering a hide is a separate roll.
+Start with 100% potential. On success, each worker applies their skill
+before the advancement roll. Gathering failures leave the carcass intact.
+Crafting failures consume materials and produce nothing. The table shows
+quality at each skill level, independent of recipe requirements and the
+training ceilings of available activities.
 
 | Stage | Skill 0 | Skill 50 | Skill 90 | Skill 100 |
 | --- | ---: | ---: | ---: | ---: |

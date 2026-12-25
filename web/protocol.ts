@@ -56,6 +56,8 @@ export type Actor = Position &
     strike?: number
   }
 
+export type TrainingMode = 'raise' | 'lower' | 'lock'
+type Training = Partial<Record<string, TrainingMode>>
 export type Stats = { str: number; int: number; dex: number }
 
 type Snapshot = {
@@ -63,6 +65,7 @@ type Snapshot = {
   tick: number
   me: string
   actors: Actor[]
+  training: Training
   stats: Stats
   skills: Record<string, number>
   area: string
@@ -99,6 +102,7 @@ export type Delta = {
   moves?: [id: string, x: number, z: number, floor: number, dx: number, dz: number, step_ms: number, running: boolean][]
   hands?: [id: string, axe: boolean, swing: Swing | null][]
   effects?: [id: string, gear: Gear, vitals: Vitals | null, strike: number][]
+  training?: Training
   stats?: Stats
   skills?: Record<string, number>
   vitals?: Vitals
@@ -181,6 +185,7 @@ export function applyFrame(state: State | undefined, frame: Snapshot | Delta) {
   if (frame.coins !== undefined) state.coins = frame.coins
   if (frame.axes) state.axes = updateTiles(state.axes, frame.axes)
   if (frame.stumps) state.stumps = updateTiles(state.stumps, frame.stumps)
+  if (frame.training) state.training = frame.training
   if (frame.skills) state.skills = frame.skills
   if (frame.stats) state.stats = frame.stats
   if (frame.vitals) state.vitals = frame.vitals
@@ -221,6 +226,7 @@ export type Message = { type: 'targets'; targets: Target[] } | { type: 'station'
   | { type: 'world'; world: WorldMap } | { type: 'world'; cached: true } | Snapshot | Delta | Line
 
 export type Action =
+  | { type: 'training'; field: string; mode: TrainingMode }
   | { type: 'bank'; revision: number; action: BankTransfer }
   | { type: 'closebank' }
   | { type: 'targets' }

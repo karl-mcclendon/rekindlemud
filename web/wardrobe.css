@@ -282,7 +282,8 @@
 #wardrobe .primary:disabled { opacity: 1; border-color: var(--rule); color: #bcb6a6; filter: none; background: #201f1b; box-shadow: var(--inset-shadow) }
 #details-pane {
   display: grid;
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto auto auto 1fr;
+  padding-top: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
   outline-offset: -2px;
@@ -292,16 +293,36 @@
   grid-template-columns: repeat(3, 1fr);
   align-items: center;
   text-align: center;
-  padding-block: 15px;
+  padding-block: 6px;
   color: var(--muted);
   font-size: 12px;
 }
+#wardrobe #details-pane select {
+  width: 65px;
+  height: 21px;
+  padding: 0 2px;
+  margin: 0 auto;
+  color: var(--cream);
+  background-color: #141a1a;
+  border-color: var(--rule);
+  font-size: 12px;
+  cursor: pointer;
+}
+#wardrobe #details-pane select:has([value="lower"]:checked) { color: #eba987 }
+#wardrobe #details-pane select:has([value="lock"]:checked) { color: var(--gold) }
+#wardrobe #details-pane select:hover { border-color: var(--gold) }
+#wardrobe #stats select { margin-top: 3px }
+#wardrobe #skills select { height: 19px; outline-offset: -1px }
+#details-pane h3 span { color: var(--cream); letter-spacing: normal }
 #stats span + span { border-left: 1px solid var(--rule) }
 #stats b { display: block; margin-top: 2px; color: var(--cream); font: 19px/1.15 var(--mono) }
 #skills {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-auto-rows: minmax(21px, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-auto-rows: minmax(20px, 1fr);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a78c5d #151719;
   column-gap: 10px;
   font-size: 13px;
   padding-right: 5px;

@@ -84,7 +84,7 @@ fn equipment(db: &Connection, c: &mut Character) -> Result<()> {
 pub(super) fn load(db: &Connection, id: i64) -> Result<Character> {
     let look = appearance(db, id)?;
     let mut query = db.prepare_cached(
-        "SELECT slot,name,name_key,map,x,z,floor,str,int,dex,hp,stamina,coins FROM characters WHERE id=?"
+        "SELECT slot,name,name_key,map,x,z,floor,str,int,dex,hp,stamina,coins,training FROM characters WHERE id=?"
     )?;
     let mut rows = query.query([id])?;
     let r = rows.next()?.context("Missing character")?;
@@ -111,7 +111,7 @@ pub(super) fn load(db: &Connection, id: i64) -> Result<Character> {
         gear: Default::default(),
         inventory: inventory(db, id, "inventory")?,
         tenths: BTreeMap::new(),
-        practice: Default::default(),
+        training: serde_json::from_str(r.get_ref("training")?.as_str()?)?,
         grave: None,
         bank: Default::default(),
     };
@@ -125,27 +125,21 @@ pub(super) fn load(db: &Connection, id: i64) -> Result<Character> {
             || !c.gear.clothes.garments().any(|(slot, _)| slot == "boots"),
         "Duplicate footwear for character {id}"
     );
-    let mut skills = db.prepare_cached(
-        "SELECT skill,tenths,practice FROM character_skills WHERE character_id=?",
-    )?;
+    let mut skills =
+        db.prepare_cached("SELECT skill,tenths FROM character_skills WHERE character_id=?")?;
     let mut rows = skills.query([id])?;
     while let Some(row) = rows.next()? {
         let skill: String = row.get(0)?;
         let rank: u16 = row.get(1)?;
-        let practice: u8 = row.get(2)?;
         ensure!(
-            SKILLS.contains(&skill.as_str()) && rank <= 1000 && practice < 20,
+            SKILLS.contains(&skill.as_str()) && rank <= 1000,
             "Invalid skill {skill}"
         );
-        if practice > 0 {
-            *c.practice
-                .counter(&skill)
-                .context("Invalid practice skill")? = practice;
-        }
         if rank > 0 {
             c.tenths.insert(skill, rank);
         }
     }
+    ensure!(c.valid_training(), "Invalid progression for character {id}");
     if let Some((tile, coins)) = db
         .prepare_cached("SELECT x,z,floor,coins FROM graves WHERE character_id=?")?
         .query_row([id], |r| Ok((tile(r)?, r.get(3)?)))
@@ -285,36 +279,35 @@ fn save_equipment(db: &Connection, c: &Character) -> Result<()> {
 }
 
 fn save_skills(db: &Connection, c: &Character) -> Result<()> {
-    let mut skills: BTreeMap<_, _> = c
-        .tenths
-        .iter()
-        .map(|(skill, n)| (skill.as_str(), (*n, 0)))
-        .collect();
-    for (skill, n) in c.practice.counters() {
-        if n > 0 {
-            skills.entry(skill).or_default().1 = n;
-        }
-    }
     sync_rows(
         db,
         c.id,
-        ("character_skills", "skill", "tenths,practice"),
-        skills,
-        |r| Ok((r.get(1)?, r.get(2)?)),
-        |skill, (rank, practice)| {
+        ("character_skills", "skill", "tenths"),
+        c.tenths
+            .iter()
+            .map(|(name, &rank)| (name.as_str(), rank))
+            .collect(),
+        |r| r.get(1),
+        |skill, rank| {
             db.prepare_cached(
-            "INSERT INTO character_skills(character_id,skill,tenths,practice) VALUES (?,?,?,?)
-             ON CONFLICT(character_id,skill) DO UPDATE SET tenths=excluded.tenths,practice=excluded.practice"
-        )?.execute(params![c.id,skill,rank,practice])?;
+                "INSERT INTO character_skills(character_id,skill,tenths) VALUES (?,?,?)
+             ON CONFLICT(character_id,skill) DO UPDATE SET tenths=excluded.tenths",
+            )?
+            .execute(params![c.id, skill, rank])?;
             Ok(())
         },
     )
 }
 
 pub(super) fn save(db: &Connection, c: &Character) -> Result<()> {
+    ensure!(
+        c.valid_training(),
+        "Invalid progression for character {}",
+        c.id
+    );
     let updated = db.prepare_cached(
-        "UPDATE characters SET map=?,x=?,z=?,floor=?,str=?,int=?,dex=?,hp=?,stamina=?,coins=? WHERE id=?"
-    )?.execute(params![c.map,c.tile.x,c.tile.z,c.tile.floor,c.stats.str,c.stats.int,c.stats.dex,c.hp,c.stamina,c.coins,c.id])?;
+        "UPDATE characters SET map=?,x=?,z=?,floor=?,str=?,int=?,dex=?,hp=?,stamina=?,coins=?,training=? WHERE id=?"
+    )?.execute(params![c.map,c.tile.x,c.tile.z,c.tile.floor,c.stats.str,c.stats.int,c.stats.dex,c.hp,c.stamina,c.coins,serde_json::to_string(&c.training)?,c.id])?;
     ensure!(updated == 1, "Missing character {}", c.id);
     super::banks::save(db, c)?;
     save_skills(db, c)?;

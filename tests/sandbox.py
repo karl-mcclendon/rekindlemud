@@ -76,7 +76,10 @@ async def harvest(socket, verb, item, minimum, **args):
         assert 0 <= gained <= 2
         if not gained:
             assert state["inventory"] == before["inventory"]
-            assert state["skills"] == before["skills"]
+            skill = {"logs": "Lumberjacking", "ore": "Mining", "hide": "Skinning"}[item]
+            old = before["skills"][skill]
+            allowed = (old, round(old + 0.1, 1)) if old < 20 else (old,)
+            assert state["skills"][skill] in allowed
         if state["inventory"].get(item, 0) >= start + minimum:
             return state
     raise AssertionError((verb, args))
@@ -93,7 +96,7 @@ async def craft(socket, *items):
             for key, n in recipe["inputs"].items() if key in ("hide", "leather", "hardened_leather")
         }
         state = await exchange(socket, "craft", changes, item=item, materials=materials)
-        assert state["skills"][recipe["skill"]] > previous, item
+        assert state["skills"][recipe["skill"]] == previous >= recipe["ceiling"], item
         assert not state.get("activity")
 
 
@@ -112,6 +115,12 @@ async def workshop(folder):
     path = write_world(folder, world)
     with serve(folder, path) as url:
         token = register(url, 0)
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
+        skills = {skill: max(r["ceiling"] for r in RECIPES.values() if r["skill"] == skill)
+                  for skill in {r["skill"] for r in RECIPES.values()}}
+        db.executemany("INSERT INTO character_skills SELECT id,?,? FROM characters",
+                       [(skill, rank * 10) for skill, rank in skills.items()])
+    with serve(folder, path) as url:
         player = await enter(url, token, world)
         await until(player)
 
@@ -154,7 +163,7 @@ async def workshop(folder):
             assert actor(state)["strike"] and not state["hunting"]
             assert target in player.last_update["slain"]
             assert all(a["id"] != target for a in state["actors"])
-            assert all(state["skills"][skill] > 0 for skill in ("Melee", "Tactics"))
+            assert all(0 <= state["skills"][skill] <= (index + 1) * 0.2 for skill in ("Melee", "Tactics"))
             assert "Hunting" not in state["skills"]
             if index == 0:
                 assert state["skills"]["Skinning"] == 0
@@ -265,6 +274,7 @@ async def armor(folder):
 
     with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
         character_id, = db.execute("UPDATE characters SET str=20 RETURNING id").fetchone()
+        db.execute("INSERT INTO character_skills VALUES (?, 'Leatherworking', 900)", (character_id,))
         plain = [leather("deer", 24, 2, 40), leather("deer", 36, 13, 65), leather("bear", 36, 1, 65)]
         db.executemany("INSERT INTO inventory(character_id,item,quantity,lots) VALUES (?,?,?,?)", [
             (character_id, "leather", 16, json.dumps(plain)),
@@ -280,7 +290,7 @@ async def armor(folder):
         await rejected(player, "craft", item="leather_cuirass", materials={common: 2, bear: 1})
         made = await exchange(player, "craft", {"leather": -3, "thread": -2, "leather_cuirass": 1},
                               item="leather_cuirass", materials={common: 2, fine: 1})
-        assert made["lots"]["leather_cuirass"][0]["material"]["quality_thirds"] == 72
+        assert made["lots"]["leather_cuirass"][0]["material"]["quality_thirds"] == 145
         assert made["lots"]["leather_cuirass"][0]["condition"] == {"current": 28, "max": 28}
         kit = {
             "torso": "leather_cuirass", "head": "leather_helm", "neck": "leather_gorget",
@@ -503,8 +513,8 @@ async def market(folder):
     with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
         db.execute("PRAGMA foreign_keys=ON")
         character_id, = db.execute("UPDATE characters SET map=?, x=18, z=20 RETURNING id", (world["name"],)).fetchone()
-        db.executemany("INSERT INTO character_skills (character_id, skill, tenths, practice) VALUES (?, ?, ?, ?)", [
-            (character_id, "Healing", 15, 0), (character_id, "Carpentry", 45, 0), (character_id, "Mining", 0, 19),
+        db.executemany("INSERT INTO character_skills VALUES (?, ?, ?)", [
+            (character_id, "Healing", 15), (character_id, "Carpentry", 300),
         ])
         db.execute("INSERT INTO inventory(character_id,item,quantity) VALUES (?, 'logs', 4)", (character_id,))
         piece = {"key":"axes#" + "a"*32, "count":1, "condition":{"current":39, "max":40}}
@@ -519,8 +529,12 @@ async def market(folder):
         assert state["vitals"]["hp"] == state["stamina"] == 100
         await rejected(player, "craft", item="boards")
         await craft(player, "spear")
-        assert player.game_state["skills"]["Carpentry"] == 5
-        assert player.game_state["stats"] == dict(state["stats"], int=11)
+        assert player.game_state["skills"]["Carpentry"] == 30
+        assert player.game_state["stats"] == state["stats"]
+        await action(player, "training", field="Mining", mode="lock")
+        await until(player, lambda f: f["training"] == {"Mining": "lock"})
+        await action(player, "training", field="Dexterity", mode="lower")
+        await until(player, lambda f: f["training"].get("Dexterity") == "lower")
         print("A saved character retained equipped and spare axes, logs, skill and position and could craft.")
         ids = {a["name"]: a["id"] for a in state["actors"]}
         trader = ids["Cal the Trader"]
@@ -550,14 +564,14 @@ async def market(folder):
         assert gift["coins"] == 0 and paid["coins"] == bought["coins"]
     await asyncio.gather(closed(player, 1001), closed(witness, 1001))
     with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db:
-        trained = db.execute("SELECT skill, tenths, practice FROM character_skills WHERE character_id=?", (character_id,))
-        assert set(trained) == {("Healing", 15, 0), ("Carpentry", 50, 0), ("Mining", 0, 19)}
+        trained = db.execute("SELECT skill, tenths FROM character_skills WHERE character_id=?", (character_id,))
+        assert set(trained) == {("Healing", 15), ("Carpentry", 300)}
         row = db.execute("SELECT int, coins FROM characters WHERE id=?", (character_id,)).fetchone()
-        assert row == (11, paid["coins"])
+        assert row == (10, paid["coins"])
     with serve(folder, path) as url:
         player = await enter(url, token, world)
         restored = await until(player)
-        for key in ("coins", "inventory", "skills", "stats"):
+        for key in ("coins", "inventory", "skills", "stats", "training"):
             assert restored[key] == paid[key], key
         print("A trader paid for supplies and crafts. Prices, range, private balances and restart verified.")
     await closed(player, 1001)

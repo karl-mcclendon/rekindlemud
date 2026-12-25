@@ -293,7 +293,7 @@ function play(
         actors.plan(message.next_step)
         input.wake()
       }
-      if (me !== previous || message.type === 'state' || message.inventory || message.lots || message.worn || message.stats || message.skills ||
+      if (me !== previous || message.type === 'state' || message.inventory || message.lots || message.worn || message.stats || message.skills || message.training ||
           message.vitals || message.stamina !== undefined || message.activity !== undefined || message.grave !== undefined || message.hunting !== undefined) {
         ui.update(state, me)
         input.wake()

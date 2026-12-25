@@ -38,9 +38,16 @@ struct Recipe {
     #[serde(default)]
     sources: Vec<String>,
     skill: String,
+    minimum: u16,
+    ceiling: u16,
 }
 
 impl Recipe {
+    fn success_percent(&self, rank: u16) -> u16 {
+        let progress = rank.saturating_sub(10 * self.minimum);
+        50 + (5 * progress / (self.ceiling - self.minimum)).min(50)
+    }
+
     fn accepts(&self, kind: &str) -> bool {
         if self.sources.is_empty() {
             self.station == kind
@@ -525,6 +532,7 @@ pub(super) struct Order {
     materials: Mix,
     current: u32,
     total: u32,
+    failed: u32,
 }
 
 impl Order {
@@ -580,32 +588,9 @@ impl Character {
         self.tenths.get(skill).copied().unwrap_or(0)
     }
 
-    pub(super) fn train(&mut self, skill: &str) {
-        let gain = 5 - (self.skill(skill) / 250).min(4);
-        self.advance_skill(skill, gain);
-    }
-
     pub(super) fn work_ticks(&self, skill: &str) -> u64 {
         let speed = self.skill(skill) / 100 + u16::from(self.stats.int.saturating_sub(10)) / 5;
         24 - u64::from(speed.min(14))
-    }
-
-    pub(super) fn advance_skill(&mut self, skill: &str, gain: u16) {
-        let value = self.tenths.entry(skill.into()).or_default();
-        let old = *value;
-        *value = (*value + gain).min(1000);
-        if *value / 50 > old / 50 {
-            let stat = match skill {
-                "Lumberjacking" | "Mining" | "Smelting" | "Melee" | "Blacksmithing" => {
-                    &mut self.stats.str
-                }
-                "Farming" | "Skinning" | "Tactics" | "Spinning" | "Weaving" => &mut self.stats.dex,
-                _ => &mut self.stats.int,
-            };
-            if *stat < 100 {
-                *stat += 1
-            }
-        }
     }
 }
 
@@ -735,6 +720,13 @@ impl World {
         else {
             return self.line(conn, "error", "Unknown recipe.");
         };
+        if self.players[&conn].character.skill(&r.skill) < r.minimum * 10 {
+            return self.line(
+                conn,
+                "error",
+                format!("Requires {} {}.", r.minimum, r.skill),
+            );
+        }
         let (materials, limit) = match r.plan(&self.players[&conn].character.inventory, selected) {
             Ok(plan) => plan,
             Err(error) => return self.line(conn, "error", error),
@@ -765,6 +757,7 @@ impl World {
                         materials,
                         current: 1,
                         total,
+                        failed: 0,
                     }),
                 }),
                 ..Plan::default()
@@ -772,11 +765,19 @@ impl World {
         );
     }
 
-    pub(super) fn workshop(&mut self, conn: u64, job: Job) {
+    pub(super) fn workshop(&mut self, conn: u64, job: Job, mut draw: impl FnMut(u32) -> u32) {
         let Job { target, work } = job;
         let (item, count, skill, label) = match work {
             Work::Craft(order) => {
                 let r = &CATALOG.recipes[order.recipe];
+                if self.players[&conn].character.skill(&r.skill) < r.minimum * 10 {
+                    self.plan(conn, Plan::default());
+                    return self.line(
+                        conn,
+                        "error",
+                        format!("Requires {} {}.", r.minimum, r.skill),
+                    );
+                }
                 if r.station != "field"
                     && !self.station_in_reach(self.players[&conn].position(), target, r)
                 {
@@ -834,8 +835,13 @@ impl World {
             return;
         }
         let mut output = None;
+        let mut success = true;
+        let mut ceiling = 35;
         if let Work::Craft(order) = work {
-            for (input, &qty) in &CATALOG.recipes[order.recipe].inputs {
+            let recipe = &CATALOG.recipes[order.recipe];
+            ceiling = recipe.ceiling;
+            success = draw(100) < u32::from(recipe.success_percent(p.character.skill(skill)));
+            for (input, &qty) in &recipe.inputs {
                 if items::graded(input) {
                     for (key, n) in order.materials.quantities(input) {
                         assert!(p.character.inventory.remove(&key, n));
@@ -856,6 +862,7 @@ impl World {
                 }
             }
         } else if let Work::Shear(i) = work {
+            ceiling = 50;
             self.residents[i].fleece_at = self.now + 30_000 / TICK_MS;
             self.actors_changed = true;
         } else {
@@ -866,13 +873,17 @@ impl World {
                 .push_back((self.now + 30_000 / TICK_MS, target));
         }
         let c = &mut p.character;
-        c.inventory.produce(item, count, output);
-        c.train(skill);
+        if success {
+            c.inventory.produce(item, count, output);
+        }
+        c.train(skill, ceiling, success, draw);
         p.needs_state = true;
         let rank = f32::from(c.skill(skill)) / 10.;
         p.save = true;
-        let mut produced = count;
+        let mut produced = u64::from(count);
+        let mut failed = 0;
         if let Work::Craft(mut order) = work {
+            order.failed += u32::from(!success);
             if order.current < order.total {
                 let Some(mix) = order.next_mix(&c.inventory) else {
                     self.plan(conn, Plan::default());
@@ -896,17 +907,20 @@ impl World {
                 });
                 return;
             }
-            produced *= order.total;
+            failed = order.failed;
+            produced *= u64::from(order.total - failed);
         }
         self.plan(conn, Plan::default());
-        self.line(
-            conn,
-            "system",
-            format!(
-                "{} × {produced} added to your backpack. {skill} {rank:.1}",
-                name(item)
-            ),
-        );
+        let outcome = if produced == 0 {
+            format!("{} × 0. {failed} failed. Materials consumed.", name(item))
+        } else {
+            let mut report = format!("{} × {produced} added to your backpack.", name(item));
+            if failed > 0 {
+                report.push_str(&format!(" {failed} failed."));
+            }
+            report
+        };
+        self.line(conn, "system", format!("{outcome} {skill} {rank:.1}"));
     }
 
     pub(super) fn use_item(&mut self, conn: u64, item: &str) {
@@ -1013,7 +1027,7 @@ impl World {
                 c.hp = (c.hp + health).min(c.max_hp());
                 c.stamina = (c.stamina + energy).min(c.max_stamina());
                 if item == "bandage" {
-                    c.train("Healing")
+                    c.train("Healing", 75, true, super::draw);
                 }
                 p.heal_at = self.now + 4_000 / TICK_MS;
             }

@@ -8,7 +8,7 @@ import type { Action, Actor, Lot, Material, State, Tile } from './protocol'
 import { inside, type WorldMap } from './world'
 import { fireplaces, indoorStations, stationNames, type Station } from './stations'
 
-type Recipe = { output: string; count: number; inputs: Record<string, number>; station: string; sources?: string[]; skill: string }
+type Recipe = { output: string; count: number; inputs: Record<string, number>; station: string; sources?: string[]; skill: string; minimum: number; ceiling: number }
 const recipes: Recipe[] = catalog.recipes.map(recipe => ({
   ...recipe, inputs: Object.fromEntries(Object.entries(recipe.inputs).filter((entry): entry is [string, number] => typeof entry[1] === 'number')),
 }))
@@ -276,7 +276,22 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
     toggle.classList.toggle('needed', canMix && !mixing && lots.every(l => l.count < inputs[input]))
     const place = nearbyStation()
     const reachable = station === 'field' || !!place
-    const locked = !!(state.activity || me.swing || state.hunting || state.goal)
+    const { skill, minimum, ceiling } = recipe
+    const rank = state.skills[skill]
+    const qualified = rank >= minimum
+    const chance = Math.min(100, 50 + Math.floor(5 * (Math.round(rank * 10) - minimum * 10) / (ceiling - minimum)))
+    const info = byId('craft-skill')
+    info.classList.toggle('short', !qualified)
+    const details = [skill + ' ' + rank.toFixed(1)]
+    if (!qualified) details.push('Requires ' + minimum + ' ' + skill)
+    else {
+      details.push(chance + '% success')
+      if (rank < ceiling) details.push('Trains to ' + ceiling, 'Failure consumes materials')
+      else details.push(rank === 100 ? 'Skill mastered' : 'No further training')
+    }
+    info.textContent = details.join(' · ')
+    const occupied = !!(state.activity || me.swing || state.hunting || state.goal)
+    const locked = occupied || !qualified
     backpack.disabled = busy()
     for (const { button } of entries) button.disabled = busy()
     site.textContent = selectedSite && reachable ? '' : reachable ? stationNames[place?.kind ?? station] : stationNames[station] + ' required'
@@ -302,7 +317,7 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
     }
     if (!extras.length && ((output === 'campfire' && state.inventory.campfire) || (!reachable && sources(recipe).includes('campfire')))) {
       const fire = element('button', state.inventory.campfire ? 'Place campfire' : 'Make campfire kit')
-      fire.disabled = locked
+      fire.disabled = occupied
       fire.onclick = () => state.inventory.campfire ? placeKit() : open(undefined, undefined, 'campfire')
       supply.append(fire)
     }

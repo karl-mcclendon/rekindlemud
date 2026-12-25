@@ -17,6 +17,9 @@ impl Character {
                 return None;
             }
             let old = self.skill(field);
+            if self.skill_total() - old + tenths as u16 > super::SKILL_CAP {
+                return None;
+            }
             if tenths == 0. {
                 self.tenths.remove(field);
             } else {
@@ -30,12 +33,16 @@ impl Character {
         if !(1.0..=100.).contains(&value) || value.fract() != 0. {
             return None;
         }
+        let total = self.stats.total();
         let stat = match field {
             "Strength" if value >= f64::from(self.gear.strength()) => &mut self.stats.str,
             "Intelligence" => &mut self.stats.int,
             "Dexterity" => &mut self.stats.dex,
             _ => return None,
         };
+        if total - u16::from(*stat) + value as u16 > super::STAT_CAP {
+            return None;
+        }
         let old = std::mem::replace(stat, value as u8);
         self.hp = self.hp.min(self.max_hp());
         self.stamina = self.stamina.min(self.max_stamina());

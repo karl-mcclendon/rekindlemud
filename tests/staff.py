@@ -116,9 +116,11 @@ async def check(folder, path):
         line = await receive(player, lambda f: "changed your Mining" in f.get("text", ""))
         assert line["text"] == "[GM] Aldric Reed changed your Mining from 0.0 to 80.5."
         assert player.game_state["stats"]["str"] == 10
-        for level in (40, 100, 1):
+        for level in (40, 75, 1):
             for field in ("Strength", "Dexterity", "Intelligence"):
                 await edit(staff, gm_id, field, level)
+            if level == 75:
+                await edit(staff, gm_id, "Strength", 76, "valid")
             assert set(staff.game_state["stats"].values()) == {level}
             assert staff.game_state["vitals"]["max_hp"] == staff.game_state["max_stamina"] == 60 + 4 * level
         assert staff.game_state["vitals"]["hp"] == 64

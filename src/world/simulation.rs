@@ -107,7 +107,7 @@ impl World {
             let c = &mut p.character;
             c.coins += 1;
             c.inventory.add("ore", 1);
-            c.advance_skill("Mining", 1);
+            c.advance_skill("Mining");
             p.save = true;
             p.needs_state = true;
         }

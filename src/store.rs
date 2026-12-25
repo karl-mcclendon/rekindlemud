@@ -634,7 +634,7 @@ mod tests {
             "DELETE FROM character_appearance",
             "UPDATE characters SET name_key='other'",
             "UPDATE character_appearance SET hair=100",
-            "INSERT INTO character_skills VALUES(1,'Mining',1001,0)",
+            "INSERT INTO character_skills VALUES(1,'Mining',1001)",
         ] {
             let dir = tempdir()?;
             let (db, _) = populated(dir.path())?;
@@ -648,8 +648,8 @@ mod tests {
     #[test]
     fn invalid_progress_is_rejected_without_rewriting_the_save() -> Result<()> {
         for sql in [
-            "INSERT INTO character_skills VALUES(1,'Inscription',7,0)",
-            "INSERT INTO character_skills VALUES(1,'Carpentry',0,8)",
+            "INSERT INTO character_skills VALUES(1,'Inscription',7)",
+            "UPDATE characters SET training=json_object('Nonexistent', 'lower')",
             "INSERT INTO inventory(character_id,item,quantity) VALUES(1,'unknown',5)",
             "INSERT INTO equipment(character_id,slot,item) VALUES(1,'weapon','logs')",
             "UPDATE equipment SET item='boots:0' WHERE slot='shirt'",
@@ -692,9 +692,9 @@ mod tests {
         c.gear.clothes = Default::default();
         assert!(c.gear.clothes.restore("pants", "pants:3"));
         c.tenths.insert("Skinning".into(), 473);
-        *c.practice.counter("Mining").unwrap() = 19;
-        *c.practice.counter("Skinning").unwrap() = 8;
-        *c.practice.counter("Lumberjacking").unwrap() = 5;
+        c.training.insert("Mining".into(), crate::world::Mode::Lock);
+        c.training
+            .insert("Strength".into(), crate::world::Mode::Lower);
         assert!(c.inventory.restore("axes", 2));
         assert!(c.inventory.restore("cloak:0", 1));
         let mut items = Inventory::default();
@@ -714,7 +714,7 @@ mod tests {
         c.grave = None;
         c.gear.weapon = Some(crate::world::Lot::piece("axes", None));
         c.inventory = Inventory::default();
-        c.practice = Default::default();
+        c.training.clear();
         save_characters(&mut db, vec![c.clone()], vec![], vec![])?;
         assert_eq!(characters::load(&db, c.id)?, c);
         assert!(!db.prepare("SELECT 1 FROM grave_items")?.exists([])?);

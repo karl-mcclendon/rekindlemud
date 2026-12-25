@@ -6,6 +6,18 @@ const { items, recipes } = JSON.parse(readFileSync(new URL('../data/crafting.jso
 const sources = ['logs', 'bark', 'ore', 'wool', 'wheat', 'hide', 'meat']
 const outputs = new Map(recipes.map(recipe => [recipe.output, recipe]))
 
+test('each craft starts at zero and has a continuous training path', () => {
+  for (const skill of new Set(recipes.map(r => r.skill))) {
+    const path = recipes.filter(r => r.skill === skill).sort((a, b) => a.minimum - b.minimum)
+    let trained = 0
+    for (const { output, minimum, ceiling } of path) {
+      assert.ok(Number.isInteger(minimum) && minimum >= 0 && minimum <= trained, output)
+      assert.ok(Number.isInteger(ceiling) && minimum < ceiling && ceiling <= 100, output)
+      trained = Math.max(trained, ceiling)
+    }
+  }
+})
+
 test('all backpack items have an illustration', () => {
   const sheet = readFileSync(new URL('../web/public/goods.svg', import.meta.url), 'utf8')
   for (const item of Object.keys(items)) {

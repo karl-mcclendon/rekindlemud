@@ -210,8 +210,9 @@ impl World {
         c.stamina -= 8;
         let damage = c.damage().min(r.hp);
         let warning = super::items::wear(&mut c.gear.weapon, &mut draw);
-        c.train("Melee");
-        c.train("Tactics");
+        let ceiling = self.grid.spawns[r.group].kind.training_limit();
+        c.train("Melee", ceiling, true, &mut draw);
+        c.train("Tactics", ceiling, true, &mut draw);
         r.hp -= damage;
         r.combat.until = self.now + DISENGAGE;
         self.actors_changed = true;
@@ -453,40 +454,29 @@ mod tests {
 
     #[test]
     fn gm_stat_range_keeps_combat_and_crafting_curves() {
-        for (level, maximum, damage, delay, work) in [
-            (10, 100, 3, 900, 1200),
-            (40, 220, 13, 600, 900),
-            (100, 460, 33, 600, 500),
+        for (level, dex, health, stamina, damage, delay, work) in [
+            (10, 10, 100, 100, 3, 900, 1200),
+            (40, 40, 220, 220, 13, 600, 900),
+            (100, 25, 460, 160, 33, 750, 500),
         ] {
             let mut world = meadow("bear", false);
             let mut gm = Character::new(1, "Aldric".into(), Look::default());
             gm.gm = true;
             world.join(1, gm);
-            for field in ["Strength", "Intelligence", "Dexterity"] {
-                world.gm_set(1, 1, field, level.into());
-            }
+            world.gm_set(1, 1, "Strength", level.into());
+            world.gm_set(1, 1, "Intelligence", level.into());
+            world.gm_set(1, 1, "Dexterity", dex.into());
             let c = &world.players[&1].character;
             assert_eq!((c.hp, c.stamina), (100, 100));
-            assert_eq!((c.max_hp(), c.max_stamina()), (maximum, maximum));
+            assert_eq!((c.max_hp(), c.max_stamina()), (health, stamina));
             assert_eq!(c.work_ticks("Baking") * TICK_MS, work);
             assert_eq!(c.damage(), damage);
-            world.strike(1, 0, |_| panic!());
+            world.strike(1, 0, |n| n - 1);
             assert_eq!(
                 (world.players[&1].combat.ready - world.now) * TICK_MS,
                 delay
             );
         }
-    }
-
-    #[test]
-    fn natural_skill_gains_cap_each_stat_independently() {
-        let mut c = Character::new(1, "Orin".into(), Look::default());
-        for skill in crate::world::SKILLS {
-            for _ in 0..20 {
-                c.advance_skill(skill, 50);
-            }
-        }
-        assert_eq!((c.stats.str, c.stats.dex, c.stats.int), (100, 100, 100));
     }
 
     fn meadow(kind: &str, roaming: bool) -> World {
@@ -509,6 +499,21 @@ mod tests {
         c.inventory.take("axes", 1);
         c.gear.weapon = Some(crate::world::Lot::piece("axes", None));
         c
+    }
+
+    #[test]
+    fn combat_checks_each_skill_against_the_opponent() {
+        for (kind, ceiling) in [("sheep", 250), ("deer", 450), ("bear", 800)] {
+            let mut world = meadow(kind, false);
+            let mut c = hunter(1);
+            c.tenths.insert("Melee".into(), ceiling);
+            c.tenths.insert("Tactics".into(), ceiling - 1);
+            world.join_at(1, c, Some((5, 5)));
+            world.strike(1, 0, |_| 0);
+            let c = &world.players[&1].character;
+            assert_eq!((c.skill("Melee"), c.skill("Tactics")), (ceiling, ceiling));
+            assert_eq!(c.stats.str, 11);
+        }
     }
 
     #[test]
@@ -763,7 +768,7 @@ mod tests {
         world.tick();
         assert!(!world.residents[0].alive());
         let c = &world.players[&2].character;
-        assert!(c.skill("Melee") > 0 && c.skill("Tactics") > 0);
+        assert!(c.skill("Melee") <= 2 && c.skill("Tactics") <= 2);
         assert_eq!(c.skill("Skinning"), 0);
         assert!(!c.skills().contains_key("Hunting"));
     }

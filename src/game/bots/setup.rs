@@ -40,18 +40,8 @@ impl Rng {
         c.stamina = 60 + 4 * c.stats.dex as u16;
         c.coins = self.index(10000) as u32;
         for skill in SKILLS {
-            let rank = 1 + self.index(500) as u16;
-            c.tenths.insert(
-                skill.to_string(),
-                if *skill == "Mining" && rank % 50 == 49 {
-                    rank - 1
-                } else {
-                    rank
-                },
-            );
-        }
-        for skill in ["Mining", "Lumberjacking", "Skinning"] {
-            *c.practice.counter(skill).unwrap() = self.index(20) as u8;
+            let rank = 1 + self.index(350) as u16;
+            c.tenths.insert(skill.to_string(), rank);
         }
         c.gear.shield = (self.index(2) == 1).then(|| crate::world::Lot::piece("shield", None));
         c.gear.armor[0] = (self.index(2) == 1).then(|| {

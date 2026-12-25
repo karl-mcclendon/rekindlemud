@@ -167,8 +167,9 @@ remains. Older backups may contain the account until they expire.
 Both figures offer seven hairstyles, ten hair colors, six facial hair
 choices and the same glasses. Each column of the 22-color palette
 matches across cloak, shirt, pants and boots. New characters start with
-10 strength, 10 intelligence, 10 dexterity and untrained skills. Each stat
-can grow to 100 independently. Your backpack starts with one copper axe
+10 Strength, 10 Intelligence, 10 Dexterity and 17 skills at 0.0. Each stat
+and skill can reach 100. The combined limits are 225 stat points and
+720 skill points. Your backpack starts with one copper axe
 and one copper skinning knife.
 
 Copy your account ID from character selection or Settings. Game Masters
@@ -182,7 +183,8 @@ On the GM character, press **F2** or click **GM** beside chat. Use the
 arrow keys and **Tab** to complete a command, then **Enter** to apply it.
 For example, `set skill self Mining 80.5` or `set stat "Tobin Reed" Strength 40`.
 Only online targets are available. Skills accept tenths from 0 to 100
-and stats accept integers from 1 to 100. The target receives a private
+and stats accept integers from 1 to 100. Combined limits apply to GM edits.
+The target receives a private
 journal entry with the GM's name and both values.
 
 Use `add coins self 100` or `add coins "Tobin Reed" 50` to grant coins.
@@ -248,12 +250,12 @@ the current window before opening Settings.
    a tree for each chop until it falls. Press **K** to craft a **Wooden spear**
    and equip it from the backpack with **I**.
 2. Kill a deer, equip the skinning knife and double-click its carcass to
-   skin it. Click a tannery and choose **Leather** or **Hardened Leather**.
-   Hardened leather costs one bark per hide.
+   skin it. Click a tannery and choose **Leather**. **Hardened Leather**
+   requires 30 Tanning and costs one bark per hide.
    Buy sheep shears for six coins or forge them from one copper ingot at
    an anvil. Equip them and click a sheep, or hunt and skin an unshorn
-   sheep. Spin the wool into yarn and twist yarn into thread at
-   the loom. Use the leatherworking bench in the same tanning house
+   sheep. At the loom, make yarn from wool. At 10 Spinning you can
+   twist yarn into thread. Use the leatherworking bench in the same tanning house
    for straps and armor. Choose **One** or **All** beside a leather stack.
    When a recipe can combine grades from one species, **Mix grades**
    lets you set the quantities with **−** and **+**. **Back to stacks**
@@ -263,17 +265,20 @@ the current window before opening Settings.
    Anyone can click the fire to roast meat or make charcoal. The fire
    lasts 15 minutes or until the server restarts.
 4. For a shield, cut one ordinary leather into two straps and saw logs
-   into boards. For a replacement axe, make a handle from a board, char a
-   log at the hearth, then smelt ore and forge the axe at the anvil.
+   into boards. Shields require 30 Carpentry. At 10 Carpentry, make a
+   handle from a board. Char a log at the hearth, then smelt ore and
+   forge a replacement axe at the anvil with 15 Blacksmithing.
 5. Sell three logs to a trader for six coins and buy a pickaxe. Equip it
    and double-click a mountain face for each attempt to mine copper.
-   Forge another pickaxe with one ingot and a handle at the anvil.
+   At 20 Blacksmithing, forge another pickaxe with an ingot and a handle.
 
 Select a material in the backpack to see recipes that use it. Hides and
 leather stack by species, quality and treatment. The preview shows what
-the selected materials will produce next. **One** crafts once.
-**All** repeats the exact selection while supplies last. Press **Escape**
-to stop and keep completed items.
+the selected materials will produce on success. Each recipe shows the
+required skill or your chance of success. This rises from 50% at the
+minimum to 100% at the training ceiling. **One** attempts the recipe once.
+**All** repeats the selection while supplies last. Each failure consumes
+one attempt’s materials. Press **Escape** to stop and keep completed items.
 
 Each account shares one 25-slot box and a separate coin balance at all
 banks. Drag items to an empty slot to keep stacks separate or onto a
@@ -282,7 +287,6 @@ Double-click or press **Enter** to transfer a full stack. Use **Space**
 to select an item, then move to a destination and press **Enter**.
 Combat or losing sight of the teller closes the box.
 
-Practicing skills also raises their associated attributes.
 On death you keep your skills, attributes and bank deposits. Equipped
 items, backpack contents and carried coins stay in a private cairn.
 Further losses collect in that same cairn until you reclaim it. Dropped
@@ -335,12 +339,6 @@ attempts succeed. At 100.0, every valid attempt succeeds. A success gives
 one or two ore, logs or hides, limited by what remains. The chance of two
 rises from 10% to 90%. A failed attempt leaves the resource intact.
 
-Each success can raise the corresponding skill by 0.1, up to 100.0.
-The chance starts at 90% and falls to 10%. The twentieth success since
-the last gain guarantees an increase. Each skill tracks this separately
-across logins. Mining and Lumberjacking train Strength. Skinning trains
-Dexterity. Combat trains Melee and Tactics.
-
 Walking takes eight ticks (400 ms) per tile and running takes four (200 ms).
 The server handles movement, paths and collision. Visibility and targeting
 extend one tile past each camera edge, subject to floor visibility. You
@@ -367,6 +365,27 @@ chamber. Each has a 13×13 interior with space reserved for furniture and
 stairs. You can walk the stairs manually, or type `up` or `down` to walk
 to the other landing. Your character returns to the same floor when you
 sign back in.
+
+### Training
+
+Press **C** and open **Stats & Skills**. **Raise** allows gains and is
+the default. **Lock** holds a value fixed. **Lower** releases points only
+when another value in the same pool needs room at the combined limit.
+Strength cannot drop below the cost of equipped armor.
+
+Each challenging success can raise a skill by 0.1. The chance falls
+linearly from 75% at 0.0 to 5% at 100.0. Below 20.0, completed failures
+get half that chance. Canceled or blocked actions never train you.
+Mining and Lumberjacking train to 60. Combat checks Melee and Tactics
+separately on each hit. Sheep, deer and bears teach combat and Skinning
+up to 25, 45 and 80 respectively.
+
+Only skills set to Raise can train stats. Each successful gain roll,
+including one blocked by a skill cap, has a 5% chance to add a stat point.
+A skill favors its primary stat 75% of the time and its secondary stat
+25%. If only one is set to Raise, it receives all rolls. A stat at 100
+set to Raise still takes its share. Tasks below your skill no longer
+train stats, except that master-level activities still qualify at 100.
 
 ## Files and runtime
 
@@ -404,11 +423,12 @@ sign back in.
 - `REKINDLEMUD_DATA` defaults to `saves/kestrel-vale-staff`. SQLite stores
   accounts, [bank deposits](migrations/004_banking.sql), appearance,
   position, backpack, equipment, coins, attributes,
-  skills and any unrecovered cairn in [relational tables](migrations/001_initial.sql)
+  skills, [training settings](migrations/005_progression.sql) and any
+  unrecovered cairn in [relational tables](migrations/001_initial.sql)
   in `world.sqlite3`. The running world owns gameplay state. The storage
   worker commits affected characters together and writes only positions
   for movement checkpoints. Before starting with an older save, stop
-  the server and follow the [schema 4 upgrade](HOSTING.md#save-upgrade-for-banking)
+  the server and follow the [schema 5 upgrade](HOSTING.md#save-upgrade-for-progression)
   on a copy. The `--migrate-save` command includes the equipment
   conversion. Local builds use `target/debug/rekindlemud`.
   Use one server per save directory. `REKINDLEMUD_LISTEN` defaults to

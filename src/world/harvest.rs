@@ -240,7 +240,9 @@ impl World {
                 self.send(conn, serde_json::json!({"type":"station","at":target}));
                 return;
             }
-            Work::Craft(..) | Work::Gather | Work::Shear(_) => return self.workshop(conn, job),
+            Work::Craft(..) | Work::Gather | Work::Shear(_) => {
+                return self.workshop(conn, job, super::draw);
+            }
             Work::Chop => Some(("Chopping wood", THREE_SWING_TICKS)),
             Work::Mine => Some(("Mining", THREE_SWING_TICKS)),
             Work::Skin(_) => Some(("Skinning", 2000 / TICK_MS)),

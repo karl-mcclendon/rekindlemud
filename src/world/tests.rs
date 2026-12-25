@@ -161,6 +161,14 @@ fn a_kit_must_be_placed_and_the_fire_can_be_shared_and_reused() {
     let fire = Tile::new(5, 4);
     let mut other = character(2);
     other.inventory.add("logs", 1);
+    other.tenths.insert("Carpentry".into(), 300);
+    world
+        .players
+        .get_mut(&1)
+        .unwrap()
+        .character
+        .tenths
+        .insert("Cooking".into(), 450);
     world.join_at(2, other, Some((5, 5)));
     let bag = &mut world.players.get_mut(&1).unwrap().character.inventory;
     bag.add("campfire", 2);
@@ -219,6 +227,7 @@ fn roasting_uses_the_chosen_heat_source_and_consumes_only_meat() {
         let mut world = World::new(parse(&file).unwrap());
         let mut hunter = character(1);
         hunter.inventory.add("meat", 2);
+        hunter.tenths.insert("Cooking".into(), 450);
         world.join_at(1, hunter, Some(start));
         world.craft(1, "cooked", Some(Tile::new(2, 5)));
         assert!(world.players[&1].plan.job.is_none());
@@ -929,7 +938,8 @@ fn sixteen_travelers_share_one_map_and_start_untrained_on_distinct_tiles() {
     assert_eq!(first["coins"], 0);
     assert_eq!(first["corpses"], json!([]));
     assert_eq!(first.get("next_step"), Some(&Value::Null));
-    assert_eq!(first.as_object().unwrap().len(), 25);
+    assert_eq!(first["training"], json!({}));
+    assert_eq!(first.as_object().unwrap().len(), 26);
     assert!(world.tick().is_empty());
 }
 
@@ -2116,6 +2126,17 @@ fn six_workers_can_finish_orders_in_each_crafting_hall() {
         for i in 0..6 {
             let id = i as u64 + 1;
             let mut worker = character(id as i64);
+            for skill in [
+                "Spinning",
+                "Carpentry",
+                "Tanning",
+                "Leatherworking",
+                "Smelting",
+                "Baking",
+                "Milling",
+            ] {
+                worker.tenths.insert(skill.into(), 600);
+            }
             let item = orders[i / 3];
             for material in [
                 "wool", "logs", "hide", "bark", "leather", "ore", "charcoal", "wheat", "flour",
@@ -3082,6 +3103,27 @@ fn approaching_an_axe_or_tree_keeps_it_visible_beside_the_player() {
 }
 
 #[test]
+fn failed_chops_save_stat_only_gains_at_the_skill_cap() {
+    let mut world = woodlot();
+    let p = world.players.get_mut(&1).unwrap();
+    p.save = false;
+    for &skill in &SKILLS[..7] {
+        p.character.tenths.insert(skill.into(), 1000);
+    }
+    p.character.tenths.insert("Weaving".into(), 200);
+    let job = Job {
+        target: Tile::new(5, 5),
+        work: Work::Chop,
+    };
+    world.collect(1, job, |n| if n == 2000 { 1999 } else { 0 });
+    let p = &world.players[&1];
+    assert!(p.save && p.needs_state);
+    assert_eq!(p.character.inventory.logs, 0);
+    assert_eq!(p.character.skill("Lumberjacking"), 0);
+    assert_eq!(p.character.stats.str, 11);
+}
+
+#[test]
 fn successful_chops_can_yield_bark_before_the_tree_falls() {
     let mut world = woodlot();
     let job = Job {
@@ -3089,10 +3131,10 @@ fn successful_chops_can_yield_bark_before_the_tree_falls() {
         work: Work::Chop,
     };
     for (rolls, logs, bark, message) in [
-        (&[1999][..], 0, 0, "fail to cut"),
-        (&[0, 4999, 999, 1][..], 1, 0, "You gather 1 log."),
-        (&[0, 4999, 999, 0][..], 2, 1, "You collect 1 bark."),
-        (&[0, 4999, 999][..], 3, 2, "fell the tree"),
+        (&[1999, 9999][..], 0, 0, "fail to cut"),
+        (&[0, 4999, 9999, 1][..], 1, 0, "You gather 1 log."),
+        (&[0, 4999, 9999, 0][..], 2, 1, "You collect 1 bark."),
+        (&[0, 4999, 9999][..], 3, 2, "fell the tree"),
     ] {
         let mut rolls = rolls.iter();
         world.collect(1, job, |limit| {
@@ -3549,7 +3591,7 @@ fn all_crafts_only_the_selected_grade_at_each_units_quality_and_skill() {
     file["objects"] = json!([{"kind":"tannery","x":5,"z":4}]);
     let mut world = World::new(parse(&file).unwrap());
     let mut c = character(1);
-    c.tenths.insert("Tanning".into(), 0);
+    c.tenths.insert("Tanning".into(), 300);
     let deer = |n| Material::skin(items::Species::Deer, n, if n == 20 { 0 } else { 500 });
     let key = deer(32).key("hide");
     assert_eq!(key, deer(35).key("hide"));
@@ -3562,20 +3604,21 @@ fn all_crafts_only_the_selected_grade_at_each_units_quality_and_skill() {
     world.craft_selected(1, "hardened_leather", None, [(key.clone(), 1)].into(), true);
     world.tick();
     assert_eq!(world.players[&1].plan.activity.unwrap().batch, Some([1, 2]));
-    for _ in 0..80 {
-        world.tick();
+    for _ in 0..2 {
+        let job = world.players[&1].plan.job.unwrap();
+        world.workshop(1, job, |_| 0);
     }
     let p = &world.players[&1];
     assert!(p.plan.job.is_none());
-    assert_eq!(p.character.skill("Tanning"), 10);
+    assert_eq!(p.character.skill("Tanning"), 302);
     let bag = &p.character.inventory;
     assert_eq!(bag.count("bark"), 1);
     assert_eq!(bag.lots["hide"], [Lot::stack("hide", 1, Some(deer(20)))]);
-    let mut output = Lot::stack("hardened_leather", 1, Some(deer(32).tan(0, true)));
+    let mut output = Lot::stack("hardened_leather", 1, Some(deer(32).tan(300, true)));
     output.merge(Lot::stack(
         "hardened_leather",
         1,
-        Some(deer(35).tan(5, true)),
+        Some(deer(35).tan(301, true)),
     ));
     assert_eq!(bag.lots["hardened_leather"], [output]);
 }
@@ -3586,6 +3629,7 @@ fn a_complete_hardened_set_survives_transfer_and_grave_recovery() {
     file["objects"] = json!([{"kind":"leatherbench","x":5,"z":4}]);
     let mut world = World::new(parse(&file).unwrap());
     let mut maker = character(1);
+    maker.tenths.insert("Leatherworking".into(), 1000);
     let mut wearer = character(2);
     wearer.stats.str = 30;
     for (item, n) in [("hardened_leather", 15), ("thread", 14), ("leather", 3)] {
@@ -3658,6 +3702,7 @@ fn a_batch_repeats_exact_grades_and_averages_unrounded_units_for_each_piece() {
     file["objects"] = json!([{"kind":"leatherbench","x":5,"z":4}]);
     let mut world = World::new(parse(&file).unwrap());
     let mut c = character(1);
+    c.tenths.insert("Leatherworking".into(), 700);
     let deer = |n| Material {
         quality_thirds: if n == 35 { 195 } else { 120 },
         ..Material::skin(items::Species::Deer, n, 1000).tan(480, false)
@@ -3738,6 +3783,7 @@ fn batch_is_limited_by_supplies_and_stop_preserves_unfinished_inputs() {
     file["objects"] = json!([{"kind":"leatherbench","x":5,"z":4}]);
     let mut world = World::new(parse(&file).unwrap());
     let mut c = character(1);
+    c.tenths.insert("Leatherworking".into(), 500);
     let leather = Material::skin(items::Species::Deer, 32, 500).tan(0, false);
     c.inventory.put(Lot::stack("leather", 4, Some(leather)));
     c.inventory.add("thread", 5);
@@ -3766,13 +3812,14 @@ fn batch_is_limited_by_supplies_and_stop_preserves_unfinished_inputs() {
 
 #[test]
 fn tannery_uses_only_the_chosen_stack_and_applies_bark_once() {
-    for (hardened, max, armor) in [(false, 33, 4), (true, 43, 7)] {
+    for (hardened, max, armor) in [(false, 33, 8), (true, 43, 13)] {
         let mut file = map();
         file["objects"] =
             json!([{"kind":"tannery","x":5,"z":4},{"kind":"leatherbench","x":4,"z":5}]);
         let mut world = World::new(parse(&file).unwrap());
         let mut c = character(1);
         c.tenths.insert("Tanning".into(), 1000);
+        c.tenths.insert("Leatherworking".into(), 800);
         let deer = Material::skin(items::Species::Deer, 35, 500);
         let bear = Material::skin(items::Species::Bear, 35, 500);
         for m in [deer, deer, bear] {
@@ -3823,7 +3870,10 @@ fn tannery_uses_only_the_chosen_stack_and_applies_bark_once() {
             world.tick();
         }
         let vest = &world.players[&1].character.inventory.lots[output][0];
-        assert_eq!(vest.material.unwrap().quality_thirds, 170);
+        assert_eq!(
+            vest.material.unwrap().quality_thirds,
+            crafting::craftsmanship(340, "Leatherworking", 800)
+        );
         assert_eq!(vest.protection(), armor);
         assert_eq!(vest.condition, Some(items::Condition { current: max, max }));
         assert_eq!(vest.material.unwrap().original, 35);
@@ -4131,4 +4181,79 @@ fn successive_coin_only_deaths_keep_the_first_cairn_and_protect_deposits() {
     let c = &world.players[&2].character;
     assert_eq!((c.coins, c.bank.coins), (23, 80));
     assert!(c.grave.is_none());
+}
+
+#[test]
+fn gm_cannot_exceed_the_skill_pool_by_one_tenth() {
+    let mut w = start();
+    let c = &mut w.players.get_mut(&1).unwrap().character;
+    c.gm = true;
+    for &skill in &SKILLS[..7] {
+        c.tenths.insert(skill.into(), 1000);
+    }
+    w.gm_set(1, 1, "Mining", 20.0);
+    w.gm_set(1, 1, "Mining", 20.1);
+    assert_eq!(w.players[&1].character.skill("Mining"), 200);
+}
+
+#[test]
+fn training_controls_are_private_and_reject_unknown_fields() {
+    let mut world = start();
+    world.join_at(2, character(2), Some((5, 4)));
+    world.tick();
+    for mode in [Mode::Lock, Mode::Lower, Mode::Raise] {
+        world.input(
+            1,
+            Input::Training {
+                field: "Mining".into(),
+                mode,
+            },
+        );
+        let out = world.tick();
+        let frame = &messages(&out, 1)[0];
+        assert_eq!(
+            frame["training"],
+            if mode == Mode::Raise {
+                json!({})
+            } else {
+                json!({"Mining":mode})
+            }
+        );
+        assert!(
+            messages(&out, 2)
+                .iter()
+                .all(|m| m.get("training").is_none())
+        );
+    }
+    world.input(
+        1,
+        Input::Training {
+            field: "Coins".into(),
+            mode: Mode::Lower,
+        },
+    );
+    assert!(has_line(&world.tick(), 1, "Unknown skill or stat"));
+    assert!(world.players[&1].character.training.is_empty());
+}
+
+#[test]
+fn failed_crafts_spend_one_set_of_inputs_and_count_only_real_output() {
+    let mut w = start();
+    let c = &mut w.players.get_mut(&1).unwrap().character;
+    c.inventory.add("logs", 3);
+    w.craft(1, "sword", None);
+    assert!(has_line(&w.tick(), 1, "Requires 30 Blacksmithing"));
+    w.craft_selected(1, "spear", None, BTreeMap::new(), true);
+    w.tick();
+    for roll in [50, 49, 99] {
+        let job = w.players[&1].plan.job.unwrap();
+        w.workshop(1, job, |n| if n == 100 { roll } else { n - 1 });
+    }
+    let bag = &w.players[&1].character.inventory;
+    assert_eq!((bag.logs, bag.count("spear")), (0, 1));
+    assert!(has_line(
+        &w.tick(),
+        1,
+        "× 1 added to your backpack. 2 failed."
+    ));
 }

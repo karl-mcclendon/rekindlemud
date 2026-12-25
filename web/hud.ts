@@ -2,20 +2,11 @@ import { byId, element } from './dom'
 import { chime } from './audio'
 import { atlas } from './map'
 import { market } from './market'
-import type { Actor, Action, Line, State, Stats } from './protocol'
+import type { Actor, Action, Line, State, TrainingMode } from './protocol'
 import { inside, type WorldMap } from './world'
 import { hasStairs } from './stairs'
 
-function stats(values: Stats) {
-  const names = { str: 'Strength', int: 'Intelligence', dex: 'Dexterity' }
-  const result = document.createDocumentFragment()
-  for (const key of ['str', 'int', 'dex'] as const) {
-    const row = element('span', names[key])
-    row.append(element('b', String(values[key])))
-    result.append(row)
-  }
-  return result
-}
+const statNames = { str: 'Strength', int: 'Intelligence', dex: 'Dexterity' }
 
 export function hud(send: (action: Action) => void, signal: AbortSignal, world: WorldMap, isGM: boolean) {
   const input = byId<HTMLInputElement>('command')
@@ -45,6 +36,38 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
   let draft = ''
   let hideOnCancel = false
   let index = 0
+  const controls = new Map<string, { value: HTMLElement; select: HTMLSelectElement; bar?: HTMLProgressElement }>()
+  byId('stats').replaceChildren()
+  byId('skills').replaceChildren()
+
+  function updateTraining(field: string, rank: number, mode: TrainingMode, skill: boolean) {
+    let control = controls.get(field)
+    if (!control) {
+      const row = element(skill ? 'div' : 'span', field)
+      const value = element('b')
+      const select = element('select')
+      select.ariaLabel = field + ' advancement'
+      select.title = field + ' · Raise to train, Lock to keep, Lower to free points at the cap'
+      for (const label of ['Raise', 'Lock', 'Lower']) select.add(new Option(label, label.toLowerCase()))
+      select.onchange = () => send({ type: 'training', field, mode: select.value as TrainingMode })
+      const bar = skill ? element('progress') : undefined
+      if (bar) {
+        bar.max = 100
+        bar.ariaLabel = field
+        row.append(bar)
+      }
+      row.append(value, select)
+      byId(skill ? 'skills' : 'stats').append(row)
+      control = { value, select, bar }
+      controls.set(field, control)
+    }
+    const { value, select, bar } = control
+    const text = skill ? rank.toFixed(1) : String(rank)
+    if (value.textContent !== text) value.textContent = text
+    if (bar && (!bar.hasAttribute('value') || bar.value !== rank)) bar.value = rank
+    if (select.value !== mode) select.value = mode
+  }
+
   let signature = ''
   let alertTimer = 0
   let scrollFrame = 0
@@ -94,21 +117,22 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
       stairs.classList.toggle('descending', upper)
       stairLabel.textContent = upper ? 'Downstairs' : 'Upstairs'
     }
-    const next = JSON.stringify([state.stats, state.skills])
+    const next = JSON.stringify([state.stats, state.skills, state.training])
     if (signature === next) return
     signature = next
     byId('player-name').textContent = me.name
-    byId('stats').replaceChildren(stats(state.stats))
-    const rows = Object.entries(state.skills).map(([name, value]) => {
-      const row = element('div')
-      const bar = element('progress')
-      bar.max = 100
-      bar.value = value
-      bar.ariaLabel = name
-      row.append(element('span', name), bar, element('b', value.toFixed(1)))
-      return row
-    })
-    byId('skills').replaceChildren(...rows)
+    for (const key of ['str', 'int', 'dex'] as const) {
+      const field = statNames[key]
+      updateTraining(field, state.stats[key], state.training[field] ?? 'raise', false)
+    }
+    let tenths = 0
+    for (const [field, rank] of Object.entries(state.skills)) {
+      updateTraining(field, rank, state.training[field] ?? 'raise', true)
+      tenths += Math.round(rank * 10)
+    }
+    const { str, int, dex } = state.stats
+    byId('stat-total').textContent = (str + int + dex) + ' / 225'
+    byId('skill-total').textContent = (tenths / 10).toFixed(1) + ' / 720'
   }
 
   function latest() {

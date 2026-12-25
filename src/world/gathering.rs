@@ -2,32 +2,6 @@ use super::{Character, Ground, Job, Plan, Resident, Species, TICK_MS, Tile, Weap
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Practice {
-    mining: u8,
-    lumberjacking: u8,
-    skinning: u8,
-}
-
-impl Practice {
-    pub fn counter(&mut self, skill: &str) -> Option<&mut u8> {
-        match skill {
-            "Mining" => Some(&mut self.mining),
-            "Lumberjacking" => Some(&mut self.lumberjacking),
-            "Skinning" => Some(&mut self.skinning),
-            _ => None,
-        }
-    }
-
-    pub fn counters(&self) -> [(&'static str, u8); 3] {
-        [
-            ("Mining", self.mining),
-            ("Lumberjacking", self.lumberjacking),
-            ("Skinning", self.skinning),
-        ]
-    }
-}
-
 #[derive(Serialize)]
 pub(super) struct Corpse {
     pub id: u64,
@@ -91,36 +65,18 @@ impl Work {
 impl Character {
     fn gather_roll(
         &mut self,
-        work: Work,
+        skill: &str,
+        ceiling: u16,
         mut draw: impl FnMut(u32) -> u32,
-    ) -> Option<(u32, Option<String>)> {
-        let skill = match work {
-            Work::Chop => "Lumberjacking",
-            Work::Mine => "Mining",
-            Work::Skin(_) => "Skinning",
-            _ => unreachable!(),
-        };
+    ) -> (Option<u32>, Option<String>) {
         let rank = u32::from(self.skill(skill));
-        if draw(2000) >= 1000 + rank {
-            return None;
-        }
-        let count = 1 + u32::from(draw(5000) < 500 + 4 * rank);
-        if rank >= 1000 {
-            return Some((count, None));
-        }
-        let streak = self.practice.counter(skill).unwrap();
-        if *streak >= 19 || draw(1000) < (1000 - rank).clamp(100, 900) {
-            *streak = 0;
-            self.advance_skill(skill, 1);
+        let success = draw(2000) < 1000 + rank;
+        let count = success.then(|| 1 + u32::from(draw(5000) < 500 + 4 * rank));
+        let gain = self.train(skill, ceiling, success, draw).then(|| {
             let score = f32::from(self.skill(skill)) / 10.;
-            Some((
-                count,
-                Some(format!("Your {skill} skill has increased to {score:.1}.")),
-            ))
-        } else {
-            *streak += 1;
-            Some((count, None))
-        }
+            format!("Your {skill} skill has increased to {score:.1}.")
+        });
+        (count, gain)
     }
 }
 
@@ -211,16 +167,35 @@ impl World {
         let p = self.players.get_mut(&conn).unwrap();
         let c = &mut p.character;
         let skinning = c.skill("Skinning");
-        let Some((amount, gain)) = c.gather_roll(work, &mut draw) else {
+        let resources = &mut self.ground.resources;
+        let (skill, ceiling) = match work {
+            Work::Mine => ("Mining", 60),
+            Work::Chop => ("Lumberjacking", 60),
+            Work::Skin(id) => {
+                let corpse = resources.corpses.iter().find(|body| body.id == id).unwrap();
+                ("Skinning", corpse.kind.training_limit())
+            }
+            _ => unreachable!(),
+        };
+        let stats = c.stats;
+        let (amount, gain) = c.gather_roll(skill, ceiling, &mut draw);
+        if gain.is_some() || c.stats != stats {
+            p.save = true;
+            p.needs_state = true;
+        }
+        let Some(amount) = amount else {
             let message = match work {
                 Work::Mine => "You fail to extract any usable ore.",
                 Work::Chop => "You fail to cut any usable wood.",
                 Work::Skin(_) => "You fail to skin the animal.",
                 _ => unreachable!(),
             };
-            return self.line(conn, "system", message);
+            self.line(conn, "system", message);
+            if let Some(message) = gain {
+                self.line(conn, "gain", message);
+            }
+            return;
         };
-        let resources = &mut self.ground.resources;
         let message = match work {
             Work::Mine => {
                 let left = match resources.ore.get(&target) {
@@ -305,71 +280,26 @@ mod tests {
     use super::*;
     use crate::world::Look;
 
-    fn roll(c: &mut Character, work: Work, values: &[u32]) -> Option<(u32, Option<String>)> {
-        let mut rolls = values.iter();
-        let outcome = c.gather_roll(work, |limit| {
-            let n = *rolls.next().unwrap();
-            assert!(n < limit);
-            n
-        });
-        assert!(rolls.next().is_none());
-        outcome
-    }
-
     #[test]
-    fn gathering_checks_exact_success_yield_and_advancement_boundaries() {
-        for (rank, success, double, gain) in [
-            (0, 1000, 500, 900),
-            (250, 1250, 1500, 750),
-            (500, 1500, 2500, 500),
-            (750, 1750, 3500, 250),
-            (900, 1900, 4100, 100),
-            (999, 1999, 4496, 100),
+    fn gathering_success_and_yield_are_independent_of_training() {
+        for (rank, success, double) in [
+            (0, 1000, 500),
+            (250, 1250, 1500),
+            (500, 1500, 2500),
+            (999, 1999, 4496),
         ] {
             let mut c = Character::new(1, "Ash".into(), Look::default());
             c.tenths.insert("Mining".into(), rank);
-            assert!(roll(&mut c, Work::Mine, &[success]).is_none());
-            assert_eq!(c.practice.mining, 0);
-            assert_eq!(
-                roll(&mut c, Work::Mine, &[success - 1, double, gain]),
-                Some((1, None))
-            );
-            assert_eq!(c.skill("Mining"), rank);
-            assert!(matches!(
-                roll(&mut c, Work::Mine, &[success - 1, double - 1, gain - 1]),
-                Some((2, Some(_)))
-            ));
-            assert_eq!(c.skill("Mining"), rank + 1);
-            assert_eq!(c.practice.mining, 0);
+            for (roll, yield_roll, expected) in [
+                (success, 0, None),
+                (success - 1, double, Some(1)),
+                (success - 1, double - 1, Some(2)),
+            ] {
+                let mut rolls = [roll, yield_roll].into_iter();
+                let (count, _) = c.gather_roll("Mining", 60, |n| rolls.next().unwrap_or(n - 1));
+                assert_eq!(count, expected);
+                c.tenths.insert("Mining".into(), rank);
+            }
         }
-        let mut c = Character::new(1, "Ash".into(), Look::default());
-        c.tenths.insert("Lumberjacking".into(), 1000);
-        assert_eq!(roll(&mut c, Work::Chop, &[1999, 4500]), Some((1, None)));
-        assert_eq!(roll(&mut c, Work::Chop, &[1999, 4499]), Some((2, None)));
-        assert_eq!(c.skill("Lumberjacking"), 1000);
-    }
-
-    #[test]
-    fn twentieth_success_trains_only_the_practiced_skill() {
-        let mut c = Character::new(1, "Ash".into(), Look::default());
-        c.tenths.insert("Skinning".into(), 49);
-        for _ in 0..19 {
-            assert_eq!(
-                roll(&mut c, Work::Skin(1), &[0, 4999, 999]),
-                Some((1, None))
-            );
-        }
-        assert!(roll(&mut c, Work::Skin(2), &[1999]).is_none());
-        assert_eq!(roll(&mut c, Work::Mine, &[0, 4999, 999]), Some((1, None)));
-        assert_eq!(c.practice.skinning, 19);
-        assert!(matches!(
-            roll(&mut c, Work::Skin(3), &[0, 0]),
-            Some((2, Some(_)))
-        ));
-        assert_eq!(c.skill("Skinning"), 50);
-        assert_eq!(c.stats.dex, 11);
-        assert_eq!(c.practice.skinning, 0);
-        assert_eq!(c.practice.mining, 1);
-        assert_eq!(c.practice.lumberjacking, 0);
     }
 }

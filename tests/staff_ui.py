@@ -136,7 +136,7 @@ def check_staff(browser, output):
             expect(target.locator("#log")).to_contain_text("[GM] Aldric added 50 coins to your purse. Balance 50.")
             expect(target.locator("#pack-coins")).to_have_text("50")
             expect(page.locator("#pack-coins")).to_have_text("100")
-            for level in (40, 100, 10):
+            for level in (40, 75, 10):
                 for stat in ("Strength", "Intelligence", "Dexterity"):
                     page.keyboard.press("F2")
                     field.fill("set stat Kar")

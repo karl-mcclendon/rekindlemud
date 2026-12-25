@@ -88,6 +88,7 @@ struct State<'a> {
     tick: u64,
     me: &'a str,
     actors: Vec<&'a Actor<'a>>,
+    training: &'a super::Training,
     stats: &'a Stats,
     skills: BTreeMap<&'a str, f32>,
     area: &'a str,
@@ -145,6 +146,8 @@ struct Delta<'a> {
     coins: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     stats: Option<Stats>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    training: Option<&'a super::Training>,
     #[serde(skip_serializing_if = "Option::is_none")]
     skills: Option<BTreeMap<&'a str, f32>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -426,6 +429,7 @@ pub(super) struct View {
     worn: Equipment,
     coins: u32,
     stats: Option<Stats>,
+    training: super::Training,
     tenths: BTreeMap<String, u16>,
     activity: Option<Activity>,
     hunting: bool,
@@ -603,6 +607,7 @@ impl View {
         let grave = c.grave.as_ref().map(|g| g.tile);
         let hunting = player.plan.hunt.is_some();
         let activity = player.plan.activity;
+        let training_changed = self.training != c.training;
         let skills_changed = self.tenths != c.tenths;
         let stats_changed = self.stats != Some(c.stats);
         let dex_changed = self.stats.is_none_or(|prev| prev.dex != c.stats.dex);
@@ -629,6 +634,7 @@ impl View {
             && !worn_changed
             && !coins_changed
             && effects.is_empty()
+            && !training_changed
             && !skills_changed
             && !stats_changed
             && !grave_changed
@@ -650,6 +656,9 @@ impl View {
         if inventory_changed || lots_changed {
             self.inventory.clone_from(&c.inventory)
         }
+        if training_changed {
+            self.training.clone_from(&c.training);
+        }
         if skills_changed {
             self.tenths.clone_from(&c.tenths)
         }
@@ -666,6 +675,7 @@ impl View {
                 tick,
                 me: &player.id,
                 actors: added,
+                training: &c.training,
                 stats: &player.character.stats,
                 skills: player.character.skills(),
                 area: &grid.name,
@@ -710,6 +720,7 @@ impl View {
             worn: worn_changed.then_some(&self.worn),
             coins: coins_changed.then_some(self.coins),
             effects,
+            training: training_changed.then_some(&c.training),
             stats: stats_changed.then_some(c.stats),
             skills: skills_changed.then(|| c.skills()),
             activity: activity_changed.then_some(activity),
