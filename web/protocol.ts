@@ -209,10 +209,20 @@ export type Line = {
 }
 
 export type Target = { id: number; name: string }
+export type BankBox = { slots: (Lot | null)[]; coins: number; revision: number }
+export type BankTransfer =
+  | { op: 'deposit'; item: string; count: number; to?: number }
+  | { op: 'withdraw'; from: number; count: number }
+  | { op: 'move'; from: number; to: number; count: number }
+  | { op: 'coins'; deposit: boolean; count: number }
 export type Message = { type: 'targets'; targets: Target[] } | { type: 'station'; at: Tile }
+  | { type: 'tellers'; visible: Tile[] }
+  | { type: 'bank'; box: BankBox | null; error?: string }
   | { type: 'world'; world: WorldMap } | { type: 'world'; cached: true } | Snapshot | Delta | Line
 
 export type Action =
+  | { type: 'bank'; revision: number; action: BankTransfer }
+  | { type: 'closebank' }
   | { type: 'targets' }
   | { type: 'addcoins'; target: number; amount: number }
   | { type: 'set'; target: number; field: string; value: number }

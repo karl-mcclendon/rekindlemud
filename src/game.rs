@@ -68,7 +68,7 @@ impl MapAsset {
 }
 
 enum Event {
-    Join(Character, Peer),
+    Join(Box<Character>, Peer),
     Disconnect(i64, u16),
     Retire(i64, oneshot::Sender<()>),
     Leave(i64, i64, oneshot::Sender<()>),
@@ -159,7 +159,7 @@ impl Game {
             output,
         };
         self.control
-            .try_send(Event::Join(character, peer))
+            .try_send(Event::Join(Box::new(character), peer))
             .map_err(|_| anyhow!("World is unavailable"))?;
         Ok(Client {
             _writer: self.writers.subscribe(),
@@ -222,6 +222,7 @@ struct Lobby {
     world: World,
     peers: HashMap<u64, Peer>,
     offline: HashMap<i64, (u64, Character)>,
+    banks: HashMap<i64, (u64, Arc<crate::world::Bank>)>,
     changes: HashMap<i64, Character>,
     generation: u64,
     checkpoint_seconds: u64,
@@ -246,6 +247,8 @@ impl Lobby {
         };
         let _ = peer.output.try_send(close(code, reason));
         if let Some(character) = self.world.leave(id) {
+            self.banks
+                .insert(peer.account, (self.generation, character.bank.clone()));
             self.changes.insert(character.id, character.clone());
             self.offline
                 .insert(character.id, (self.generation, character));
@@ -257,11 +260,16 @@ impl Lobby {
             return;
         }
         self.disconnect(peer.account, REPLACED);
-        let latest = self
+        let bank = self
+            .banks
+            .remove(&peer.account)
+            .map_or_else(|| character.bank.clone(), |(_, bank)| bank);
+        let mut latest = self
             .offline
             .remove(&character.id)
             .map(|(_, c)| c)
             .unwrap_or(character);
+        latest.bank = bank;
         self.world.join(id, latest);
         self.peers.insert(id, peer);
     }
@@ -374,6 +382,7 @@ fn tick_loop(
         peers: HashMap::new(),
         changes: HashMap::new(),
         offline: HashMap::new(),
+        banks: HashMap::new(),
         generation: 0,
         checkpoint_seconds: 0,
     };
@@ -395,7 +404,7 @@ fn tick_loop(
             match inbox.try_recv() {
                 Ok(Event::Join(avatar, peer)) => {
                     next_id += 1;
-                    lobby.join(next_id, avatar, peer);
+                    lobby.join(next_id, *avatar, peer);
                 }
                 Ok(Event::Disconnect(account, reason)) => lobby.disconnect(account, reason),
                 Ok(Event::Retire(account, reply)) => {
@@ -421,6 +430,7 @@ fn tick_loop(
                     let _ = reply.send(available);
                 }
                 Ok(Event::Stored(generation)) => {
+                    lobby.banks.retain(|_, (save, _)| *save > generation);
                     lobby.offline.retain(|_, (save, _)| *save > generation)
                 }
                 Ok(Event::Shutdown) | Err(channel::TryRecvError::Disconnected) => break 'play,
@@ -661,6 +671,7 @@ mod tests {
             peers: HashMap::new(),
             changes: HashMap::new(),
             offline: HashMap::new(),
+            banks: HashMap::new(),
             generation: 0,
             checkpoint_seconds: 0,
         };

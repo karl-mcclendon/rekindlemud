@@ -215,6 +215,10 @@ impl Lot {
         if count >= self.count || count == 0 {
             return None;
         }
+        if self.material.is_none() {
+            self.count -= count;
+            return Some(Self::stack(self.item(), count, None));
+        }
         let mut taken = Self::stack(self.item(), 0, None);
         taken.key.clone_from(&self.key);
         taken.material = self.material;
@@ -233,7 +237,7 @@ impl Lot {
         Some(taken)
     }
 
-    pub(super) fn saved_batches(&self) -> impl Iterator<Item = Self> + '_ {
+    pub(crate) fn saved_batches(&self) -> impl Iterator<Item = Self> + '_ {
         self.batches.iter().map(|&(m, count)| Self {
             key: m.storage_key(self.item()),
             count,

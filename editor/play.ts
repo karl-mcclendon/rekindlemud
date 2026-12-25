@@ -6,7 +6,7 @@ import type { Tile } from '../web/protocol'
 import type { WorldMap } from '../web/world'
 
 const page = new DOMParser().parseFromString(template, 'text/html')
-document.body.append(...page.querySelectorAll('body > .symbols, #game, #gm, #settings, #guide, #atlas, #market'))
+document.body.append(...page.querySelectorAll('body > .symbols, #game, #gm, #settings, #guide, #atlas, #market, #bank'))
 const leave = document.querySelector<HTMLButtonElement>('#settings [data-logout]')!
 leave.querySelector('span')!.textContent = 'Exit Game'
 leave.onclick = () => exit()

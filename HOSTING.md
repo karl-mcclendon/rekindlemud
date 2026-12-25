@@ -92,17 +92,21 @@ Restore clears sessions. Verify account roles and character progress before
 reopening public access. Update the service environment to use the restored
 directory. Keep the previous save until the restore passes verification.
 
-### Manual leather armor save upgrade
+### Save upgrade for banking
 
-Stop the server and work on a restored snapshot in a new directory.
-Keep the original save and matching release for rollback. The game
-does not convert vests on startup. Run these commands from the source
-root on the restored copy.
+Banking requires schema 4. Stop the server and upgrade a restored
+copy before deploying the new binary. Keep the previous release and
+original save together for rollback. Run from the source root.
 
 ```sh
 export REKINDLEMUD_DATA="$PWD/saves/restored"
 sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" 'PRAGMA user_version'
 ```
+
+Start at the step matching the reported version and continue in order.
+For version 4, skip directly to validation.
+
+#### Manual leather armor save upgrade
 
 For version 1, prepare the existing durability data on the copy first.
 Version 1 has no material or wear history. Its vests start as intact
@@ -147,11 +151,21 @@ BEGIN IMMEDIATE;
 .read tools/craftsmanship-save.sql
 COMMIT;
 SQL
-target/release/rekindlemud --migrate-save
 ```
 
-At version 3 the final command validates all characters and the database.
-Compare counts per character and location against the snapshot, including
-both leather treatments and all worn, packed and buried cuirasses.
+#### Validation and bank migration
+
+```sh
+target/release/rekindlemud --migrate-save
+sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" 'PRAGMA user_version'
+```
+
+The command upgrades version 3 to 4 and validates all characters, banks
+and database integrity in one transaction. At version 4 it only validates.
+Verify the reported version is 4. Existing accounts start with empty boxes
+and zero bank balances. Existing coins stay in each character’s purse.
+Compare purse balances and counts per character and location against the
+snapshot, including both leather treatments and all worn, packed and
+buried cuirasses.
 On any error, keep the original save offline and retry on a fresh copy.
 Switch the server to the verified directory only after these checks pass.

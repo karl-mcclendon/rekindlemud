@@ -113,6 +113,7 @@ pub(super) fn load(db: &Connection, id: i64) -> Result<Character> {
         tenths: BTreeMap::new(),
         practice: Default::default(),
         grave: None,
+        bank: Default::default(),
     };
     equipment(db, &mut c)?;
     ensure!(
@@ -145,17 +146,17 @@ pub(super) fn load(db: &Connection, id: i64) -> Result<Character> {
             c.tenths.insert(skill, rank);
         }
     }
-    if let Some(tile) = db
-        .prepare_cached("SELECT x,z,floor FROM graves WHERE character_id=?")?
-        .query_row([id], tile)
+    if let Some((tile, coins)) = db
+        .prepare_cached("SELECT x,z,floor,coins FROM graves WHERE character_id=?")?
+        .query_row([id], |r| Ok((tile(r)?, r.get(3)?)))
         .optional()?
     {
         let items = inventory(db, id, "grave_items")?;
         ensure!(
-            items != Inventory::default(),
+            coins > 0 || items != Inventory::default(),
             "Empty grave for character {id}"
         );
-        c.grave = Some(Box::new(Grave { tile, items }));
+        c.grave = Some(Box::new(Grave { tile, items, coins }));
     }
     Ok(c)
 }
@@ -315,16 +316,17 @@ pub(super) fn save(db: &Connection, c: &Character) -> Result<()> {
         "UPDATE characters SET map=?,x=?,z=?,floor=?,str=?,int=?,dex=?,hp=?,stamina=?,coins=? WHERE id=?"
     )?.execute(params![c.map,c.tile.x,c.tile.z,c.tile.floor,c.stats.str,c.stats.int,c.stats.dex,c.hp,c.stamina,c.coins,c.id])?;
     ensure!(updated == 1, "Missing character {}", c.id);
+    super::banks::save(db, c)?;
     save_skills(db, c)?;
     save_equipment(db, c)?;
     save_inventory(db, c.id, "inventory", &c.inventory)?;
     if let Some(g) = &c.grave {
         db.prepare_cached(
-            "INSERT INTO graves(character_id,x,z,floor) VALUES (?,?,?,?)
-             ON CONFLICT(character_id) DO UPDATE SET x=excluded.x,z=excluded.z,floor=excluded.floor
-             WHERE x!=excluded.x OR z!=excluded.z OR floor!=excluded.floor",
+            "INSERT INTO graves(character_id,x,z,floor,coins) VALUES (?,?,?,?,?)
+             ON CONFLICT(character_id) DO UPDATE SET x=excluded.x,z=excluded.z,floor=excluded.floor,coins=excluded.coins
+             WHERE x!=excluded.x OR z!=excluded.z OR floor!=excluded.floor OR coins!=excluded.coins",
         )?
-        .execute(params![c.id, g.tile.x, g.tile.z, g.tile.floor])?;
+        .execute(params![c.id, g.tile.x, g.tile.z, g.tile.floor, g.coins])?;
         save_inventory(db, c.id, "grave_items", &g.items)?;
     } else {
         db.prepare_cached("DELETE FROM graves WHERE character_id=?")?

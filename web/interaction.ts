@@ -144,6 +144,7 @@ export function interactions(
   }
 
   function siteHint(tile: Station) {
+    if (tile.kind === 'teller') return 'Teller · Open bank'
     const action = gathering[tile.kind]
     const name = stationNames[tile.kind]
     if (!action) return name + ' · Craft'

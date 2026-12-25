@@ -56,7 +56,7 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
   const canvas = renderer.domElement
   const scene = new T.Scene()
   const houses = rooms(map)
-  const siteAt = sitePicker(map, view)
+  const siteAt = sitePicker(map, view, houses.tellerVisible)
   const loot = groundLoot(view)
   const fires = campfires(view)
   const gathering = resources(map.terrain[0].length)
@@ -172,6 +172,7 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
     enter,
     pressGrass: weather.press,
     doors: houses.sync,
+    tellers: houses.tellers,
     harvest(axes: Tile[], stumps: Tile[], inScene?: (tile: Tile) => boolean, cutters?: Actor[]) {
       const animate = inScene && !document.hidden && !reduced.matches
       wood.sync(axes, stumps, animate ? { time: performance.now() * 0.001, cutters, inScene } : undefined)

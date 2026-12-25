@@ -79,6 +79,7 @@ impl Rng {
                 assert!(bag.restore(item, 1 + self.index(12) as u32));
             }
             c.grave = Some(Box::new(Grave {
+                coins: 0,
                 tile: c.tile,
                 items: bag,
             }));

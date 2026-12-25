@@ -11,7 +11,7 @@ import sqlite3
 import tempfile
 
 from fixture import GRASSLAND, ROOT, serve, write_world
-from network import closed, enter, move, position, receive, register
+from network import api, closed, enter, move, position, receive, register
 
 RECIPES = {r["output"]: r for r in json.loads((ROOT / "data/crafting.json").read_text())["recipes"]}
 AXE = {"x": 20, "z": 19}
@@ -563,7 +563,68 @@ async def market(folder):
     await closed(player, 1001)
 
 
+async def banking(folder):
+    world = dict(GRASSLAND, objects=[dict(kind="bank", x=20, z=16)])
+    path = write_world(folder, world)
+
+    async def open_box(socket):
+        await action(socket, "station", x=20, z=15, run=False)
+        reply = await receive(socket, lambda f: f["type"] == "bank" or f.get("kind") == "error")
+        assert reply["type"] == "bank", reply
+        return reply["box"]
+
+    async def transfer(socket, box, **change):
+        await action(socket, "bank", revision=box["revision"], action=change)
+        reply = await receive(socket, lambda f: f["type"] == "bank")
+        assert not reply.get("error"), reply
+        return reply["box"]
+
+    with serve(folder, path) as url:
+        token = register(url, 0)
+        other = register(url, 1)
+        roster, _ = api(url, "character", dict(name="Rowan", cloak=0, skin=0, style=0, slot=1), token)
+        first, second, *_ = roster["characters"]
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db:
+        db.execute("UPDATE characters SET coins=100 WHERE id=?", (first["id"],))
+        db.execute("INSERT INTO inventory (character_id,item,quantity) VALUES (?,'logs',10)", (first["id"],))
+        db.commit()
+    with serve(folder, path) as url:
+        one = await enter(url, token, world, character=first["id"])
+        await until(one)
+        await action(one, "command", text="open")
+        await receive(one, lambda f: f["type"] == "tellers")
+        box = await open_box(one)
+        assert box["slots"] == [None] * 25 and not box["coins"]
+        box = await transfer(one, box, op="deposit", item="logs", count=10, to=4)
+        box = await transfer(one, box, op="coins", deposit=True, count=80)
+        two = await enter(url, token, world, character=second["id"])
+        await closed(one, 4009)
+        await until(two)
+        assert await open_box(two) == box
+        box = await transfer(two, box, op="withdraw", count=4, **{"from": 4})
+        assert box["slots"][4] == dict(key="logs", count=6)
+        assert two.game_state["inventory"]["logs"] == 4
+        await action(two, "command", text="close")
+        assert (await receive(two, lambda f: f["type"] == "bank"))["box"] is None
+        await two.close()
+    with serve(folder, path) as url:
+        one = await enter(url, token, world)
+        state = await until(one)
+        assert state["coins"] == 20 and not state["inventory"]["logs"]
+        await action(one, "command", text="open")
+        await receive(one, lambda f: f["type"] == "tellers")
+        assert await open_box(one) == box
+        api(url, "leave", {"id": first["id"]}, token)
+        await closed(one, 1000)
+        visitor = await enter(url, other, world)
+        await until(visitor)
+        empty = await open_box(visitor)
+        assert empty["slots"] == [None] * 25 and not empty["coins"]
+        await visitor.close()
+    print("Bank shared across characters, private across accounts, stable after restart.")
+
+
 if __name__ == "__main__":
-    for scenario in (market, trade, clothing, defeat, armor, workshop):
+    for scenario in (banking, market, trade, clothing, defeat, armor, workshop):
         with tempfile.TemporaryDirectory() as temporary:
             asyncio.run(scenario(Path(temporary)))

@@ -7,6 +7,7 @@ import { controls } from './input'
 import { animationClock } from './frame-time'
 import { frameProfile } from './frame-profile'
 import { onAvatar } from './interaction'
+import { banking } from './bank'
 import { wardrobe } from './wardrobe'
 import { buildTown } from './town'
 import { createRenderer, disposeRenderer } from './gpu'
@@ -116,6 +117,7 @@ function play(
   const town = buildTown(renderer, world)
   const events = new AbortController()
   const ui = hud(send, events.signal, world, isGM)
+  const bank = banking(send, events.signal)
   const actors = cast(town, ui.follow)
   const pack = wardrobe(send, events.signal, point => onAvatar(actors, town, point), ui.escape, world,
     point => input.place(point))
@@ -251,6 +253,11 @@ function play(
   }
 
   function receive(message: Exclude<Message, { type: 'world' }>) {
+    if (message.type === 'tellers') {
+      town.tellers(message.visible)
+      return input.wake()
+    }
+    if (message.type === 'bank') return bank.receive(message.box, message.error)
     if (message.type === 'targets') return palette?.targets(message.targets)
     if (message.type === 'station') return pack.craft(message.at)
     if (message.type !== 'line') {
@@ -260,6 +267,7 @@ function play(
       const update = applyFrame(state, message)
       if (!update) return socket.close(4002, 'Invalid state baseline')
       state = update.state
+      if (message.type === 'state' || message.inventory || message.lots || message.coins !== undefined) bank.update(state)
       const me = state.actors.get(state.me)
       if (!me) return socket.close(4002, 'Missing player')
       const continuous = previous && Math.abs(previous.x - me.x) <= 1 && Math.abs(previous.z - me.z) <= 1 &&

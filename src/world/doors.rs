@@ -88,6 +88,9 @@ impl World {
             return;
         }
         self.grid.set_door(door, open);
+        if !open {
+            self.update_tellers();
+        }
         self.ground.changed_doors.push(door.center);
         for player in self.players.values_mut() {
             if player

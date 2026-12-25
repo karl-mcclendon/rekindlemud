@@ -279,6 +279,8 @@ pub(super) struct Grid {
     #[serde(skip)]
     pub doors: Vec<Door>,
     #[serde(skip)]
+    pub tellers: Vec<Tile>,
+    #[serde(skip)]
     treads: BTreeMap<Tile, [Tile; 2]>,
     #[serde(skip)]
     search: Mutex<Search>,
@@ -472,6 +474,9 @@ impl Grid {
             } else {
                 None
             };
+            if matches!(house.kind, Kind::Bank) {
+                grid.tellers.push(house.local(0, -1));
+            }
             grid.doors.push(Door {
                 center: Tile::new(house.x, house.z),
                 inside: house.front(r - 1),
@@ -485,6 +490,7 @@ impl Grid {
                     let tile = house.local(x, z);
                     let i = grid.index(tile);
                     grid.blocked[i] = match house.kind {
+                        Kind::Bank => z == -1 && x.abs() <= 1,
                         Kind::Lodge => x.abs() == 2 && z.abs() <= 1,
                         Kind::GreatHall => {
                             ((2..=4).contains(&x.abs()) && z.abs() <= 2)

@@ -202,6 +202,23 @@ function sideWall(g: Shapes, kind: House, dye: number) {
   }
 }
 
+function teller(g: Shapes, dye: number) {
+  g.shade(0, 0, -1, 3.3, 1.34)
+  g.local(0, 0, -1.32, 0, () => counter(g, 'bank', dye))
+  for (const d of sides) {
+    g.block(d * 1.05, .4, -.992, .153, .8, .54, timber)
+    g.box(d * 1.05, .114, -.992, .182, .16, .568, iron)
+    g.box(d * 1.05, .655, -.708, .11, .064, .028, brass)
+  }
+  g.box(0, .5, -.817, .52, .391, .046, dye)
+  for (const d of sides) g.box(.083 * d, .493, -.788, .047, .253, .026, brass, 0, 0, -d * .73)
+  g.box(-.875, 1.015, -1.096, .116, .18, .112, iron)
+  g.box(-.912, 1.212, -1.096, .032, .355, .026, linen, 0, 0, .32)
+  g.box(-.96, 1.343, -1.096, .082, .221, .025, 0xb8ac91, 0, 0, .32)
+  g.box(.62, .954, -.99, .673, .058, .437, cedar)
+  for (const d of sides) g.box(.62 + d * .316, 1.011, -.99, .039, .108, .44, iron)
+}
+
 function counter(g: Shapes, kind: House, dye: number) {
   g.box(0, 0.352, 0.265, 2.231, 0.704, 0.375, cedar)
   for (let i = -4; i <= 4; i++) g.box(i * 0.242, 0.387, 0.46, 0.228, 0.515, 0.058, tint(honey, 0.25))
@@ -280,6 +297,7 @@ export function interior(g: Shapes, kind: House, facing: number, level: number) 
       g.local(0, 0, hinge.z, Math.PI, () => wall(g, kind, 1.25, !frontNear))
     } else {
       floor(g, kind, dye, radius, rear, depth, center)
+      if (kind === 'bank') teller(g, dye)
       for (const site of indoorStations({ kind, x: 0, z: 0 })) station(g, site.kind, site.x, site.z)
     }
     g.local(0, 0, rear, 0, () => {
@@ -301,7 +319,7 @@ export function interior(g: Shapes, kind: House, facing: number, level: number) 
       }
       if (kind === 'cabin' || kind === 'clinic') bed(g, dye)
       else if (kind === 'lodge') hearth(g, false)
-      else counter(g, kind, dye)
+      else if (kind !== 'bank') counter(g, kind, dye)
       if (kind === 'forge') {
         g.local(-2.91, 0, 0.22, 0, () => toolRack(g))
         g.local(2.96, 0, 0.04, 0, () => shelf(g, kind))

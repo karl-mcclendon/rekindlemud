@@ -2052,7 +2052,8 @@ fn every_house_has_a_walkable_room_with_one_rotated_door() {
                         matches!(kind, "weavery" | "joinery" | "tanyard" | "forge" | "bakery")
                             && x.abs() == 2
                             && z == -1;
-                    let table = kind == "lodge" && x.abs() == 2 && z.abs() <= 1;
+                    let table = (kind == "lodge" && x.abs() == 2 && z.abs() <= 1)
+                        || (kind == "bank" && z == -1 && x.abs() <= 1);
                     let walkable = (inside && !station && !table) || tile == threshold;
                     assert_eq!(world.grid.open(tile), walkable, "{kind} {tile:?}");
                     if walkable {
@@ -3940,4 +3941,194 @@ fn a_changed_front_of_the_selected_grade_cancels_tanning() {
     assert_eq!(bag.lots["hide"].len(), 1);
     assert_eq!(bag.take(&key, 2).unwrap().material, Some(second));
     assert_eq!(bag.take(&key, 2).unwrap().material, Some(first));
+}
+
+#[test]
+fn banking_checks_the_open_door_on_each_transfer_and_requires_a_new_click() {
+    for facing in 0..4 {
+        let mut file = great_hall(facing);
+        file["objects"][0]["kind"] = json!("bank");
+        let mut world = World::new(parse(&file).unwrap());
+        let door = world.grid.doors[0];
+        let at = world.grid.tellers[0];
+        let mut c = character(1);
+        c.coins = 100;
+        world.join_at(1, c, Some((door.outside.x, door.outside.z)));
+        let open = || Input::Station {
+            x: at.x,
+            z: at.z,
+            run: false,
+        };
+        let deposit = |revision| Input::Bank {
+            revision,
+            action: Transfer::Coins {
+                deposit: true,
+                count: 40,
+            },
+        };
+        world.input(1, open());
+        assert_eq!(world.players[&1].banking, None);
+        world.input(1, hall_door(true));
+        world.tick();
+        assert_eq!(world.players[&1].tellers, [at]);
+        world.input(1, open());
+        assert_eq!(world.players[&1].banking, Some(at));
+        world.input(1, deposit(0));
+        world.input(1, deposit(0));
+        assert_eq!(world.players[&1].character.coins, 60);
+        world.grid.set_door(door, false);
+        world.input(1, deposit(1));
+        assert!(world.players[&1].banking.is_none());
+        world.grid.set_door(door, true);
+        world.input(1, deposit(1));
+        assert_eq!(world.players[&1].character.bank.coins, 40);
+        world.input(1, open());
+        world.join_at(2, character(2), Some((door.inside.x, door.inside.z)));
+        world.input(2, hall_door(false));
+        world.input(2, hall_door(true));
+        world.input(1, deposit(1));
+        assert!(world.players[&1].banking.is_none());
+        assert_eq!(world.players[&1].character.bank.coins, 40);
+        world.input(1, open());
+        world.tick();
+        world.players.get_mut(&1).unwrap().character.tile = door.outside.offset(1, 1);
+        let close = messages(&world.tick(), 1);
+        assert!(
+            close
+                .iter()
+                .any(|m| m["type"] == "bank" && m["box"].is_null())
+        );
+        world.grid.set_door(door, false);
+        world.players.get_mut(&1).unwrap().character.tile = door.center;
+        world.input(1, open());
+        assert_eq!(world.players[&1].banking, Some(at));
+    }
+}
+
+#[test]
+fn separate_stacks_full_box_and_failed_transfers_preserve_quantities() {
+    use Transfer::*;
+    let mut c = character(1);
+    c.inventory.add("logs", 60);
+    c.coins = 100;
+    let logs = |count, to| Deposit {
+        item: "logs".into(),
+        count,
+        to,
+    };
+    c.transfer(logs(40, Some(0))).unwrap();
+    c.transfer(logs(10, Some(4))).unwrap();
+    c.transfer(Move {
+        from: 0,
+        to: 5,
+        count: 4,
+    })
+    .unwrap();
+    c.transfer(Withdraw { from: 4, count: 3 }).unwrap();
+    c.transfer(logs(5, None)).unwrap();
+    assert_eq!(c.bank.slots[0].as_ref().unwrap().count, 41);
+    assert_eq!(c.bank.slots[4].as_ref().unwrap().count, 7);
+    c.transfer(Move {
+        from: 5,
+        to: 4,
+        count: 4,
+    })
+    .unwrap();
+    assert_eq!(c.bank.slots[4].as_ref().unwrap().count, 11);
+    assert!(c.bank.slots[5].is_none());
+    c.inventory.add("axes", 23);
+    for _ in 0..23 {
+        let item = c.inventory.lots["axes"][0].key.clone();
+        c.transfer(Deposit {
+            item,
+            count: 1,
+            to: None,
+        })
+        .unwrap();
+    }
+    c.transfer(Move {
+        from: 0,
+        to: 1,
+        count: 41,
+    })
+    .unwrap();
+    c.transfer(logs(8, None)).unwrap();
+    assert_eq!(c.bank.slots[1].as_ref().unwrap().count, 49);
+    c.transfer(Coins {
+        deposit: true,
+        count: 80,
+    })
+    .unwrap();
+    c.transfer(Coins {
+        deposit: false,
+        count: 10,
+    })
+    .unwrap();
+    assert_eq!((c.coins, c.bank.coins), (30, 70));
+    let before = c.clone();
+    for invalid in [
+        Deposit {
+            item: "axes".into(),
+            count: 1,
+            to: None,
+        },
+        Deposit {
+            item: "axes".into(),
+            count: 1,
+            to: Some(1),
+        },
+        Withdraw { from: 1, count: 50 },
+        Withdraw { from: 25, count: 1 },
+        Coins {
+            deposit: false,
+            count: 71,
+        },
+        Coins {
+            deposit: true,
+            count: 0,
+        },
+        Move {
+            from: 1,
+            to: 2,
+            count: 2,
+        },
+        Move {
+            from: 1,
+            to: 25,
+            count: 49,
+        },
+    ] {
+        assert!(c.transfer(invalid).is_err());
+        assert_eq!(c, before);
+    }
+}
+
+#[test]
+fn successive_coin_only_deaths_keep_the_first_cairn_and_protect_deposits() {
+    let mut world = start();
+    let c = &mut world.players.get_mut(&1).unwrap().character;
+    c.inventory = Inventory::default();
+    *c.gear = Equipment::default();
+    c.coins = 100;
+    c.transfer(Transfer::Coins {
+        deposit: true,
+        count: 80,
+    })
+    .unwrap();
+    c.tile = Tile::new(6, 6);
+    world.defeat(1);
+    let c = &mut world.players.get_mut(&1).unwrap().character;
+    assert_eq!(c.coins, 0);
+    c.coins = 3;
+    world.defeat(1);
+    let c = world.leave(1).unwrap();
+    let grave = c.grave.as_ref().unwrap();
+    assert_eq!((grave.coins, grave.tile), (23, Tile::new(6, 6)));
+    assert_eq!(grave.items, Inventory::default());
+    world.join(2, c);
+    world.reclaim(2);
+    world.reclaim(2);
+    let c = &world.players[&2].character;
+    assert_eq!((c.coins, c.bank.coins), (23, 80));
+    assert!(c.grave.is_none());
 }

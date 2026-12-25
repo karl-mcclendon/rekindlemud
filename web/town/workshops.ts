@@ -1,6 +1,6 @@
 import type { Color } from 'three/webgpu'
 import { heightAt } from '../elevation.ts'
-import { isSite, type MapObject, type SiteKind, type WorldMap } from '../world.ts'
+import { localTile, isSite, type MapObject, type SiteKind, type WorldMap } from '../world.ts'
 import { fireplaces, indoorStations, type Station } from '../stations.ts'
 import { ground } from '../stairs.ts'
 import { cedar, iron, timber } from './furnishings.ts'
@@ -271,9 +271,15 @@ export function workshop(g: Shapes, kind: SiteKind, x: number, z: number, facing
   })
 }
 
-export function sitePicker(map: WorldMap, view: Projection) {
+export function sitePicker(map: WorldMap, view: Projection, tellerVisible: (room: MapObject) => boolean) {
   const objects: (MapObject & { room?: MapObject })[] = [...map.objects, ...map.objects.flatMap(indoorStations)]
   const targets = objects.flatMap(site => {
+    if (site.kind === 'bank') {
+      const tile = localTile(site, 0, -1)
+      const turned = (site.facing ?? 0) % 2
+      return [{ site: { ...tile, kind: 'teller', room: site } as Station, rx: turned ? .32 : 1.2,
+        rz: turned ? 1.2 : .32, y: heightAt(map, site.x, site.z) + ground, rise: 1.22 * Math.SQRT1_2 }]
+    }
     if (!isSite(site.kind)) return []
     const [, w, d, h] = sites[site.kind]
     const turned = (site.facing ?? 0) % 2
@@ -292,10 +298,10 @@ export function sitePicker(map: WorldMap, view: Projection) {
       if (Math.hypot(point.x - center.x, point.y - center.y) < 21 * view.camera.zoom &&
           !view.occluded(point.x, point.y, y)) return fire
     }
-    let nearest: MapObject | undefined
+    let nearest: Station | undefined
     let depth = -Infinity
     for (const { site, rx, rz, y, rise } of targets) {
-      if (site.room !== room) continue
+      if (site.kind === 'teller' ? !tellerVisible(site.room!) : site.room !== room) continue
       const x = site.x - floor.x
       const z = site.z - floor.z
       const base = (y - floor.y) * Math.SQRT1_2

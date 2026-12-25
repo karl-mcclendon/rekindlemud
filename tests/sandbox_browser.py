@@ -427,6 +427,65 @@ def recover_belongings(player):
     expect(pin).to_be_hidden()
 
 
+def banking(browser, folder):
+    world = dict(GRASSLAND, objects=[dict(kind="bank", x=20, z=16)])
+    path = write_world(folder, world)
+    password = secrets.token_urlsafe(18)
+    with serve(folder, path) as url:
+        player = Hunter(browser, url, "Finch", password, world=world)
+        player.enter(create=True)
+        player.close()
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
+        db.execute("UPDATE characters SET coins=100")
+        db.execute("INSERT INTO inventory(character_id,item,quantity) SELECT id,'logs',50 FROM characters")
+    with serve(folder, path) as url:
+        player = Hunter(browser, url, "Finch", password, world=world)
+        player.enter(create=False)
+        page = player.page
+        page.keyboard.press("Enter")
+        player.command("open")
+        page.mouse.move(896, 261)
+        expect(page.locator("#interaction-tip")).to_contain_text("Teller")
+        page.mouse.click(896, 261)
+        panel = page.locator("#bank")
+        expect(panel).to_be_visible()
+        pack = panel.locator("#bank-pack")
+        slots = panel.locator("#bank-box button")
+        expect(slots).to_have_count(25)
+        logs = pack.locator("[data-item=logs]")
+        quantity = panel.locator("#bank-count")
+        page.keyboard.down("Shift")
+        logs.drag_to(slots.nth(4))
+        page.keyboard.up("Shift")
+        quantity.fill("10")
+        quantity.press("Enter")
+        expect(slots.nth(4)).to_have_text("10")
+        logs.drag_to(slots.first)
+        expect(slots.first).to_have_text("40")
+        slots.nth(4).drag_to(slots.first)
+        expect(slots.first).to_have_text("50")
+        pack.locator("[data-item=axes]").dblclick()
+        expect(slots.nth(1)).to_have_text("40/40")
+        panel.locator("#bank-deposit").click()
+        quantity.fill("80")
+        quantity.press("Enter")
+        expect(panel.locator("#bank-purse")).to_have_text("20 coins")
+        expect(panel.locator("#bank-balance")).to_have_text("80 coins")
+        page.set_viewport_size({"width": 1024, "height": 640})
+        expect(panel).to_be_in_viewport(ratio=.99)
+        slots.first.press("Shift+Enter")
+        quantity.fill("4")
+        quantity.press("Enter")
+        expect(logs).to_have_text("4")
+        slots.nth(1).press("Space")
+        slots.last.press("Enter")
+        expect(slots.last).to_have_text("40/40")
+        player.capture("bank-compact")
+        page.keyboard.press("s")
+        expect(panel).to_be_hidden()
+        player.close()
+
+
 def mixed_grades(browser, folder):
     world = dict(GRASSLAND, objects=[{"kind": "leatherbench", "x": 21, "z": 20}])
     path = write_world(folder, world)
@@ -515,6 +574,8 @@ if __name__ == "__main__":
         with serve(folder, path) as url:
             browser = automation.chromium.launch(channel=channel)
             try:
+                with tempfile.TemporaryDirectory() as isolated:
+                    banking(browser, Path(isolated))
                 with tempfile.TemporaryDirectory() as isolated:
                     mixed_grades(browser, Path(isolated))
                 player = Hunter(browser, url, "Eira", secrets.token_urlsafe(18), world=world)

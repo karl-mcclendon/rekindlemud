@@ -16,7 +16,7 @@ fn greeting(name: &str) -> (&'static str, &'static str) {
             "Inn",
         ),
         "banker" => (
-            "Welcome to the bank. Looking for supplies?",
+            "Welcome to the bank. Click the teller counter inside to access your account.",
             "General store",
         ),
         "baker" => (

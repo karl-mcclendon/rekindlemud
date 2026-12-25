@@ -1,3 +1,4 @@
+mod banks;
 mod characters;
 mod schema;
 
@@ -372,6 +373,7 @@ pub fn account(db: &Connection, session: Digest) -> Result<Option<Account>> {
     else {
         return Ok(None);
     };
+    let bank = Arc::new(banks::load(db, account.id)?);
     let mut query = db.prepare("SELECT id, slot FROM characters WHERE owner = ?")?;
     let mut rows = query.query([account.id])?;
     while let Some(row) = rows.next()? {
@@ -380,7 +382,9 @@ pub fn account(db: &Connection, session: Digest) -> Result<Option<Account>> {
             .characters
             .get_mut(slot)
             .context("Invalid character slot")?;
-        *entry = Some(characters::load(db, row.get(0)?)?);
+        let mut character = characters::load(db, row.get(0)?)?;
+        character.bank = bank.clone();
+        *entry = Some(character);
     }
     Ok(Some(account))
 }
@@ -471,6 +475,79 @@ mod tests {
         .unwrap();
         let ash = create_character(&db, owner.id, 0, "Ash".into(), Look::default())?.unwrap();
         Ok((db, ash))
+    }
+
+    #[test]
+    fn bank_survives_failed_saves_switches_and_character_deletion() -> Result<()> {
+        use crate::world::{Grave, Inventory, Lot, Material, Transfer, items::Species};
+        let dir = tempdir()?;
+        let (mut db, mut first) = populated(dir.path())?;
+        let owner = account(&db, [1; 32])?.unwrap().id;
+        let mut second = create_character(&db, owner, 1, "Birch".into(), Look::default())?.unwrap();
+        first.coins = 100;
+        let leather = |size| Material::skin(Species::Deer, size, 1000).tan(500, false);
+        let batches = [
+            Lot::stack("leather", 4, Some(leather(35))),
+            Lot::stack("leather", 1, Some(leather(38))),
+        ];
+        let saved = batches.iter().flat_map(Lot::saved_batches).collect();
+        assert!(first.inventory.restore_saved("leather", 5, saved));
+        let key = first.inventory.lots["leather"][0].key.clone();
+        let mut axe = first.inventory.lots["axes"][0].clone();
+        axe.condition.as_mut().unwrap().current = 13;
+        first.inventory.lots.get_mut("axes").unwrap()[0] = axe.clone();
+        save_characters(&mut db, vec![first.clone()], vec![], vec![])?;
+        for (item, count, to) in [(key.clone(), 2, 0), (key, 3, 4), (axe.key.clone(), 1, 24)] {
+            first
+                .transfer(Transfer::Deposit {
+                    item,
+                    count,
+                    to: Some(to),
+                })
+                .unwrap();
+        }
+        first
+            .transfer(Transfer::Coins {
+                deposit: true,
+                count: 80,
+            })
+            .unwrap();
+        db.execute_batch("CREATE TEMP TRIGGER fail_save BEFORE DELETE ON inventory BEGIN SELECT RAISE(ABORT,'interrupted'); END;")?;
+        assert!(save_characters(&mut db, vec![first.clone()], vec![], vec![]).is_err());
+        db.execute_batch("DROP TRIGGER fail_save")?;
+        assert_eq!(banks::load(&db, owner)?.revision, 0);
+        assert_eq!(characters::load(&db, first.id)?.coins, 100);
+        second.bank = first.bank.clone();
+        second
+            .transfer(Transfer::Withdraw { from: 4, count: 1 })
+            .unwrap();
+        second
+            .transfer(Transfer::Withdraw { from: 24, count: 1 })
+            .unwrap();
+        first.grave = Some(Box::new(Grave {
+            tile: Tile::new(1, 2),
+            coins: 20,
+            items: Inventory::default(),
+        }));
+        first.coins = 0;
+        save_characters(&mut db, vec![second.clone(), first.clone()], vec![], vec![])?;
+        drop(db);
+        let db = Connection::open(dir.path().join("world.sqlite3"))?;
+        let roster = account(&db, [1; 32])?.unwrap().characters;
+        assert_eq!(roster[0].as_ref().unwrap().grave, first.grave);
+        assert_eq!(roster[1].as_ref(), Some(&second));
+        assert_eq!(roster[0].as_ref().unwrap().bank, second.bank);
+        assert_eq!(second.inventory.lots["axes"][1], axe);
+        let stack = second.bank.slots[4].as_ref().unwrap();
+        assert_eq!(stack.count, 2);
+        let materials: Vec<_> = stack
+            .saved_batches()
+            .map(|lot| lot.material.unwrap())
+            .collect();
+        assert_eq!(materials, [leather(35), leather(38)]);
+        assert!(delete_character(&db, owner, 0, first.id, "Ash")?);
+        assert_eq!(banks::load(&db, owner)?, *second.bank);
+        Ok(())
     }
 
     #[test]
@@ -576,7 +653,7 @@ mod tests {
             "INSERT INTO inventory(character_id,item,quantity) VALUES(1,'unknown',5)",
             "INSERT INTO equipment(character_id,slot,item) VALUES(1,'weapon','logs')",
             "UPDATE equipment SET item='boots:0' WHERE slot='shirt'",
-            "INSERT INTO graves VALUES(1,1,2,0)",
+            "INSERT INTO graves(character_id,x,z,floor) VALUES(1,1,2,0)",
         ] {
             let dir = tempdir()?;
             let (db, _) = populated(dir.path())?;
@@ -623,6 +700,7 @@ mod tests {
         let mut items = Inventory::default();
         assert!(items.restore("logs", u32::MAX));
         c.grave = Some(Box::new(Grave {
+            coins: 17,
             tile: Tile::new(4, 9).on(1),
             items,
         }));

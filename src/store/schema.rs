@@ -6,6 +6,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/001_initial.sql"),
     include_str!("../../migrations/002_durability.sql"),
     include_str!("../../migrations/003_equipment.sql"),
+    include_str!("../../migrations/004_banking.sql"),
 ];
 
 fn version(db: &Connection) -> Result<usize> {
@@ -26,12 +27,13 @@ fn structure(db: &Connection) -> Result<()> {
         "SELECT a.id,a.role,a.email,a.password,a.session,a.expires,c.id,c.owner,c.slot,c.name,c.name_key,
          c.map,c.x,c.z,c.floor,c.str,c.int,c.dex,c.hp,c.stamina,c.coins,
          l.figure,l.skin,l.style,l.hair,l.facial_hair,l.glasses,l.hood,l.shirt,l.pants,l.boots,l.cloak,
-         s.skill,s.tenths,s.practice,i.item,i.quantity,i.lots,e.slot,e.item,e.piece,g.x,g.z,g.floor,b.item,b.quantity,b.lots
+         s.skill,s.tenths,s.practice,i.item,i.quantity,i.lots,e.slot,e.item,e.piece,g.x,g.z,g.floor,g.coins,b.item,b.quantity,b.lots
          FROM accounts a JOIN characters c ON c.owner=a.id
          JOIN character_appearance l ON l.character_id=c.id JOIN character_skills s ON s.character_id=c.id
          JOIN inventory i ON i.character_id=c.id JOIN equipment e ON e.character_id=c.id
          JOIN graves g ON g.character_id=c.id JOIN grave_items b ON b.character_id=g.character_id LIMIT 0"
     ).context("Incompatible save schema")?;
+    db.prepare("SELECT k.owner,k.revision,k.coins,s.slot,s.item,s.quantity,s.lots FROM banks k JOIN bank_slots s ON s.owner=k.owner LIMIT 0").context("Incompatible bank schema")?;
     db.prepare(
         "SELECT id, time, actor, target, action, previous, result, outcome, run FROM audit LIMIT 0",
     )
@@ -47,6 +49,10 @@ fn validate(db: &Connection) -> Result<()> {
         !db.prepare("PRAGMA foreign_key_check")?.exists([])?,
         "Save contains invalid ownership"
     );
+    let mut banks = db.prepare("SELECT owner FROM banks")?;
+    for owner in banks.query_map([], |row| row.get(0))? {
+        super::banks::load(db, owner?)?;
+    }
     let mut query =
         db.prepare("SELECT c.id,c.slot,a.role FROM characters c JOIN accounts a ON c.owner=a.id")?;
     let mut rows = query.query([])?;
@@ -102,7 +108,10 @@ pub(super) fn open(db: &Connection, mode: SaveMode) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{store::create_character, world::Look};
+    use crate::{
+        store::{banks, create_character},
+        world::Look,
+    };
 
     #[test]
     fn manual_conversion_preserves_pack_worn_items_and_graves() -> Result<()> {
@@ -135,7 +144,13 @@ mod tests {
         )?;
         let score_materials = include_str!("../../tools/craftsmanship-save.sql");
         db.execute_batch(score_materials)?;
+        db.execute_batch(
+            "UPDATE grave_items SET lots=json_set(lots, '$[0].material.quality_thirds', 360)
+             WHERE item='leather_cuirass';",
+        )?;
+        db.execute_batch(score_materials)?;
         db.execute_batch("COMMIT")?;
+        open(&db, SaveMode::Migrate)?;
         open(&db, SaveMode::Local)?;
         let mut c = characters::load(&db, 1)?;
         assert_eq!((c.coins, c.hp, c.inventory.logs), (12, 80, 4));
@@ -157,7 +172,11 @@ mod tests {
         assert_eq!(grave["shield"].len(), 2);
         assert_eq!(grave["shield"][0].condition.unwrap().max, 20);
         assert_eq!(grave["leather_cuirass"][0].condition.unwrap().max, 35);
-        assert_eq!(grave["leather_cuirass"][0].material, Some(deer));
+        let mut scored = deer;
+        scored.quality_thirds = 360;
+        assert_eq!(grave["leather_cuirass"][0].material, Some(scored));
+        assert_eq!(c.grave.as_ref().unwrap().coins, 0);
+        assert_eq!(banks::load(&db, 1)?, Default::default());
         assert_eq!(grave["hide"][0].material, Some(deer));
         open(&db, SaveMode::Migrate)?;
         assert_eq!(characters::load(&db, 1)?, c);
@@ -188,7 +207,6 @@ mod tests {
         let cuirass = c.gear.armor[0].as_mut().unwrap();
         cuirass.material.as_mut().unwrap().quality_thirds = 360;
         characters::save(&db, &c)?;
-        db.execute_batch(score_materials)?;
         open(&db, SaveMode::Local)?;
         assert_eq!(characters::load(&db, 1)?, c);
         Ok(())

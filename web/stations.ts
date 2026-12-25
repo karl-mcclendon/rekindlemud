@@ -1,7 +1,7 @@
 import type { Tile } from './protocol.ts'
 import { footprint, localTile, names, type MapObject, type WorldMap } from './world.ts'
 
-export type Station = Tile & { kind: MapObject['kind'] | 'campfire' | 'fireplace'; room?: MapObject }
+export type Station = Tile & { kind: MapObject['kind'] | 'campfire' | 'fireplace' | 'teller'; room?: MapObject }
 
 export const stationNames: Record<string, string> = {
   ...names,

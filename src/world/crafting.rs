@@ -428,6 +428,7 @@ pub struct Gear {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Grave {
+    pub coins: u64,
     pub tile: Tile,
     pub items: Inventory,
 }
@@ -1142,6 +1143,16 @@ impl World {
     }
 
     pub(super) fn defeat(&mut self, conn: u64) {
+        if self
+            .players
+            .get_mut(&conn)
+            .unwrap()
+            .banking
+            .take()
+            .is_some()
+        {
+            self.send(conn, serde_json::json!({"type":"bank","box":null}));
+        }
         let tile = self
             .grid
             .services()
@@ -1164,13 +1175,15 @@ impl World {
             c.inventory.add(&item, 1);
         }
         *c.gear = Default::default();
-        if c.inventory != Inventory::default() {
+        if c.coins > 0 || c.inventory != Inventory::default() {
             let grave = c.grave.get_or_insert_with(|| {
                 Box::new(Grave {
+                    coins: 0,
                     tile: death,
                     items: Inventory::default(),
                 })
             });
+            grave.coins += u64::from(std::mem::take(&mut c.coins));
             grave.items.absorb(std::mem::take(&mut c.inventory));
         }
         c.tile = tile;
@@ -1203,12 +1216,26 @@ impl World {
 
     pub(super) fn reclaim(&mut self, conn: u64) {
         let p = self.players.get_mut(&conn).unwrap();
-        if let Some(grave) = p.character.grave.take() {
+        if let Some(mut grave) = p.character.grave.take() {
+            let recovered = grave.coins.min(u64::from(u32::MAX - p.character.coins));
+            p.character.coins += recovered as u32;
+            grave.coins -= recovered;
             p.combat.revive(self.now);
-            p.character.inventory.absorb(grave.items);
+            p.character
+                .inventory
+                .absorb(std::mem::take(&mut grave.items));
             p.save = true;
             p.needs_state = true;
-            self.line(conn, "system", "You recover your belongings.");
+            if grave.coins > 0 {
+                p.character.grave = Some(grave);
+                self.line(
+                    conn,
+                    "system",
+                    "Your purse is full. The remaining coins are in your cairn.",
+                );
+            } else {
+                self.line(conn, "system", "You recover your belongings.");
+            }
         }
     }
 }

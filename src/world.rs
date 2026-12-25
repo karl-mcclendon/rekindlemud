@@ -1,3 +1,5 @@
+mod bank;
+pub use bank::{Bank, Transfer};
 mod combat;
 mod commands;
 mod crafting;
@@ -127,6 +129,7 @@ pub struct Character {
     pub inventory: Inventory,
     pub gear: Box<Equipment>,
     pub coins: u32,
+    pub bank: std::sync::Arc<Bank>,
     pub hp: u16,
     pub stamina: u16,
     pub grave: Option<Box<Grave>>,
@@ -154,6 +157,7 @@ impl Character {
                 ..Equipment::default()
             }),
             coins: 0,
+            bank: Default::default(),
             hp: 100,
             stamina: 100,
             grave: None,
@@ -185,6 +189,11 @@ pub enum Input {
         width: u16,
         height: u16,
     },
+    Bank {
+        revision: u64,
+        action: Transfer,
+    },
+    CloseBank,
     Trade {
         id: String,
         item: String,
@@ -363,6 +372,8 @@ struct Player {
     id: String,
     viewport: Viewport,
     character: Character,
+    tellers: Vec<Tile>,
+    banking: Option<Tile>,
     facing: Tile,
     plan: Plan,
     step_at: u64,
@@ -565,6 +576,8 @@ impl World {
                 },
                 viewport: Viewport::new(1440, 900),
                 character,
+                tellers: Vec::new(),
+                banking: None,
                 facing: Tile::new(0, -1),
                 plan: Plan::default(),
                 step_at: 0,
@@ -615,6 +628,11 @@ impl World {
                 buy,
                 count,
             } => self.trade(conn, &id, &item, buy, count),
+            Input::Bank { revision, action } => self.bank_transfer(conn, revision, action),
+            Input::CloseBank => self.players.get_mut(&conn).unwrap().banking = None,
+            Input::Station { x, z, .. } if self.grid.tellers.contains(&Tile::new(x, z)) => {
+                self.open_bank(conn, Tile::new(x, z))
+            }
             Input::Station { x, z, run } => {
                 self.request_job(conn, Tile::new(x, z), Work::Station, run)
             }
@@ -823,6 +841,7 @@ impl World {
         }
         self.harvest();
         self.fight();
+        self.update_tellers();
         self.wander();
         let mut output = Vec::new();
         if self.actors_changed

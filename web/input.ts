@@ -20,6 +20,7 @@ export function controls(
   const keys = new Set<string>()
   const command = byId<HTMLInputElement>('command')
   const halt = byId('halt')
+  const bank = byId<HTMLDialogElement>('bank')
   const travel = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
   const pointers = new Set<number>()
   let pointer: Point | null = null
@@ -137,7 +138,8 @@ export function controls(
   }
   function update(time: number) {
     if (modal()) {
-      stop()
+      if (bank.open && keys.size) step(time)
+      else stop()
       actors.hoverVillager()
       actions.hover(null)
       return null
@@ -172,7 +174,7 @@ export function controls(
         pointer = null
       }
       if (key === 'escape') navigating = false
-      if (modal()) return
+      if (modal() && !(bank.open && /^[wasd]$/.test(key))) return
       if (event.target === command || (key !== 'escape' && (event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLSelectElement))) return
       if (pack.craftKey(event)) return event.preventDefault()

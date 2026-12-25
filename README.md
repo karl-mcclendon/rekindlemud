@@ -221,7 +221,8 @@ second account for multiplayer.
 | Skin | Equip a skinning knife, axe or sword and double-click the carcass |
 | Trade | Click a shopkeeper to open the store |
 | Share items | Open the backpack and choose Give or Drop |
-| Recover gear | Open the map (M) and select your cairn |
+| Open the bank | Click the teller counter within sight, including through an open door |
+| Recover gear and coins | Open the map (M) and select your cairn |
 | Pick up an axe | Double-click it, drag it to the backpack or type `/pickup` |
 | Equip or stow | Click gear or drag it between the backpack and paper doll |
 | Chop | With an axe equipped, double-click a tree or type `/chop` |
@@ -274,11 +275,18 @@ the selected materials will produce next. **One** crafts once.
 **All** repeats the exact selection while supplies last. Press **Escape**
 to stop and keep completed items.
 
+Each account shares one 25-slot box and a separate coin balance at all
+banks. Drag items to an empty slot to keep stacks separate or onto a
+matching stack to merge them. Hold **Shift** to choose a quantity.
+Double-click or press **Enter** to transfer a full stack. Use **Space**
+to select an item, then move to a destination and press **Enter**.
+Combat or losing sight of the teller closes the box.
+
 Practicing skills also raises their associated attributes.
-On death you keep your coins, skills and attributes. Equipped items and
-inventory stay in a private cairn. Further losses collect in that same
-cairn until you reclaim it. Dropped items are public and disappear after
-15 minutes or a server restart.
+On death you keep your skills, attributes and bank deposits. Equipped
+items, backpack contents and carried coins stay in a private cairn.
+Further losses collect in that same cairn until you reclaim it. Dropped
+items are public and disappear after 15 minutes or a server restart.
 
 Inside the tannery, click **Inga the Tanner** to open her store.
 She sells Poor, Common and Good deer leather for 15, 18 and 21 coins per
@@ -394,14 +402,15 @@ sign back in.
   Renaming a map or blocking a saved position sends the character back
   to spawn. Moving spawn alone preserves valid saved positions.
 - `REKINDLEMUD_DATA` defaults to `saves/kestrel-vale-staff`. SQLite stores
-  accounts, appearance, position, backpack, equipment, coins, attributes,
+  accounts, [bank deposits](migrations/004_banking.sql), appearance,
+  position, backpack, equipment, coins, attributes,
   skills and any unrecovered cairn in [relational tables](migrations/001_initial.sql)
   in `world.sqlite3`. The running world owns gameplay state. The storage
   worker commits affected characters together and writes only positions
-  for movement checkpoints. For saves predating the armor split or
-  craftsmanship scores, stop the server and follow the
-  [manual save upgrade](HOSTING.md#manual-leather-armor-save-upgrade)
-  on a copy. Local builds use `target/debug/rekindlemud` for validation.
+  for movement checkpoints. Before starting with an older save, stop
+  the server and follow the [schema 4 upgrade](HOSTING.md#save-upgrade-for-banking)
+  on a copy. Complete any manual equipment conversion before running
+  `--migrate-save`. Local builds use `target/debug/rekindlemud`.
   Use one server per save directory. `REKINDLEMUD_LISTEN` defaults to
   `127.0.0.1:4000`.
 - The server saves movement every 30 seconds for characters that moved.

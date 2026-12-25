@@ -1,0 +1,66 @@
+#bank {
+  --cell: clamp(43px, 7.8dvh, 54px);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 15px 20px 13px;
+  user-select: none;
+}
+#bank::backdrop { background: #070b0e38 }
+#bank-title { border-bottom: 1px solid var(--rule); padding-bottom: 7px; margin: 0 }
+.bank-panes { display: flex; gap: 19px }
+.bank-panes h3 { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 6px; color: var(--cream) }
+#bank-space, .bank-coins span { color: #dbbd86; font: 13px var(--mono) }
+.bank-grid {
+  display: grid;
+  grid-template-columns: repeat(5, var(--cell));
+  grid-auto-rows: var(--cell);
+  gap: 2px;
+  height: calc(5 * var(--cell) + 12px);
+  width: calc(5 * var(--cell) + 12px);
+  padding: 2px;
+  box-shadow: var(--inset-shadow);
+  background: #0b0f10;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+#bank-pack { padding-right: 12px; width: calc(5 * var(--cell) + 22px) }
+#bank-pack > span { grid-column: 1 / -1; padding: 10px; color: var(--muted) }
+.bank-grid button {
+  position: relative;
+  background: #1d2222;
+  box-shadow: inset 0 0 0 1px #93866e33;
+  cursor: default;
+}
+.bank-grid button[draggable] { cursor: grab; background: #282c2a }
+.bank-grid button > * { pointer-events: none }
+.bank-grid :is(img,svg) { width: 85%; height: 85%; object-fit: contain }
+.bank-grid b, .bank-grid small {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font: 12px/1.2 var(--mono);
+  padding: 0 2px;
+  background: #101412e6;
+  color: var(--cream);
+}
+.bank-grid small { font-size: 11px }
+.bank-grid .broken { color: #e6977c }
+.bank-grid button:is(:hover,:focus-visible,[aria-pressed=true]), #bank .over {
+  outline: 1px solid var(--gold);
+  outline-offset: -1px;
+  background-color: #433d2e;
+}
+.bank-coins, #bank-quantity { display: flex; align-items: center; gap: 7px; margin-top: 8px }
+.bank-coins { justify-content: space-between }
+.bank-coins button, #bank-quantity button, #bank-quantity input {
+  border: 1px solid #776042;
+  background-color: #aa8b5014;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+#bank button:disabled { cursor: default; opacity: .5 }
+.bank-coins button:enabled:hover, #bank-quantity button:hover { border-color: var(--gold) }
+#bank-info { display: block; border-top: 1px solid var(--rule); margin-top: 10px; padding-top: 8px; min-height: 28px; font-size: 13px }
+#bank-hint { color: #beb9a9; font-size: 12px; line-height: 30px; margin-top: 8px }
+#bank-label { margin-right: auto }
+#bank-quantity input { width: 116px; background: #101415; font-family: var(--mono) }

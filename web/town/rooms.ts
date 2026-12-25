@@ -120,6 +120,7 @@ export function rooms(map: WorldMap) {
   const floors = new Map<number, Room>()
   const houses = new Map<number, Room>()
   let open = new Set<Room>()
+  let banks = new Set<Room>()
   const moving = new Set<Room>()
   const foreground = new Set<Room>()
   const key = (x: number, z: number) => z * width + x
@@ -160,12 +161,23 @@ export function rooms(map: WorldMap) {
     initialized = true
   }
 
+  function tellers(tiles: Tile[]) {
+    const next = new Set<Room>()
+    for (const tile of tiles) {
+      const bank = at(tile.x, tile.z)
+      if (bank?.building.kind === 'bank') next.add(bank)
+    }
+    for (const bank of banks) if (!next.has(bank) && current !== bank) bank.reveal(-1)
+    for (const bank of next) if (!banks.has(bank) && current !== bank) bank.reveal(0)
+    banks = next
+  }
+
   function update(dt: number, player: Tile, floor = 0) {
     const room = at(player.x, player.z)
     const changed = room !== current || (!!room && room.floor !== floor)
     if (changed) {
       if (current !== room) {
-        current?.reveal(-1)
+        if (current && !banks.has(current)) current.reveal(-1)
         for (const other of foreground) other.lower(false)
         foreground.clear()
         if (room) {
@@ -209,6 +221,8 @@ export function rooms(map: WorldMap) {
     group,
     add,
     registerObstruction,
+    tellers,
+    tellerVisible: (room: MapObject) => banks.has(houses.get(key(room.x, room.z))!),
     sync,
     update,
     height,
@@ -220,7 +234,7 @@ export function rooms(map: WorldMap) {
       const room = at(x, z)
       return (
         !room ||
-        room === current ||
+        room === current || banks.has(room) ||
         ((includeDoors || room.open) && room.step.x === Math.round(x) && room.step.z === Math.round(z))
       )
     },

@@ -429,6 +429,29 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn combat_interrupts_the_bank_until_disengagement() {
+        let mut world = World::parse(json!({
+            "version":1, "name":"Meadow", "spawn":{"x":6,"z":9},
+            "terrain":vec!["gggggggggggg";12], "objects":[{"kind":"bank","x":6,"z":5}]
+        }))
+        .unwrap();
+        world.join(1, hunter(1));
+        world.command(1, "open");
+        world.tick();
+        let at = world.grid.tellers[0];
+        world.open_bank(1, at);
+        assert_eq!(world.players[&1].banking, Some(at));
+        world.players.get_mut(&1).unwrap().combat.hit(world.now, 1);
+        world.tick();
+        assert_eq!(world.players[&1].banking, None);
+        world.open_bank(1, at);
+        assert_eq!(world.players[&1].banking, None);
+        world.now += DISENGAGE;
+        world.open_bank(1, at);
+        assert_eq!(world.players[&1].banking, Some(at));
+    }
+
+    #[test]
     fn gm_stat_range_keeps_combat_and_crafting_curves() {
         for (level, maximum, damage, delay, work) in [
             (10, 100, 3, 900, 1200),

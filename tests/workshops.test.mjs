@@ -60,7 +60,7 @@ test('the valley has an accessible workshop for every station recipe and space t
 
 test('workshops and resource patches have selectable centers at different camera scales', () => {
   const view = new Projection(world, 'preview')
-  const pick = sitePicker(world, view)
+  const pick = sitePicker(world, view, () => false)
   for (const site of sites) {
     const { x, z, kind, facing, room } = site
     const y = heightAt(world, x, z) + (room ? ground : 0)
@@ -123,7 +123,7 @@ test('campfires can be picked at the stones and flame until extinguished', () =>
 
 test('fireplaces are selectable on the correct side of the building', () => {
   const view = new Projection(world)
-  const pick = sitePicker(world, view)
+  const pick = sitePicker(world, view, () => false)
   const fires = fireplaces(world)
   assert.ok(fires.some(f => !f.room) && fires.some(f => f.room))
   for (const { x, z, room } of fires) {
@@ -190,4 +190,19 @@ test('harvesting changes only the selected resource in a shared batch and restor
     gathering.sync([])
     assert.deepEqual(snapshot(), start)
   }
+})
+
+test('a teller can be picked from outside only when in sight', () => {
+  const bank = world.objects.find(o => o.kind === 'bank')
+  const view = new Projection(world)
+  const { x, z } = bank
+  view.follow({ x, z: z + 4 }, 1 / 60, 1440, 900)
+  const point = view.project(x, heightAt(world, x, z) + ground + .9, z - 1)
+  let visible = false
+  const pick = sitePicker(world, view, room => visible && room === bank)
+  assert.equal(pick(point), undefined)
+  visible = true
+  const teller = { kind: 'teller', room: bank, x, z: z - 1 }
+  assert.deepEqual(pick(point), teller)
+  assert.deepEqual(pick(point, bank), teller)
 })
