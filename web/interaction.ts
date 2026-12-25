@@ -1,6 +1,7 @@
+import { details } from './items'
 import './interaction.css'
 import { byId, element } from './dom'
-import { distance, goods } from './crafting'
+import { distance, goods, lotName } from './crafting'
 import { stationNames, type Station } from './stations'
 import { names, type MapObject } from './world'
 import type { Point, Town, cast } from './actors'
@@ -107,7 +108,7 @@ export function interactions(
     if (loot && world && inView(loot)) {
       if (world.grave && same(loot, world.grave)) return { kind: 'recover', tile: loot, title: 'Recover belongings' }
       const pile = world.drops.find(d => same(d, loot))
-      if (pile) return { kind: 'take', tile: loot, title: 'Take ' + goods[pile.item].name + ' × ' + pile.count }
+      if (pile) return { kind: 'take', tile: loot, title: 'Take ' + [lotName(pile.lot) + ' × ' + pile.count, details(pile.lot)].filter(Boolean).join(' · ') }
     }
     if (onAvatar(actors, town, p)) return { kind: 'self' }
     const site = town.siteAt(p)
@@ -138,7 +139,7 @@ export function interactions(
     else if (target.kind === 'site') {
       const { kind, x, z } = target.tile
       if (gathering[kind]) send({ type: 'gather', x, z })
-      else pack.craft(target.tile)
+      else send({ type: 'station', x, z, run })
     } else if (me?.axe) chop(target.tile, run)
   }
 

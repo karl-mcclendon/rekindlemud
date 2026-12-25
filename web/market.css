@@ -1,4 +1,9 @@
-#market { width: min(358px, 100vw - 24px); padding: 16px 18px 12px }
+#market {
+  width: min(358px, 100vw - 24px);
+  padding: 16px 18px 12px;
+  user-select: none;
+  -webkit-user-select: none;
+}
 #market-bar { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--rule); margin-top: 10px }
 #market-bar button { padding: 7px 15px; border-bottom: 2px solid transparent; font-size: 14px }
 #market-bar button[aria-pressed=true] {
@@ -7,7 +12,7 @@
   background: linear-gradient(transparent,#b8935324);
 }
 #balance { margin-left: auto; color: #e0c289; font: 13px var(--mono) }
-#offers { max-height: min(370px, 100dvh - 196px); overflow-y: auto; scrollbar-width: thin }
+#offers { max-height: min(416px, 100dvh - 196px); overflow-y: auto; scrollbar-width: thin }
 #offers > div {
   display: grid;
   grid-template-columns: 42px 1fr auto;

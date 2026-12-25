@@ -1,11 +1,12 @@
 import './wardrobe.css'
+import { quality } from './quality.js'
+import { armorInfo, base, details as itemDetails, materialLabel, packed } from './items'
 import { clothingId, dyes, garments } from './clothing'
 import { byId, element } from './dom'
 import { gearIds, preview } from './figures'
-import { crafting, distance, goods, illustration } from './crafting'
+import { crafting, distance, goods, illustration, lotName } from './crafting'
 import type { Point } from './actors'
-import type { Station } from './stations'
-import type { Action, Actor, Inventory, State } from './protocol'
+import type { Action, Actor, Inventory, Lot, State, Tile } from './protocol'
 import { hasDoor, inside, type WorldMap } from './world'
 
 type Send = (action: Action) => void
@@ -22,20 +23,26 @@ function transfer(world: WorldMap, send: Send, signal: AbortSignal) {
   const room = (actor: Actor) => rooms.find(building => inside(building, actor))
   let state: State
   let previous: Inventory | undefined
+  let previousLots: State['lots']
   let nearby: string | undefined
   let giving = false
+  let choices: Lot[] = []
 
   function limits() {
-    quantity.max = String(state.inventory[stack.value] ?? 0)
+    quantity.max = String(choices.find(l => l.key === stack.value)?.count ?? 0)
     confirm.disabled = !stack.value || (giving && !recipient.value)
   }
 
   function refresh(changed: boolean) {
     if (changed) {
       const selected = stack.value
-      const items = Object.keys(goods).filter(key => state.inventory[key])
-      if (!items.length || (selected && !items.includes(selected))) return close()
-      stack.replaceChildren(...items.map(key => new Option(goods[key].name + ' × ' + state.inventory[key], key)))
+      choices = packed(state, Object.keys(goods))
+      if (!choices.length || (selected && !choices.some(l => l.key === selected))) return close()
+      stack.replaceChildren(...choices.map(l => {
+        const c = l.condition
+        if (c) return new Option([lotName(l), c.current + '/' + c.max].filter(Boolean).join(' · '), l.key)
+        return new Option(l.material ? materialLabel(l) : lotName(l) + ' × ' + l.count, l.key)
+      }))
       if (selected) stack.value = selected
     }
     if (giving) {
@@ -99,7 +106,8 @@ function transfer(world: WorldMap, send: Send, signal: AbortSignal) {
     close,
     update(next: State) {
       state = next
-      const changed = previous !== next.inventory
+      const changed = previous !== next.inventory || previousLots !== next.lots
+      previousLots = next.lots
       previous = next.inventory
       if (changed) give.disabled = drop.disabled = !Object.values(next.inventory).some(Boolean)
       if (!form.hidden) refresh(changed)
@@ -108,8 +116,8 @@ function transfer(world: WorldMap, send: Send, signal: AbortSignal) {
 }
 
 const wearable = new Set([
-  'axes', 'knife', 'shears', 'pickaxe', 'spear', 'sword', 'armor', 'shield',
-  ...Object.keys(goods).filter(key => goods[key].clothing),
+  'axes', 'knife', 'shears', 'pickaxe', 'spear', 'sword', 'shield',
+  ...Object.keys(goods).filter(key => goods[key].clothing || armorInfo(key)),
 ])
 const consumable = new Set(['cooked', 'bread', 'bandage'])
 
@@ -143,106 +151,182 @@ export function wardrobe(
   const label = ghost.querySelector('span')!
   let actor: Actor | undefined
   let inventory: Inventory | undefined
+  let equipment: State['worn']
+  let lots: State['lots']
+  let stacks: Lot[] = []
   let model: Awaited<ReturnType<typeof preview>> | undefined
   let loading = false
-  let drag: { id: number; x: number; y: number; item?: string; offset?: Point } | undefined
+  let drag: { id: number; x: number; y: number; item?: string; key?: string; offset?: Point } | undefined
   let moved = false
 
-  function worn(item: string) {
+  let strength = 0
+  let used = 0
+  const wornLots = () => [equipment.weapon, equipment.shield, ...Object.values(equipment.armor)]
+
+  function itemDetail(lot: Lot) {
+    const detail = [lot.material && quality(lot.material) + '% quality', itemDetails(lot)].filter(Boolean).join(' · ')
+    const armor = armorInfo(lot.key)
+    if (!armor) return detail
+    const previous = equipment.armor[armor.slot]
+    if (previous?.key === lot.key) return detail
+    const replaced = previous ? armorInfo(previous.key)!.strength : 0
+    const cost = used - replaced + armor.strength
+    const shortage = cost > strength ? ' · Need ' + (cost - strength) + ' more STR' : ''
+    return detail + ' · After equip ' + cost + '/' + strength + ' STR' + shortage
+  }
+
+  function worn(item: string, key?: string) {
+    if (key?.includes('#')) return wornLots().some(l => l?.key === key)
     if (item === 'axes') return actor?.axe
-    if (item === 'armor' || item === 'shield') return actor?.gear[item]
+    if (item === 'shield') return actor?.gear.shield
+    const armor = armorInfo(item)
+    if (armor) return actor?.gear.armor[armor.slot] === item
     const clothing = goods[item].clothing
     if (clothing) return actor?.gear.clothes[clothing.garment] === clothing.dye
     return actor?.gear.weapon === item
   }
 
-  function describe(item?: string) {
+  function describe(key?: string) {
+    const item = key && base(key)
+    const lot = key ? stacks.find(l => l.key === key) ?? wornLots().find(l => l?.key === key) : undefined
+    const detail = lot && itemDetail(lot)
     const title = info.querySelector('strong')!
     const description = info.querySelector('span')!
-    title.textContent = item ? goods[item].name : ''
-    description.textContent = item ? goods[item].description
+    title.textContent = lot ? lotName(lot) : item ? goods[item].name : ''
+    description.textContent = item ? detail || (lot?.material ? '' : goods[item].description)
       : gear.querySelector('[data-item]') ? 'Select a worn item to move it to your backpack.'
-      : 'Open Craft to see recipes and find materials.'
+      : 'Open Craft to see recipes and required materials.'
+  }
+
+  function identify(button: HTMLButtonElement, item: string, lot?: Lot) {
+    button.dataset.item = item
+    button.dataset.key = lot?.key ?? item
+    const detail = lot && itemDetail(lot)
+    button.ariaDescription = detail || (lot?.material ? '' : goods[item].description)
   }
 
   function slot(name: string, item?: string, dye?: string) {
     const row = element('div')
     const button = element('button')
+    const lot = wornLots().find(l => l && base(l.key) === item)
+    const label = lot ? lotName(lot) : item ? goods[item].name : 'Empty'
     if (item) {
-      button.dataset.item = item
-      button.ariaLabel = button.title = 'Unequip ' + goods[item].name.toLowerCase()
-      button.ariaDescription = goods[item].description
+      button.ariaLabel = 'Unequip ' + label.toLowerCase()
+      identify(button, item, lot ?? undefined)
       button.append(illustration(item))
     } else {
-      button.ariaLabel = button.title = 'Empty ' + name.toLowerCase()
+      button.ariaLabel = 'Empty ' + name.toLowerCase()
       button.disabled = true
     }
     const text = element('span', name)
-    text.append(element('small', item ? dye ?? goods[item].name : 'Empty'))
+    const armor = item && armorInfo(item)
+    text.append(element('small', armor ? (armor.hardened ? 'Hard' : 'Plain') + ' · ' + armor.strength : dye ?? label))
     row.append(button, text)
     return row
   }
 
-  function stack(item: string, count: number) {
+  function stack(lot: Lot) {
+    const { key, count, condition } = lot
+    const item = base(key)
     const button = element('button')
-    const name = goods[item].name
+    const name = lotName(lot)
     const label = name.toLowerCase()
-    const action = wearable.has(item) ? (worn(item) ? 'Spare ' : 'Equip ')
+    const action = wearable.has(item) ? (worn(item, key) ? 'Spare ' : 'Equip ')
       : item === 'campfire' ? 'Place ' : consumable.has(item) ? 'Use ' : 'Recipes with '
-    button.dataset.item = item
     button.ariaLabel = action + label
-    button.title = button.ariaLabel
-    button.ariaDescription = goods[item].description
-    button.append(illustration(item), element('span', name))
+    identify(button, item, lot)
+    const armor = armorInfo(item)
+    const short = armor ? goods[item].name.replace('Hardened leather', 'Hardened')
+      : item === 'hardened_leather' ? name.replace(' hardened leather', '\nHardened') : name
+    button.append(illustration(item))
+    if (condition) button.className = 'durable'
+    if (condition && condition.current < condition.max) {
+      const remaining = condition.current / condition.max
+      const bar = element('i')
+      bar.className = 'item-durability'
+      bar.ariaHidden = 'true'
+      bar.dataset.wear = remaining === 0 ? 'empty' : remaining <= .2 ? 'critical' : remaining <= .5 ? 'low' : 'used'
+      bar.style.setProperty('--remaining', remaining * 100 + '%')
+      button.append(bar)
+    }
+    button.append(element('span', short))
     if (count > 1 || item === 'logs') {
       const badge = element('b', String(count))
       if (item === 'logs') badge.id = 'log-count'
       button.append(badge)
     }
-    if (worn(item)) button.disabled = true
+    if (worn(item, key)) button.disabled = true
     return button
   }
 
   function update(state: State, me: Actor) {
-    trade.update(state)
     book.update(state, me)
+    if (!pane.hidden && actor && (distance(actor, me) || (actor.floor ?? 0) !== (me.floor ?? 0))) escape()
+    trade.update(state)
     const balance = String(state.coins ?? 0)
     if (coins.textContent !== balance) {
       coins.textContent = balance
       coins.ariaLabel = balance + ' coins'
     }
     const clothes = me.gear.clothes
-    const equipped = actor?.axe !== me.axe || actor?.gear.weapon !== me.gear.weapon ||
-      actor?.gear.armor !== me.gear.armor || actor?.gear.shield !== me.gear.shield ||
+    const equipped = equipment !== state.worn || actor?.axe !== me.axe || actor?.gear.weapon !== me.gear.weapon ||
+      strength !== state.stats.str || actor?.gear.shield !== me.gear.shield ||
       garments.some(key => actor?.gear.clothes[key] !== clothes[key])
     actor = me
-    if (inventory === state.inventory && !equipped) return
+    if (inventory === state.inventory && lots === state.lots && !equipped) return
+    lots = state.lots
     const active = document.activeElement
-    const focus = active instanceof HTMLElement && items.contains(active) && active.dataset.item
+    const focus = active instanceof HTMLElement && items.contains(active) && active.dataset.key
     if (equipped) model?.setGear(gearIds(!!me.axe, me.gear), clothes)
     inventory = state.inventory
+    equipment = state.worn
+    strength = state.stats.str
+    used = Object.values(equipment.armor).reduce((sum, lot) => sum + armorInfo(lot.key)!.strength, 0)
+    byId('armor-strength').textContent = 'STR ' + used + '/' + strength
     const wornWeapon = me.axe ? 'axes' : me.gear.weapon
     const arms = element('div')
     arms.append(
       slot('Main hand', wornWeapon),
       slot('Off hand', me.gear.shield ? 'shield' : undefined),
-      slot('Armor', me.gear.armor ? 'armor' : undefined),
+      slot('Head', me.gear.armor.head),
+      slot('Neck', me.gear.armor.neck),
+      slot('Shoulders', me.gear.armor.shoulders),
+      slot('Torso', me.gear.armor.torso),
+      garmentSlot('cloak'),
     )
-    const outfit = element('div')
-    for (const garment of garments) {
+    function garmentSlot(garment: typeof garments[number]) {
       const dye = clothes[garment]
-      outfit.append(dye === undefined ? slot(garment) : slot(garment, clothingId(garment, dye), dyes[garment][dye].name))
+      return dye === undefined ? slot(garment) : slot(garment, clothingId(garment, dye), dyes[garment][dye].name)
     }
+    const outfit = element('div')
+    outfit.append(
+      slot('Forearms', me.gear.armor.forearms),
+      slot('Hands', me.gear.armor.hands),
+      slot('Thighs', me.gear.armor.thighs),
+      slot('Shins', me.gear.armor.shins),
+      me.gear.armor.feet ? slot('Feet', me.gear.armor.feet) : garmentSlot('boots'),
+      garmentSlot('shirt'),
+      garmentSlot('pants'),
+    )
     gear.replaceChildren(arms, outfit)
-    const stacks = Object.keys(goods).filter(id => state.inventory[id])
-    contents.replaceChildren(...stacks.map(id => stack(id, state.inventory[id])))
+    stacks = packed(state, Object.keys(goods))
+    showContents(focus || undefined)
+  }
+
+  function showContents(focus?: string) {
+    contents.replaceChildren(...stacks.map(stack))
     if (!stacks.length) {
       const empty = element('span', 'Empty')
       empty.id = 'pack-empty'
       contents.append(empty)
     }
-    describe(wornWeapon ?? stacks[0])
-    if (focus) (items.querySelector<HTMLButtonElement>('[data-item="' + focus + '"]:enabled') ?? tabs[0]).focus()
+    describe(equipment.weapon?.key ?? stacks[0]?.key)
+    if (focus) {
+      const match = Array.from(contents.querySelectorAll('button')).find(b => b.dataset.key === focus && !b.disabled)
+      const target = gear.querySelector<HTMLButtonElement>('[data-key="' + focus + '"]:enabled') ?? tabs[0]
+      const next = match ?? target
+      next.focus()
+    }
   }
 
   async function showModel() {
@@ -271,12 +355,13 @@ export function wardrobe(
 
   function escape() {
     if (panel.hidden) return false
+    book.stop()
     cancelDrag()
     trade.close()
     const focused = panel.contains(document.activeElement)
     panel.hidden = pane.hidden = true
     byId('game').append(progress)
-    panel.style.left = panel.style.top = ''
+    panel.style.margin = panel.style.left = panel.style.top = ''
     journal.style.maxHeight = ''
     profile.ariaExpanded = 'false'
     if (focused) profile.focus({ preventScroll: true })
@@ -302,7 +387,7 @@ export function wardrobe(
     trade.close()
     collapseLog()
     panel.hidden = false
-    panel.style.left = panel.style.top = ''
+    panel.style.margin = panel.style.left = panel.style.top = ''
     profile.ariaExpanded = 'true'
     byId('doll-name').textContent = recipes ? 'Crafting' : actor.name
     byId('open-craft').hidden = byId('character-tabs').hidden = recipes
@@ -313,7 +398,7 @@ export function wardrobe(
     fitJournal()
   }
 
-  function craft(station?: Station, material?: string) {
+  function craft(station?: Tile, material?: string) {
     if (!actor) return
     if (!pane.hidden && !station && !material) return escape()
     open(true)
@@ -326,6 +411,7 @@ export function wardrobe(
   }
 
   function inventoryKey() {
+    if (!pane.hidden && book.busy()) return
     if (!panel.hidden && !items.hidden && byId('transfer').hidden) return escape()
     open(false)
   }
@@ -338,7 +424,7 @@ export function wardrobe(
   function target(point: Point, onAvatar: boolean) {
     const over = document.elementFromPoint(point.x, point.y)
     if (paper.contains(over) || profile.contains(over) || (onAvatar && over === byId('world'))) {
-      if (!worn(drag?.item ?? 'axes')) return 'equip'
+      if (!worn(drag?.item ?? 'axes', drag?.key)) return 'equip'
       if (!drag) return 'pack'
       return
     }
@@ -368,11 +454,10 @@ export function wardrobe(
     return where
   }
 
-  function use(item: string) {
+  function use(item: string, key = item) {
     if (item === 'campfire') placeKit()
-    else if (item === 'axes') send({ type: 'equip', equipped: !actor?.axe })
-    else if (wearable.has(item) || consumable.has(item)) send({ type: 'use', item })
-    else craft(undefined, item)
+    else if (wearable.has(item) || consumable.has(item)) send({ type: 'use', item: key })
+    else craft(undefined, key)
   }
 
   const header = panel.querySelector('header')!
@@ -384,7 +469,7 @@ export function wardrobe(
     if (!source || (source !== header && (!item || !(wearable.has(item) || item === 'campfire') || source.matches(':disabled')))) return
     source.setPointerCapture(e.pointerId)
     const offset = source === header ? { x: e.clientX - panel.offsetLeft, y: e.clientY - panel.offsetTop } : undefined
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, item, offset }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, item, key: source.dataset.key, offset }
   }, { signal })
   panel.addEventListener('pointermove', e => {
     if (drag?.id !== e.pointerId) return
@@ -392,6 +477,7 @@ export function wardrobe(
     if (!moved && Math.hypot(drag.x - x, drag.y - y) < 6) return
     moved = true
     if (drag.offset) {
+      panel.style.margin = '0'
       panel.style.left = Math.max(0, Math.min(x - drag.offset.x, innerWidth - panel.offsetWidth)) + 'px'
       panel.style.top = Math.max(0, Math.min(y - drag.offset.y, innerHeight - panel.offsetHeight)) + 'px'
       fitJournal()
@@ -400,7 +486,7 @@ export function wardrobe(
   panel.addEventListener('pointerup', e => {
     if (drag?.id !== e.pointerId) return
     if (!moved || drag.offset || !drag.item) return cancelDrag()
-    const item = drag.item
+    const { item, key } = drag
     const point = { x: e.clientX, y: e.clientY }
     if (item === 'campfire') {
       cancelDrag()
@@ -408,7 +494,7 @@ export function wardrobe(
       return
     }
     const where = dropAxe(point, avatar(point))
-    if (where && (where === 'equip') !== !!worn(item)) use(item)
+    if (where && (where === 'equip') !== !!worn(item, key)) use(item, key)
   }, { signal })
   panel.addEventListener('lostpointercapture', e => {
     if (drag?.id === e.pointerId) cancelDrag()
@@ -417,7 +503,7 @@ export function wardrobe(
     if (e.detail && moved) return
     if (e.target instanceof Element) {
       const clicked = e.target.closest('button')
-      if (clicked?.dataset.item) use(clicked.dataset.item)
+      if (clicked?.dataset.item) use(clicked.dataset.item, clicked.dataset.key)
       if (clicked === close) escape()
     }
   }, { signal })
@@ -426,13 +512,14 @@ export function wardrobe(
     escape()
   }, { signal })
   panel.addEventListener('keydown', event => {
+    if (!pane.hidden) return
     if (event.key.startsWith('Arrow') ||
         (event.key !== 'Escape' && (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)))
       event.stopPropagation()
   }, { signal })
   for (const type of ['pointerover', 'focusin']) {
     items.addEventListener(type, e => {
-      const item = e.target instanceof Element && e.target.closest('button')?.dataset.item
+      const item = e.target instanceof Element && e.target.closest('button')?.dataset.key
       if (item) describe(item)
     }, { signal })
   }
@@ -453,7 +540,7 @@ export function wardrobe(
   byId('back-pack').addEventListener('click', () => open(false), { signal })
   byId('expand-log').addEventListener('click', escape, { signal })
   window.addEventListener('resize', () => {
-    panel.style.left = panel.style.top = ''
+    panel.style.margin = panel.style.left = panel.style.top = ''
     if (!panel.hidden) fitJournal()
   }, { signal })
   canvas.addEventListener('gpulost', () => {
@@ -466,5 +553,5 @@ export function wardrobe(
     escape()
     model?.dispose()
   }, { once: true })
-  return { update, toggle, inventoryKey, craft, escape, dragAxe, cancelDrag, dropAxe }
+  return { update, toggle, inventoryKey, craft, craftKey: book.keydown, escape, dragAxe, cancelDrag, dropAxe }
 }

@@ -40,7 +40,7 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
   }
   stairs.addEventListener('click', event => send({ type: 'stairs', run: event.shiftKey }), { signal })
   const { locate, follow } = atlas(world, send, isGM)
-  const shop = market(send, signal)
+  const shop = market(send, signal, world)
   const history: string[] = []
   let draft = ''
   let hideOnCancel = false
@@ -73,8 +73,11 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
       activity = state.activity
       work.hidden = !activity
       if (activity) {
-        work.querySelector('span')!.textContent = activity.label
-        work.querySelector('i')!.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
+        const [current, total] = activity.batch ?? [1, 1]
+        work.querySelector('span')!.textContent = activity.label + (total > 1 ? ' ' + current + ' of ' + total : '')
+        const fraction = (state.tick - activity.start) / (activity.end - activity.start)
+        const start = (current - 1 + fraction) / total
+        work.querySelector('i')!.animate([{ transform: 'scaleX(' + start + ')' }, { transform: 'scaleX(' + current / total + ')' }], {
           duration: Math.max(1, (activity.end - state.tick) * 50), fill: 'forwards',
         })
       }
@@ -153,12 +156,7 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
     if (line.kind === 'global') entry.append('[Global] ')
     if (name) entry.append(element('strong', name), line.kind === 'emote' ? ' ' : ' says, ')
     entry.append(line.kind === 'say' || line.kind === 'global' ? '“' + line.text + '”' : line.text)
-    if (speaker?.kind === 'villager' && /\b(trader|merchant)$/i.test(speaker.name)) {
-      const trade = element('button', 'Trade')
-      trade.onclick = () => shop.open(speaker)
-      entry.append(trade)
-      if (composer.hidden) showJournal(true)
-    }
+    if (speaker?.kind === 'villager' && line.offers) shop.open(speaker, line.offers)
     if (line.destination) {
       const { label, x, z } = line.destination
       const visit = element('button', 'Walk to ' + label)

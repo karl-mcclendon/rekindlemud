@@ -32,8 +32,8 @@ fn greeting(name: &str) -> (&'static str, &'static str) {
             "Joinery",
         ),
         "tanner" => (
-            "Save any bark that comes loose as you chop. We need it to tan the hides.",
-            "Tannery hall",
+            "I sell deer hides, leather, bark, thread and straps. Tan hides at the rack and sew at the bench.",
+            "",
         ),
         "weaver" => (
             "Both looms are free to use. Bring wool from the sheep and spin it into yarn.",
@@ -99,7 +99,10 @@ impl World {
             .iter()
             .enumerate()
             .filter_map(|(i, r)| {
-                if !r.alive() || !viewer.sees(&self.grid, r.tile) {
+                if !r.alive()
+                    || !viewer.sees(&self.grid, r.tile)
+                    || !self.grid.same_room(viewer.position(), r.tile)
+                {
                     return None;
                 }
                 let spawn = &self.grid.spawns[r.group];
@@ -148,10 +151,9 @@ impl World {
         if from.distance(to) <= TALK_RANGE {
             self.plan(conn, Plan::default());
             self.speak(conn, i);
-        } else if let Some(path) = self
-            .grid
-            .approach(from, to, TALK_RANGE, |t| !self.taken(conn, t))
-        {
+        } else if let Some(path) = self.grid.approach(from, to, TALK_RANGE, |t| {
+            self.grid.same_room(t, to) && !self.taken(conn, t)
+        }) {
             self.plan(
                 conn,
                 Plan {
@@ -176,6 +178,9 @@ impl World {
         self.actors_changed = true;
         let (text, service) = greeting(&spawn.name);
         let mut reply = json!({"type":"line", "kind":"say", "speaker":resident.id, "text":text});
+        if let Some(shop) = resident.shop {
+            reply["offers"] = json!(shop.offers());
+        }
         if let Some((label, door)) = self
             .grid
             .services()

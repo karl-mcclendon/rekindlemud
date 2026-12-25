@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tannery · Crafting prototype · RekindleMUD</title>
+  <link rel="stylesheet" href="tannery.css">
+  <script type="module" src="tannery.js"></script>
+</head>
+<body>
+  <div id="world" aria-hidden="true"></div>
+  <div id="profile" aria-hidden="true"></div>
+  <div id="map" aria-hidden="true"></div>
+  <main id="station" aria-labelledby="title">
+    <header>
+      <svg class="rack" viewBox="0 0 36 36" aria-hidden="true">
+        <path d="M5 1v34M31 1v34M1 5h34M1 30h34M5 6l7 6m19-6-7 6M5 30l7-7m19 7-7-7M5 17h8m10 0h8M18 5v7m0 10v8"/>
+        <path d="m10 12 3-3 3 2h4l3-2 3 3-2 4v3l2 4-3 3-3-2h-4l-3 2-3-3 2-4v-3Z" fill="#a37a47"/>
+      </svg>
+      <h1 id="title">Tannery</h1>
+      <span class="rule"></span>
+      <button id="pack" aria-label="Open backpack" aria-keyshortcuts="I">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5V4a3 3 0 0 1 6 0v1M4 11v9q0 2 2 2h12q2 0 2-2v-9M5 5h14l2 6-9 3-9-3Z"/><path d="M7 13v7m10-7v7"/><path d="M10 12h4v5h-4Z" fill="#1a1c1b"/></svg>
+        <span>Backpack</span>
+      </button>
+      <button id="close" aria-label="Close" aria-keyshortcuts="Escape"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3 3 15"/></svg></button>
+    </header>
+    <section id="bench">
+      <nav id="tasks" aria-label="Tannery recipes"></nav>
+      <div id="supply" hidden></div>
+      <div id="headings" class="grid">
+        <span id="source">Hides in pack</span>
+        <span>Next result</span>
+      </div>
+      <div id="rows" aria-label="Available stacks"></div>
+      <footer id="work" hidden>
+        <strong id="progress-label"></strong>
+        <progress id="progress" aria-label="Batch progress" max="1" value="0"></progress>
+        <button id="stop" aria-keyshortcuts="Escape">Stop</button>
+      </footer>
+    </section>
+    <section id="inventory" hidden aria-label="Backpack contents"></section>
+  </main>
+  <div id="journal"><div id="log" role="log" aria-live="polite"></div><div id="chat"></div></div>
+  <div id="demo">
+    <button id="reopen" aria-keyshortcuts="K" hidden>Open tannery</button>
+    <button id="reset"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8a6.5 6.5 0 1 1 .5 5M4 3v5h5"/></svg> Reset demo</button>
+  </div>
+</body>
+</html>

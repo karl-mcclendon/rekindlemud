@@ -1,4 +1,4 @@
-use crate::world::{Character, Gear, Grave, Inventory, Look, SKILLS, Stats, Tile, Weapon};
+use crate::world::{Character, Grave, Inventory, Look, Lot, SKILLS, Stats, Tile};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::BTreeMap;
@@ -39,13 +39,17 @@ fn appearance(db: &Connection, id: i64) -> Result<Look> {
 fn inventory(db: &Connection, id: i64, table: &str) -> Result<Inventory> {
     let mut bag = Inventory::default();
     let mut query = db.prepare_cached(&format!(
-        "SELECT item,quantity FROM {table} WHERE character_id=?"
+        "SELECT item,quantity,lots FROM {table} WHERE character_id=?"
     ))?;
     let mut rows = query.query([id])?;
     while let Some(row) = rows.next()? {
         let item: String = row.get(0)?;
         ensure!(
-            bag.restore(&item, row.get(1)?),
+            bag.restore_saved(
+                &item,
+                row.get(1)?,
+                serde_json::from_str(&row.get::<_, String>(2)?)?
+            ),
             "Invalid stack {item} for character {id}"
         );
     }
@@ -53,22 +57,25 @@ fn inventory(db: &Connection, id: i64, table: &str) -> Result<Inventory> {
 }
 
 fn equipment(db: &Connection, c: &mut Character) -> Result<()> {
-    let mut query = db.prepare_cached("SELECT slot,item FROM equipment WHERE character_id=?")?;
+    let mut query =
+        db.prepare_cached("SELECT slot,item,piece FROM equipment WHERE character_id=?")?;
     let mut rows = query.query([c.id])?;
     while let Some(row) = rows.next()? {
         let slot: String = row.get(0)?;
         let item: String = row.get(1)?;
-        match (slot.as_str(), item.as_str()) {
-            ("weapon", "axes") => c.axe = true,
-            ("weapon", item) => {
-                c.gear.weapon = Some(Weapon::from_item(item).context("Invalid equipped weapon")?)
-            }
-            ("armor", "armor") => c.gear.armor = true,
-            ("shield", "shield") => c.gear.shield = true,
-            _ => ensure!(
-                c.gear.clothes.restore(&slot, &item),
+        let data: Option<String> = row.get(2)?;
+        if let Some(expected) = crate::world::items::slot(&item) {
+            let lot: Lot = serde_json::from_str(&data.context("Missing equipped item")?)?;
+            ensure!(
+                slot == expected && lot.valid(&item),
                 "Invalid equipment {slot} / {item}"
-            ),
+            );
+            *c.gear.slot_mut(expected) = Some(lot);
+        } else {
+            ensure!(
+                data.is_none() && c.gear.clothes.restore(&slot, &item),
+                "Invalid equipment {slot} / {item}"
+            );
         }
     }
     Ok(())
@@ -101,14 +108,22 @@ pub(super) fn load(db: &Connection, id: i64) -> Result<Character> {
         hp: r.get("hp")?,
         stamina: r.get("stamina")?,
         coins: r.get("coins")?,
-        gear: Gear::default(),
-        axe: false,
+        gear: Default::default(),
         inventory: inventory(db, id, "inventory")?,
         tenths: BTreeMap::new(),
         practice: Default::default(),
         grave: None,
     };
     equipment(db, &mut c)?;
+    ensure!(
+        c.gear.strength() <= c.stats.str,
+        "Armor exceeds Strength for character {id}"
+    );
+    ensure!(
+        c.gear.armor[crate::world::items::region("feet")].is_none()
+            || !c.gear.clothes.garments().any(|(slot, _)| slot == "boots"),
+        "Duplicate footwear for character {id}"
+    );
     let mut skills = db.prepare_cached(
         "SELECT skill,tenths,practice FROM character_skills WHERE character_id=?",
     )?;
@@ -221,15 +236,18 @@ fn save_inventory(db: &Connection, id: i64, table: &str, items: &Inventory) -> R
     sync_rows(
         db,
         id,
-        (table, "item", "quantity"),
-        items.stacks().collect(),
-        |r| r.get(1),
-        |item, n| {
+        (table, "item", "quantity,lots"),
+        items
+            .stacks()
+            .map(|(item, n)| Ok((item, (n, serde_json::to_string(&items.saved_lots(item))?))))
+            .collect::<Result<_>>()?,
+        |r| Ok((r.get(1)?, r.get(2)?)),
+        |item, (n, lots)| {
             db.prepare_cached(&format!(
-                "INSERT INTO {table}(character_id,item,quantity) VALUES (?,?,?)
-             ON CONFLICT(character_id,item) DO UPDATE SET quantity=excluded.quantity"
+                "INSERT INTO {table}(character_id,item,quantity,lots) VALUES (?,?,?,?)
+             ON CONFLICT(character_id,item) DO UPDATE SET quantity=excluded.quantity,lots=excluded.lots"
             ))?
-            .execute(params![id, item, n])?;
+            .execute(params![id, item, n,lots])?;
             Ok(())
         },
     )
@@ -237,34 +255,29 @@ fn save_inventory(db: &Connection, id: i64, table: &str, items: &Inventory) -> R
 
 fn save_equipment(db: &Connection, c: &Character) -> Result<()> {
     let mut gear = BTreeMap::new();
-    ensure!(!c.axe || c.gear.weapon.is_none(), "Two weapons equipped");
-    if c.axe {
-        gear.insert("weapon", "axes".to_owned());
-    }
-    if let Some(w) = c.gear.weapon {
-        gear.insert("weapon", w.item().to_owned());
-    }
-    if c.gear.armor {
-        gear.insert("armor", "armor".to_owned());
-    }
-    if c.gear.shield {
-        gear.insert("shield", "shield".to_owned());
+    for (slot, piece) in c.gear.pieces() {
+        if let Some(piece) = piece {
+            gear.insert(
+                slot,
+                (piece.item().to_owned(), Some(serde_json::to_string(piece)?)),
+            );
+        }
     }
     for (slot, item) in c.gear.clothes.garments() {
-        gear.insert(slot, item);
+        gear.insert(slot, (item, None));
     }
     sync_rows(
         db,
         c.id,
-        ("equipment", "slot", "item"),
+        ("equipment", "slot", "item,piece"),
         gear,
-        |r| r.get(1),
-        |slot, item| {
+        |r| Ok((r.get(1)?, r.get(2)?)),
+        |slot, (item, piece)| {
             db.prepare_cached(
-                "INSERT INTO equipment(character_id,slot,item) VALUES (?,?,?)
-             ON CONFLICT(character_id,slot) DO UPDATE SET item=excluded.item",
+                "INSERT INTO equipment(character_id,slot,item,piece) VALUES (?,?,?,?)
+             ON CONFLICT(character_id,slot) DO UPDATE SET item=excluded.item,piece=excluded.piece",
             )?
-            .execute(params![c.id, slot, item])?;
+            .execute(params![c.id, slot, item, piece])?;
             Ok(())
         },
     )

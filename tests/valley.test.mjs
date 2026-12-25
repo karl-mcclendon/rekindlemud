@@ -5,7 +5,7 @@ import { Group } from 'three/webgpu'
 import { access } from '../editor/access.ts'
 import { heightAt } from '../web/elevation.ts'
 import { bridges } from '../web/town/bridges.ts'
-import { contains, doorway, footprint, hasFront, inBounds, localTile, objectCells, spawnPositions, validateMap } from '../web/world.ts'
+import { contains, doorway, footprint, hasFront, inBounds, inside, indoorStations, localTile, objectCells, spawnPositions, validateMap } from '../web/world.ts'
 
 const map = validateMap(JSON.parse(readFileSync(new URL('../data/world.json', import.meta.url), 'utf8')))
 const width = map.terrain[0].length
@@ -134,7 +134,16 @@ test('the shipped valley connects arrivals, entrances, villagers and both river 
   const positions = spawnPositions(map, occupied)
   let index = 0
   for (const spawn of map.spawns) {
-    if (spawn.kind === 'villager') check(positions[index], spawn.name)
+    if (spawn.kind === 'villager') {
+      const tile = positions[index]
+      const room = occupied.get(tile.z * width + tile.x)
+      if (room) {
+        assert.ok(inside(room, tile))
+        assert.ok(!indoorStations(room).some(s => s.x === tile.x && s.z === tile.z))
+      }
+      if (spawn.name === 'Inga the Tanner') assert.equal(room?.kind, 'tanyard')
+      check(room ? doorway(room) : tile, spawn.name)
+    }
     index += spawn.count
   }
 

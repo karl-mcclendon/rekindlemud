@@ -20,10 +20,14 @@ export type Appearance = Clothes & {
 
 export type Character = Appearance & { name: string }
 export type Inventory = { axes: number; logs: number } & Record<string, number>
-export type Drop = Tile & { item: string; count: number }
-export type Gear = { weapon?: 'shears' | 'knife' | 'pickaxe' | 'spear' | 'sword'; shield: boolean; armor: boolean; clothes: Clothes }
+export type Material = { species: 'deer' | 'bear'; original: number; units: number; quality_thirds: number; hardened: boolean }
+export type Lot = { key: string; count: number; condition?: { current: number; max: number }; material?: Material; preview?: [units: number, qualityThirds: number][] }
+type Lots = Record<string, Lot[]>
+type Worn = { weapon: Lot | null; shield: Lot | null; armor: Record<string, Lot> }
+export type Drop = Tile & { item: string; count: number; lot: Lot }
+export type Gear = { weapon?: 'shears' | 'knife' | 'pickaxe' | 'spear' | 'sword'; shield: boolean; armor: Partial<Record<string, string>>; clothes: Clothes }
 type Vitals = { hp: number; max_hp: number; shorn?: boolean }
-type Activity = { label: string; start: number; end: number }
+type Activity = { label: string; start: number; end: number; batch?: [number, number] }
 export type Swing = Tile & { hit: number; skinning?: boolean }
 export type Corpse = Tile & { id: number; animal: string; kind: 'deer' | 'bear' | 'sheep'; shorn?: boolean; dx: number; dz: number }
 
@@ -65,6 +69,8 @@ type Snapshot = {
   goal: Goal | null
   next_step: NextStep | null
   inventory: Inventory
+  lots: Lots
+  worn: Worn
   coins: number
   vitals: Vitals
   stamina: number
@@ -106,6 +112,8 @@ export type Delta = {
   activity?: Activity | null
   hunting?: boolean
   inventory?: Inventory
+  lots?: Lots
+  worn?: Worn
   coins?: number
   axes?: TileChanges
   stumps?: TileChanges
@@ -168,6 +176,8 @@ export function applyFrame(state: State | undefined, frame: Snapshot | Delta) {
   if (frame.next_step !== undefined) state.next_step = frame.next_step
   if (frame.doors) state.doors = updateTiles(state.doors ?? [], frame.doors)
   if (frame.inventory) state.inventory = frame.inventory
+  if (frame.lots) state.lots = frame.lots
+  if (frame.worn) state.worn = frame.worn
   if (frame.coins !== undefined) state.coins = frame.coins
   if (frame.axes) state.axes = updateTiles(state.axes, frame.axes)
   if (frame.stumps) state.stumps = updateTiles(state.stumps, frame.stumps)
@@ -193,20 +203,22 @@ export type Line = {
   title?: string
   speaker?: string
   speakerName?: string
+  offers?: Record<string, { price: number; material?: Material }>
   destination?: Tile & { label: string }
   sound?: 'recall'
 }
 
 export type Target = { id: number; name: string }
-export type Message = { type: 'targets'; targets: Target[] } | { type: 'world'; world: WorldMap } | { type: 'world'; cached: true } | Snapshot | Delta | Line
+export type Message = { type: 'targets'; targets: Target[] } | { type: 'station'; at: Tile }
+  | { type: 'world'; world: WorldMap } | { type: 'world'; cached: true } | Snapshot | Delta | Line
 
 export type Action =
   | { type: 'targets' }
+  | { type: 'addcoins'; target: number; amount: number }
   | { type: 'set'; target: number; field: string; value: number }
   | { type: 'viewport'; width: number; height: number }
   | { type: 'trade'; id: string; item: string; buy: boolean; count: number }
-  | { type: 'craft'; item: string; at?: Tile }
-  | { type: 'source'; item: string }
+  | { type: 'craft'; item: string; at?: Tile; materials?: Record<string, number>; all?: boolean }
   | { type: 'use'; item: string }
   | { type: 'place'; item: 'campfire'; x: number; z: number }
   | { type: 'gather' | 'take' | 'teleport'; x: number; z: number }
@@ -218,7 +230,7 @@ export type Action =
   | { type: 'find'; x: number; z: number; run: boolean }
   | { type: 'pickup'; x: number; z: number; run: boolean; equip: boolean }
   | { type: 'equip'; equipped: boolean }
-  | { type: 'chop'; x: number; z: number; run: boolean }
+  | { type: 'chop' | 'station'; x: number; z: number; run: boolean }
   | { type: 'stairs'; run: boolean }
   | { type: 'door'; x: number; z: number; open: boolean; run: boolean }
   | { type: 'move'; x: number; z: number; run: boolean }

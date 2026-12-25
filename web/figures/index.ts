@@ -26,7 +26,7 @@ export function gearIds(axe: boolean, gear: Gear) {
   if (axe) ids.push('axe')
   else if (gear.weapon) ids.push(gear.weapon)
   if (gear.shield) ids.push('shield')
-  if (gear.armor) ids.push('armor')
+  for (const piece of Object.values(gear.armor)) if (piece) ids.push(piece)
   return ids
 }
 

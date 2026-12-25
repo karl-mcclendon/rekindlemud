@@ -1,5 +1,5 @@
 import type { Tile } from './protocol.ts'
-import { footprint } from './footprint.ts'
+import { footprint, inside, localTile } from './footprint.ts'
 import { validateHeights } from './elevation.ts'
 
 export { footprint, hasDoor, hasFront, localTile, relativeTo, doorway, threshold, inside } from './footprint.ts'
@@ -14,7 +14,7 @@ export const terrainColors = {
 }
 export type Ground = keyof typeof terrainColors
 const sites = {
-  sawbench: 'Sawbench', tannery: 'Tannery', loom: 'Loom', anvil: 'Anvil',
+  sawbench: 'Sawbench', tannery: 'Tannery', leatherbench: 'Leatherworking', loom: 'Loom', anvil: 'Anvil',
   hearth: 'Hearth', mill: 'Mill', oven: 'Oven', wheat: 'Wheat',
 }
 export type SiteKind = keyof typeof sites
@@ -111,6 +111,26 @@ export function objectCells(map: WorldMap) {
   return cells
 }
 
+const benches: Partial<Record<Kind, [SiteKind, SiteKind]>> = {
+  joinery: ['sawbench', 'sawbench'],
+  weavery: ['loom', 'loom'],
+  tanyard: ['tannery', 'leatherbench'],
+  forge: ['anvil', 'hearth'],
+  bakery: ['oven', 'mill'],
+}
+
+export function indoorStations(room: MapObject) {
+  const facing = room.facing ?? 0
+  return (benches[room.kind] ?? []).map((kind, i) => ({
+    ...localTile(room, i ? 2 : -2, -1), kind, room, facing,
+  }))
+}
+
+function workshopFloor(map: WorldMap, x: number, z: number) {
+  const room = map.objects.find(o => benches[o.kind] && inside(o, {x,z}))
+  return room && !indoorStations(room).some(t => t.x === x && t.z === z)
+}
+
 export function spawnPositions(map: WorldMap, occupied: ReadonlySet<number> | ReadonlyMap<number, MapObject> = objectCells(map)) {
   const positions: Tile[] = []
   const used = new Set<number>()
@@ -126,7 +146,8 @@ export function spawnPositions(map: WorldMap, occupied: ReadonlySet<number> | Re
         const x = area.x + slot % area.w
         const z = area.z + Math.floor(slot / area.w)
         const key = z * width + x
-        if (used.has(key) || occupied.has(key) || 'wm'.includes(map.terrain[z][x])) continue
+        if (used.has(key) || 'wm'.includes(map.terrain[z][x])) continue
+        if (occupied.has(key) && !(spawn.kind === 'villager' && workshopFloor(map, x, z))) continue
         positions.push({ x, z })
         used.add(key)
         placed = true

@@ -1,15 +1,18 @@
+import { protection, quality } from './quality.js'
+import { armorInfo, averageLeather, base, canMixGrades, durability, materialName, packed, tan } from './items'
 import './crafting.css'
 import catalog from '../data/crafting.json'
 import { clothingId, dyes, garments, type Garment } from './clothing'
 import { byId, element, icon } from './dom'
-import type { Action, Actor, State, Tile } from './protocol'
-import { doorway, footprint, huntingGrounds, inside, isTree, localTile, names, threshold, type WorldMap } from './world'
+import type { Action, Actor, Lot, Material, State, Tile } from './protocol'
+import { inside, type WorldMap } from './world'
 import { fireplaces, indoorStations, stationNames, type Station } from './stations'
 
 type Recipe = { output: string; count: number; inputs: Record<string, number>; station: string; sources?: string[]; skill: string }
 const recipes: Recipe[] = catalog.recipes.map(recipe => ({
   ...recipe, inputs: Object.fromEntries(Object.entries(recipe.inputs).filter((entry): entry is [string, number] => typeof entry[1] === 'number')),
 }))
+
 type Good = { name: string; description: string; clothing?: { garment: Garment; dye: number } }
 export const goods: Record<string, Good> = { ...catalog.items }
 const descriptions = {
@@ -26,6 +29,11 @@ for (const garment of garments) {
       clothing: { garment, dye },
     }
   }
+}
+
+export function lotName(lot: Lot) {
+  const item = base(lot.key)
+  return lot.material ? materialName(item, lot.material) : goods[item].name
 }
 
 export function illustration(item: string) {
@@ -46,283 +54,431 @@ export function distance(from: Tile, to: Tile) {
   return Math.max(Math.abs(from.x - to.x), Math.abs(from.z - to.z))
 }
 
-function nearest<T extends Tile>(from: Tile, points: T[]) {
-  let closest: T | undefined
-  for (const point of points) {
-    if (!closest || distance(from, point) < distance(from, closest)) closest = point
-  }
-  return closest
-}
-
 function sources(recipe: Recipe) {
   return recipe.sources ?? [recipe.station]
 }
 
+function picture(item: string, species?: string) {
+  const image = element('span')
+  image.className = 'craft-art'
+  image.classList.toggle('bear', species === 'bear')
+  image.append(illustration(item))
+  return image
+}
+
+function product(recipe: Recipe) {
+  return goods[recipe.output].name.replace(/\b[a-z]/g, letter => letter.toUpperCase())
+}
+
+function item(id: string, name: string, detail?: string, species?: string) {
+  const cell = element('div')
+  cell.className = 'craft-item'
+  const label = element('span', name)
+  if (detail) label.append(element('small', detail))
+  cell.append(picture(id, species), label)
+  return cell
+}
+
 export function crafting(world: WorldMap, send: (action: Action) => void, signal: AbortSignal, placeKit: () => void) {
   const pane = byId('crafting')
-  const filter = byId<HTMLSelectElement>('station-filter')
   const list = byId('recipes')
+  const rows = byId('craft-rows')
+  const toggle = byId<HTMLButtonElement>('craft-toggle')
+  const order = byId('craft-mix')
+  const amount = element('span')
+  const preview = element('div')
+  preview.ariaLive = 'polite'
+  const mixActions = element('div')
+  mixActions.className = 'craft-actions'
+  const one = element('button', 'One')
+  one.className = 'single'
+  one.ariaKeyShortcuts = 'Enter'
+  const batch = element('button')
+  batch.className = 'batch'
+  batch.ariaKeyShortcuts = 'Shift+Enter'
+  mixActions.append(one, batch)
   const site = byId('craft-site')
-  const detail = byId('recipe-detail')
-  const submit = byId<HTMLButtonElement>('craft-submit')
+  const supply = byId('craft-supply')
+  const backpack = byId<HTMLButtonElement>('back-pack')
   const stations = new Set(recipes.flatMap(sources))
-  const sites: Station[] = [
-    ...world.objects.filter(obj => stations.has(obj.kind)), ...world.objects.flatMap(indoorStations), ...fireplaces(world),
-  ]
-  const campfire = recipes.find(r => r.output === 'campfire')!
-  const fireAction = element('button')
-  fireAction.className = 'fire-action'
+  const sites = new Map<string, Station>()
+  for (const obj of world.objects) {
+    if (stations.has(obj.kind)) sites.set(obj.x + ',' + obj.z, obj)
+    for (const site of indoorStations(obj)) sites.set(site.x + ',' + site.z, site)
+  }
+  for (const site of fireplaces(world)) sites.set(site.x + ',' + site.z, site)
   let selectedSite: Station | undefined
-  const hasTrees = world.objects.some(o => isTree(o.kind))
-  const nodes = new Set(world.objects.map(o => o.kind))
-  const herds = huntingGrounds(world, 'deer')
-  const pens = huntingGrounds(world, 'sheep')
-  const trail: Recipe[] = []
   let recipe = recipes[0]
-  let material: string | undefined
+  let selected: string | undefined
+  let mixing = false
+  let mix: Record<string, number> = {}
   let state: State
   let me: Actor
-
-  filter.replaceChildren(new Option('All recipes', ''), ...Array.from(stations, key => new Option(stationNames[key], key)))
-  const using = new Option('', 'material')
-  function matches(value: Recipe) {
-    if (filter.value === using.value && material) return !!value.inputs[material]
-    return !filter.value || sources(value).includes(filter.value)
-  }
 
   const entries = recipes.map(value => {
     const button = element('button')
     button.dataset.recipe = value.output
-    const label = element('span', goods[value.output].name)
-    const station = element('small')
-    label.append(station)
-    button.append(illustration(value.output), label)
-    button.addEventListener('click', () => select(value))
-    return { value, button, station }
+    button.append(picture(value.output), product(value))
+    button.onclick = () => select(value)
+    return { value, button }
   })
   list.replaceChildren(...entries.map(entry => entry.button))
 
-  function gather(item: string): { label: string; action: Action } | undefined {
-    if (item === 'logs' || item === 'bark') {
-      if (!me.axe) {
-        if (state.inventory.axes) return { label: 'Equip axe', action: { type: 'equip', equipped: true } }
-        if (world.axes?.length) return { label: 'Fetch axe', action: { type: 'source', item: 'axes' } }
-      } else if (hasTrees) {
-        return { label: 'Chop tree', action: { type: 'source', item } }
-      }
-    }
-    if (item === 'wool' && pens.length) {
-      if (me.gear.weapon === 'shears') return { label: 'Shear sheep', action: { type: 'source', item } }
-      if (state.inventory.shears) return { label: 'Equip sheep shears', action: { type: 'use', item: 'shears' } }
-    }
-    if (item === 'hide' || item === 'meat' || item === 'wool') {
-      const body = nearest(me, state.corpses.filter(c => item === 'meat' ||
-        (item === 'wool' ? c.kind === 'sheep' && !c.shorn : c.kind !== 'sheep')))
-      if (body) {
-        if (me.axe || me.gear.weapon === 'knife' || me.gear.weapon === 'sword') return { label: 'Skin ' + body.kind, action: { type: 'skin', id: body.id } }
-        if (state.inventory.knife) return { label: 'Equip skinning knife', action: { type: 'use', item: 'knife' } }
-        if (state.inventory.axes) return { label: 'Equip axe', action: { type: 'equip', equipped: true } }
-        if (state.inventory.sword) return { label: 'Equip sword', action: { type: 'use', item: 'sword' } }
-        if (world.axes?.length) return { label: 'Fetch axe', action: { type: 'source', item: 'axes' } }
-      }
-      const kind = item === 'wool' ? 'sheep' : 'deer'
-      const prey = nearest(me, [...state.actors.values()].filter(a => a.kind === kind && !a.vitals?.shorn))
-      if (prey) return { label: 'Hunt ' + kind, action: { type: 'attack', id: prey.id } }
-      const herd = nearest(me, kind === 'sheep' ? pens : herds)
-      if (herd) return { label: 'Find ' + kind, action: { type: 'move', ...herd, run: true } }
-    }
-    if (item === 'ore' && me.gear.weapon !== 'pickaxe' && state.inventory.pickaxe)
-      return { label: 'Equip pickaxe', action: { type: 'use', item: 'pickaxe' } }
-    if (item === 'wheat' && nodes.has(item)) return { label: 'Reap wheat', action: { type: 'source', item } }
+  function stationAt({ x, z }: Tile): Station | undefined {
+    const site = sites.get(x + ',' + z)
+    if (site) return site
+    if (state.campfires.some(fire => fire.x === x && fire.z === z)) return { x, z, kind: 'campfire' }
   }
 
-  function ingredient(item: string, count: number) {
-    const source = recipes.find(r => r.output === item)
-    const row = element('button')
-    const label = element('span', goods[item].name)
-    const hint = element('small')
-    const amount = element('b')
-    label.append(hint)
-    row.dataset.ingredient = item
-    row.title = goods[item].description
-    row.append(illustration(item), label, amount)
-    row.addEventListener('click', () => {
-      if (source) {
-        trail.push(recipe)
-        if (!matches(source)) filter.value = ''
-        select(source, true)
-      } else {
-        const task = gather(item)
-        if (task) send(task.action)
-      }
-    })
-    function update(busy: string) {
-      const owned = state.inventory[item] ?? 0
-      const task = source ? undefined : gather(item)
-      hint.textContent = source ? 'View recipe · ' + stationNames[source.station]
-        : task ? task.label + ' ↗'
-        : (item === 'logs' || item === 'bark') && !me.axe ? 'Sell wheat or wool to a trader to buy an axe'
-        : item === 'ore' ? me.gear.weapon === 'pickaxe' ? 'Double-click a mountain' : 'Buy a pickaxe from a trader'
-        : goods[item].description
-      amount.textContent = owned + ' / ' + count
-      amount.classList.toggle('short', owned < count)
-      row.disabled = !source && (!task || !!busy)
-    }
-    return { row, update }
-  }
-
-  const skill = element('small')
-  const owned = element('span')
-  let ingredients: ReturnType<typeof ingredient>[]
-  function select(value: Recipe, related = false) {
-    if (!related) trail.length = 0
-    recipe = value
-    const { name, description } = goods[value.output]
-    const title = element('div')
-    title.className = 'recipe-title'
-    const product = element('strong', name + (value.count > 1 ? ' × ' + value.count : ''))
-    title.append(illustration(value.output), product, skill, owned)
-    const materials = element('h3', 'Materials')
-    materials.append(element('span', 'Have / Need'))
-    ingredients = Object.entries(value.inputs).map(([id, count]) => ingredient(id, count))
-    detail.replaceChildren(title, element('p', description), materials, ...ingredients.map(i => i.row))
-    if (trail.length) {
-      const back = element('button')
-      back.className = 'recipe-back'
-      back.append(icon('back'), 'Back to ' + goods[trail.at(-1)!.output].name)
-      back.onclick = () => select(trail.pop()!, true)
-      detail.append(back)
-    }
-    detail.scrollTop = 0
-    for (const { button, value, station } of entries) {
-      button.hidden = !matches(value)
-      station.textContent = stationNames[stations.has(filter.value) ? filter.value : value.station]
-      button.ariaPressed = String(value === recipe)
-      button.tabIndex = value === recipe ? 0 : -1
-    }
-    const selected = list.querySelector<HTMLButtonElement>('[aria-pressed=true]')!
-    selected.focus({ preventScroll: true })
-    const top = selected.offsetTop
-    const bottom = top + selected.offsetHeight
-    if (top < list.scrollTop) list.scrollTop = top
-    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight
-    draw()
-  }
-
-  function destination() {
+  function nearbyStation(): Station | undefined {
+    if (recipe.station === 'field' || me.floor) return
     const allowed = sources(recipe)
-    if (recipe.station === 'field') return
-    const matches = (site: Station) => allowed.includes(site.kind)
-      && (!stations.has(filter.value) || site.kind === filter.value)
-    const options = sites.filter(matches)
-    if (allowed.includes('campfire') && (!stations.has(filter.value) || filter.value === 'campfire')) {
-      for (const fire of state.campfires) options.push({ ...fire, kind: 'campfire' })
+    const accepts = (kind: string) => allowed.includes(kind)
+    if (selectedSite && accepts(selectedSite.kind)) return stationAt(selectedSite)
+    if (accepts('campfire')) {
+      const fire = state.campfires.find(tile => distance(me, tile) === 1)
+      if (fire) return { ...fire, kind: 'campfire' }
     }
-    const chosen = selectedSite
-    if (chosen && allowed.includes(chosen.kind)) {
-      return options.find(s => s.kind === chosen.kind && s.x === chosen.x && s.z === chosen.z)
+    for (let x = me.x - 1; x <= me.x + 1; x++) {
+      for (let z = me.z - 1; z <= me.z + 1; z++) {
+        if (x === me.x && z === me.z) continue
+        const site = sites.get(x + ',' + z)
+        if (site && accepts(site.kind) && (!site.room || inside(site.room, me))) return site
+      }
     }
-    return nearest(me, options.filter(s => s.room && !outside(s))) ??
-      nearest(me, options.filter(s => !s.room)) ?? nearest(me, options)
   }
 
-  function outside(site: Station) {
-    return site.room && !inside(site.room, me) && distance(threshold(site.room), me) !== 0 ? site.room : undefined
+  function busy() {
+    return !pane.hidden && !!state.activity?.batch
   }
 
-  function openDoor(building: Tile) {
-    return state.doors?.some(door => distance(door, building) === 0)
+  function stop() {
+    if (busy()) send({ type: 'stop' })
+  }
+  byId('stop-craft').addEventListener('click', () => send({ type: 'stop' }), { signal })
+
+  function choose(key: string) {
+    selected = key
+    for (const row of rows.querySelectorAll<HTMLElement>('[data-stack]')) {
+      row.classList.toggle('current', row.dataset.stack === key)
+    }
   }
 
-  fireAction.addEventListener('click', () => {
-    if (state.inventory.campfire) return placeKit()
-    trail.push(recipe)
-    filter.value = ''
-    select(campfire, true)
-  }, { signal })
-
-  function draw() {
-    const busy = state.activity || me.swing ? 'Working…' : state.hunting ? 'Hunting…' : state.goal ? 'Traveling…' : ''
-    for (const { value, button } of entries) {
-      const ready = Object.entries(value.inputs).every(([item, count]) => state.inventory[item] >= count)
-      button.classList.toggle('ready', ready)
-      button.title = ready ? 'Materials ready' : 'Missing materials'
-    }
-    for (const part of ingredients) part.update(busy)
-    const { station, output } = recipe
-    const field = station === 'field'
-    const place = destination()
-    const building = place && outside(place)
-    const tiles = place ? distance(me, place) : 0
-    const travel = place && (tiles > 1 || me.floor)
-    skill.textContent = recipe.skill + ' · ' + (state.skills[recipe.skill] ?? 0).toFixed(1)
-    owned.textContent = (state.inventory[output] ?? 0) + ' in backpack'
-    site.textContent = stationNames[place?.kind ?? station] + ' · ' + (field ? 'Anywhere' : !place ? 'Unavailable'
-      : building ? names[building.kind] : travel ? tiles + ' tiles away' : 'In reach')
-    if ((recipe === campfire && state.inventory.campfire) ||
-        (sources(recipe).includes('campfire') && (!place || travel && state.inventory.campfire))) {
-      fireAction.textContent = state.inventory.campfire ? 'Place campfire' : 'Make campfire kit'
-      fireAction.disabled = !!busy
-      if (recipe === campfire) site.replaceChildren(fireAction)
-      else site.append(' · ', fireAction)
-    }
-    const missing = Object.entries(recipe.inputs).some(([id, count]) => (state.inventory[id] ?? 0) < count)
-    submit.disabled = !!busy || (!building && (missing || (!field && !place)))
-    submit.textContent = busy || (building
-      ? distance(me, threshold(building)) > 1 ? 'Go to workshop' : openDoor(building) ? 'Enter workshop' : 'Open door'
-      : missing ? 'Need materials' : !field && !place ? 'Need station' : travel ? 'Walk & craft' : 'Craft')
+  function armorResult(m: Material, strength: number) {
+    const life = durability(m)
+    const info = protection(m) + ' armor · ' + strength + ' STR · ' + life + '/' + life
+    const name = materialName(recipe.output, m) + ' · ' + quality(m) + '%'
+    return item(recipe.output, name, info, m.species)
   }
 
-  function open(station?: Station, ingredient?: string) {
-    selectedSite = station
-    material = ingredient
-    using.remove()
-    filter.value = station && stations.has(station.kind) ? station.kind : ''
-    if (ingredient && recipes.some(r => r.inputs[ingredient])) {
-      using.text = 'Uses ' + goods[ingredient].name.toLowerCase()
-      filter.add(using, 1)
-      filter.value = using.value
+  function result(lot: Lot, strength?: number) {
+    const { output, count } = recipe
+    const m = lot.material
+    if (strength !== undefined) {
+      const need = recipe.inputs[base(lot.key)]
+      if (lot.count < need) return item(output, 'Need ' + (need - lot.count) + ' more leather')
+      const next = averageLeather([lot], { [lot.key]: need }, state.skills.Leatherworking)
+      return next ? armorResult(next, strength) : item(output, 'Preview unavailable')
     }
-    select(filter.value ? recipes.find(matches)! : recipe)
+    if (m && recipe.inputs.hide) {
+      const next = tan(m, state.skills.Tanning ?? 0, output === 'hardened_leather')
+      return item(output, materialName(output, next), undefined, m.species)
+    }
+    const name = goods[output].name
+    if (output === 'straps') return item(output, count + ' leather straps')
+    return item(output, count > 1 ? name + ' ×' + count : name)
   }
 
-  filter.addEventListener('change', () => {
-    selectedSite = undefined
-    select(matches(recipe) ? recipe : recipes.find(matches)!)
-  }, { signal })
-  list.addEventListener('keydown', event => {
-    const shown = entries.filter(entry => !entry.button.hidden)
-    const index = shown.findIndex(entry => entry.value === recipe)
-    if (event.key === 'ArrowDown') select(shown[(index + 1) % shown.length].value)
-    else if (event.key === 'ArrowUp') select(shown[(index + shown.length - 1) % shown.length].value)
-    else if (event.key === 'Home') select(shown[0].value)
-    else if (event.key === 'End') select(shown.at(-1)!.value)
-    else return
-    event.preventDefault()
-  }, { signal })
-  submit.addEventListener('click', () => {
-    const site = destination()
-    if (recipe.station !== 'field' && !site) return
-    const building = site && outside(site)
-    if (building) {
-      if (distance(me, threshold(building)) > 1) return send({ type: 'move', ...doorway(building), run: true })
-      if (!openDoor(building)) return send({ type: 'door', x: building.x, z: building.z, open: true, run: false })
-      return send({ type: 'move', ...localTile(building, 0, (footprint(building.kind) - 3) / 2), run: false })
+  function craft(place: Tile | undefined, all: boolean, materials?: Record<string, number>) {
+    send({ type: 'craft', item: recipe.output, materials, all, at: place && { x: place.x, z: place.z } })
+  }
+
+  function drawMix(input: string, strength: number, limit: number, locked: boolean, place?: Tile) {
+    const lots = packed(state, ['leather', 'hardened_leather'])
+    const need = recipe.inputs[input]
+    if (Object.entries(mix).some(([key, n]) => !lots.some(l => l.key === key && l.count >= n))) mix = {}
+    const total = Object.values(mix).reduce((sum, n) => sum + n, 0)
+    const species = lots.find(l => mix[l.key])?.material?.species
+    const content = document.createDocumentFragment()
+    const active = document.activeElement
+    const focused = active?.closest<HTMLElement>('[data-stack]')?.dataset.stack
+    let restore: HTMLButtonElement | undefined
+    for (const lot of lots) {
+      const { key, count, material } = lot
+      const type = base(key)
+      const used = mix[key] ?? 0
+      const reason = type !== input ? 'Other recipe' : species && material?.species !== species ? 'Other species' : ''
+      const row = element('div')
+      row.dataset.stack = key
+      row.classList.toggle('current', used > 0)
+      const source = item(type, lotName(lot), undefined, material?.species)
+      source.dataset.ingredient = type
+      if (reason) {
+        row.classList.add('incompatible')
+        source.append(element('small', reason))
+      }
+      const qty = element('span', '×' + count)
+      qty.className = 'qty'
+      const steps = element('div')
+      steps.className = 'craft-actions'
+      for (const delta of [-1, 1]) {
+        const button = element('button', delta > 0 ? '+' : '−')
+        button.ariaLabel = (delta > 0 ? 'Add ' : 'Remove ') + lotName(lot)
+        button.disabled = locked || !!reason || (delta > 0 ? total >= need || used >= count : !used)
+        button.onclick = () => {
+          if (used + delta) mix[key] = used + delta
+          else delete mix[key]
+          draw()
+        }
+        steps.append(button)
+        if (delta < 0) steps.append(element('output', String(used)))
+        if (focused === key && active?.textContent === button.textContent) restore = button
+      }
+      if (focused === key && !restore?.matches(':enabled')) restore = steps.querySelector<HTMLButtonElement>('button:enabled') ?? undefined
+      row.append(source, qty, steps)
+      content.append(row)
+      if (used) limit = Math.min(limit, Math.floor(count / used))
     }
-    send({ type: 'craft', item: recipe.output, at: site && { x: site.x, z: site.z } })
-  }, { signal })
+    if (!lots.length) content.append(element('p', 'No leather in your backpack.'))
+    rows.replaceChildren(content)
+    restore?.focus({ preventScroll: true })
+
+    const m = total === need && averageLeather(lots, mix, state.skills.Leatherworking)
+    const max = m ? limit : 0
+    amount.textContent = total + ' / ' + need + ' selected'
+    if (m) {
+      preview.replaceChildren(armorResult(m, strength))
+    } else {
+      const missing = total === need ? 'Selection unavailable' : 'Select ' + (need - total) + ' more ' + goods[input].name.toLowerCase()
+      preview.replaceChildren(item(recipe.output, missing, species && 'Use ' + species + ' leather or clear the selection.'))
+    }
+    one.disabled = locked || !place || !max
+    batch.disabled = one.disabled || max < 2
+    batch.textContent = max > 1 ? 'All ×' + max : 'All'
+    one.onclick = () => craft(place, false, { ...mix })
+    batch.onclick = () => craft(place, true, { ...mix })
+    order.hidden = busy()
+    if (!order.childElementCount) order.append(amount, preview, mixActions)
+  }
+
+  function draw(reset = false) {
+    const { output, inputs, station } = recipe
+    const armor = armorInfo(output)
+    const keys = Object.keys(inputs)
+    const graded = keys.find(id => id === 'hide' || id === 'leather' || id === 'hardened_leather')
+    const input = graded ?? keys[0]
+    const lots = packed(state, [input])
+    const canMix = !!armor && canMixGrades(lots, inputs[input])
+    if (!canMix && !busy()) mixing = false
+    toggle.hidden = !canMix && !mixing
+    toggle.disabled = busy()
+    toggle.textContent = mixing ? 'Back to stacks' : 'Mix grades'
+    toggle.classList.toggle('needed', canMix && !mixing && lots.every(l => l.count < inputs[input]))
+    const place = nearbyStation()
+    const reachable = station === 'field' || !!place
+    const locked = !!(state.activity || me.swing || state.hunting || state.goal)
+    backpack.disabled = busy()
+    for (const { button } of entries) button.disabled = busy()
+    site.textContent = selectedSite && reachable ? '' : reachable ? stationNames[place?.kind ?? station] : stationNames[station] + ' required'
+    pane.classList.toggle('mixing', mixing)
+    pane.classList.toggle('armor-stacks', !!armor && !mixing)
+    byId('craft-source').textContent = input === 'hide' ? 'Hides in pack' : graded ? 'Leather in pack' : 'In pack'
+    byId('craft-result').textContent = mixing ? 'Stock' : 'Next result'
+    const extras = keys.filter(id => id !== input)
+    let limit = Infinity
+    supply.replaceChildren()
+    for (const extra of extras) {
+      const have = state.inventory[extra] ?? 0
+      limit = Math.min(limit, Math.floor(have / inputs[extra]))
+      const name = armor && extra === 'straps' ? 'straps' : goods[extra].name.toLowerCase()
+      let unit = input === 'hide' ? 'hide' : 'craft'
+      if (armor) unit = ['head', 'neck', 'torso'].includes(armor.slot) ? output.slice(output.indexOf('_') + 1) : 'pair'
+      const cost = inputs[extra] + ' ' + name + ' per ' + unit
+      const stock = element('span', have + (extras.length > 1 ? '' : ' ' + name) + ' in backpack')
+      stock.className = have >= inputs[extra] ? 'stock' : 'stock short'
+      const line = element('div')
+      line.append(picture(extra), cost, stock)
+      supply.append(line)
+    }
+    if (!extras.length && ((output === 'campfire' && state.inventory.campfire) || (!reachable && sources(recipe).includes('campfire')))) {
+      const fire = element('button', state.inventory.campfire ? 'Place campfire' : 'Make campfire kit')
+      fire.disabled = locked
+      fire.onclick = () => state.inventory.campfire ? placeKit() : open(undefined, undefined, 'campfire')
+      supply.append(fire)
+    }
+    supply.hidden = !supply.childElementCount
+    const scroll = reset ? 0 : rows.scrollTop
+    if (armor && mixing) {
+      drawMix(input, armor.strength, limit, locked, place)
+      rows.scrollTop = scroll
+      if (reset) rows.querySelector('[data-stack]:not(.incompatible)')?.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    order.hidden = true
+    order.replaceChildren()
+    if (reset && !lots.some(lot => lot.key === selected)) selected = lots.find(l => l.count >= inputs[input])?.key ?? lots[0]?.key
+    const content = document.createDocumentFragment()
+    for (const lot of lots) {
+      const { key, count, material } = lot
+      const row = element('div')
+      row.dataset.stack = key
+      row.classList.toggle('current', selected === key)
+      const detail = armor ? inputs[input] + ' per piece' : inputs[input] > 1 ? inputs[input] + ' per craft' : undefined
+      const source = item(input, lotName(lot), detail, material?.species)
+      source.dataset.ingredient = input
+      const qty = element('span', '×' + count)
+      qty.className = 'qty'
+      source.append(qty)
+      const actions = element('div')
+      actions.className = 'craft-actions'
+      const max = Math.min(limit, Math.floor(count / inputs[input]))
+      if (busy() && selected === key) {
+        actions.append(element('span', (graded ? state.activity!.label : 'Crafting') + '…'))
+      } else if (armor || (reachable && max)) {
+        for (const all of armor || max > 1 ? [false, true] : [false]) {
+          const label = all ? (armor && max > 1 ? 'All ×' + max : 'All') : 'One'
+          const button = element('button', label)
+          button.ariaLabel = label + ' · ' + lotName(lot)
+          button.className = all ? 'batch' : 'single'
+          button.disabled = locked || !reachable || max < (all ? 2 : 1)
+          button.onclick = () => {
+            choose(key)
+            craft(place, all, graded ? { [key]: inputs[input] } : undefined)
+          }
+          actions.append(button)
+        }
+      }
+      row.onclick = () => { if (!locked) choose(key) }
+      row.addEventListener('focusin', () => choose(key))
+      row.append(source, icon('back'), result(lot, armor?.strength), actions)
+      content.append(row)
+    }
+    if (!lots.length) {
+      const empty = element('p', 'No ' + (input === 'hide' ? 'hides' : goods[input].name.toLowerCase()) + ' in your backpack.')
+      empty.dataset.ingredient = input
+      content.append(empty)
+    }
+    rows.replaceChildren(content)
+    rows.scrollTop = scroll
+    if (armor && reset) rows.querySelector('.current')?.scrollIntoView({ block: 'nearest' })
+  }
+
+  function switchMode() {
+    mixing = !mixing
+    mix = {}
+    draw(true)
+    if (!mixing) {
+      const button = rows.querySelector<HTMLButtonElement>('.current .single:enabled') ?? toggle
+      button.focus({ preventScroll: true })
+    }
+  }
+  toggle.addEventListener('click', switchMode, { signal })
+
+  function select(value: Recipe, key?: string) {
+    if (recipe !== value) {
+      mixing = false
+      mix = {}
+    }
+    if (key) selected = key
+    recipe = value
+    for (const entry of entries) {
+      const active = entry.value === recipe
+      entry.button.ariaPressed = String(active)
+      entry.button.tabIndex = active ? 0 : -1
+      if (active) entry.button.scrollIntoView({ block: 'nearest' })
+    }
+    draw(true)
+  }
+
+  function open(at?: Tile, ingredient?: string, output?: string) {
+    mixing = false
+    mix = {}
+    selectedSite = at && stationAt(at)
+    const kind = selectedSite?.kind
+    const input = ingredient && base(ingredient)
+    const matches = entries.filter(({ value }) => kind ? sources(value).includes(kind) : !input || value.inputs[input])
+    const shown = matches.length ? matches : entries
+    for (const entry of entries) entry.button.hidden = !shown.includes(entry)
+    list.style.gridTemplateColumns = 'repeat(' + Math.min(4, shown.length) + ', minmax(0, 1fr))'
+    byId('doll-name').textContent = kind ? stationNames[kind] : input && matches.length ? 'Uses ' + goods[input].name.toLowerCase() : 'Crafting'
+    const symbol = kind === 'tannery' ? 'hide-rack' : kind === 'campfire' || kind === 'fireplace' ? 'pin-hearth' : 'pin-' + (kind ?? 'forge')
+    byId('craft-icon').querySelector('use')!.setAttribute('href', '#' + symbol)
+    const current = shown.find(entry => output ? entry.value.output === output : entry.value === recipe)
+    select((current ?? shown[0]).value, ingredient)
+  }
+
+  function keydown(event: KeyboardEvent) {
+    if (pane.hidden) return false
+    const { key, target } = event
+    if (key === 'Escape' && busy()) {
+      if (!event.repeat) stop()
+      return true
+    }
+    if (key === 'Escape' && mixing) {
+      if (!event.repeat) switchMode()
+      return true
+    }
+    if (key === 'Enter') {
+      if (target === toggle) return event.repeat
+      if (target instanceof HTMLButtonElement && mixing && rows.contains(target)) return event.repeat
+      if (target instanceof HTMLButtonElement && target.closest('#wardrobe header, #work-order, #craft-supply')) return false
+      if (!event.repeat && !state.activity) {
+        const active = order.hidden ? rows.querySelector('.current') : order
+        const all = event.shiftKey || (target instanceof Element && target.matches('.batch'))
+        const button = all && active?.querySelector<HTMLButtonElement>('.batch:enabled') || active?.querySelector<HTMLButtonElement>('.single')
+        button?.click()
+      }
+      return true
+    }
+    if (!key.startsWith('Arrow')) return false
+    if (state.activity) return true
+    const step = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const shown = entries.filter(entry => !entry.button.hidden)
+      const index = shown.findIndex(entry => entry.value === recipe)
+      const next = shown[(index + step + shown.length) % shown.length]
+      select(next.value)
+      next.button.focus({ preventScroll: true })
+    } else {
+      const stacks = Array.from(rows.querySelectorAll<HTMLElement>('[data-stack]:not(.incompatible)'))
+      if (!stacks.length) return true
+      const index = stacks.findIndex(row => order.hidden ? row.dataset.stack === selected : target instanceof Node && row.contains(target))
+      const row = stacks[index < 0 ? (step > 0 ? 0 : stacks.length - 1) : (index + step + stacks.length) % stacks.length]
+      if (order.hidden) {
+        choose(row.dataset.stack!)
+        if (target instanceof HTMLElement) target.blur()
+      } else {
+        const add = row.querySelector<HTMLButtonElement>('button:last-child:enabled')
+        const button = add ?? row.querySelector<HTMLButtonElement>('button:enabled')
+        if (button) button.focus({ preventScroll: true })
+        else {
+          row.tabIndex = -1
+          row.focus({ preventScroll: true })
+        }
+      }
+      row.scrollIntoView({ block: 'nearest' })
+    }
+    return true
+  }
 
   let previous: unknown[] = []
   return {
-    open,
+    open, keydown, stop, busy,
     update(next: State, actor: Actor) {
+      const wasBusy = !pane.hidden && !!state?.activity?.batch
       me = actor
       state = next
       if (pane.hidden) return
-      const hunting = (recipe.inputs.hide || recipe.inputs.meat) && [...next.actors.values()].some(a => a.kind === 'deer')
-      const flock = recipe.inputs.wool && [...next.actors.values()].some(a => a.kind === 'sheep' && !a.vitals?.shorn)
-      const refs = [flock, me, next.skills, next.inventory, next.campfires, next.doors, next.activity, next.hunting, next.goal, hunting, next.corpses]
-      if (refs.some((v, i) => v !== previous[i])) draw()
+      const fire = next.campfires.find(tile => distance(actor, tile) === 1 && (!selectedSite || !distance(selectedSite, tile)))
+      const refs = [me.swing, next.skills, next.inventory, next.lots, fire?.x, fire?.z, next.activity, next.hunting, next.goal]
+      if (refs.some((v, i) => v !== previous[i])) {
+        const focusedOrder = order.contains(document.activeElement)
+        draw()
+        if (busy() && focusedOrder) queueMicrotask(() => byId('stop-craft').focus({ preventScroll: true }))
+        if (wasBusy && !busy() && pane.classList.contains('mixing')) {
+          list.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({ preventScroll: true })
+        }
+      }
       previous = refs
     },
   }

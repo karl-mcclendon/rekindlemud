@@ -55,6 +55,13 @@
     <symbol id="pin-store" viewBox="0 0 24 24"><path d="M5 8h14l2 13H3ZM8 11V7a4 4 0 0 1 8 0v4"/></symbol>
     <symbol id="pin-well" viewBox="0 0 24 24"><path d="M12 2q7 8 7 12a7 7 0 0 1-14 0q0-4 7-12ZM8 14q0 3 3 3"/></symbol>
     <symbol id="pin-sawbench" viewBox="0 0 24 24"><path d="M2 12h20v3H2zM6 15l-2 7m14-7 2 7M5 9l12-6 2 4-5 2-2-1-2 2z"/></symbol>
+    <symbol id="pin-leatherbench" viewBox="0 0 32 32">
+      <path d="M2 16h28v4H2zM6 20 4 30m22-10 2 10M6 26h20M4 15l2-9 8-3 4 4 5-2 4 4-2 6M14 4l-3 11m7-8 4 8"/>
+    </symbol>
+    <symbol id="hide-rack" viewBox="0 0 36 36">
+        <path d="M5 1v34M31 1v34M1 5h34M1 30h34M5 6l7 6m19-6-7 6M5 30l7-7m19 7-7-7M5 17h8m10 0h8M18 5v7m0 10v8"/>
+        <path d="m10 12 3-3 3 2h4l3-2 3 3-2 4v3l2 4-3 3-3-2h-4l-3 2-3-3 2-4v-3Z" fill="#a37a47"/>
+      </symbol>
     <symbol id="pin-tannery" viewBox="0 0 24 24"><path d="m3 6 4-4q5 6 10 0l4 4q-6 6 0 12l-4 4q-5-6-10 0l-4-4q6-6 0-12Z"/></symbol>
     <symbol id="pin-loom" viewBox="0 0 24 24"><path d="M4 2v20M20 2v20M1 5h22M1 18h22M8 5v13m4-13v13m4-13v13M5 10h14m-14 4h14"/></symbol>
     <symbol id="pin-anvil" viewBox="0 0 24 24"><path d="M2 6h20v4l-6 2-2 4 4 3H6l4-3-2-4q-4 0-6-6Z"/></symbol>
@@ -240,11 +247,12 @@
     </section>
     <section id="wardrobe" class="panel" aria-labelledby="doll-name" hidden>
       <header>
+        <svg id="craft-icon" aria-hidden="true"><use/></svg>
         <h2 id="doll-name"></h2>
         <button id="open-craft" aria-controls="crafting" aria-keyshortcuts="K" title="Crafting (K)">
           <svg aria-hidden="true"><use href="#pin-forge"/></svg>Craft
         </button>
-        <button id="back-pack" aria-controls="inventory-pane" hidden><svg aria-hidden="true"><use href="#pack-icon"/></svg>Inventory</button>
+        <button id="back-pack" aria-controls="inventory-pane" hidden><svg aria-hidden="true"><use href="#pack-icon"/></svg>Backpack</button>
         <button class="icon" id="close-pack" aria-label="Close character panel" title="Close (Esc)"><svg><use href="#cross"/></svg></button>
       </header>
       <div id="character-tabs" role="tablist" aria-label="Character">
@@ -260,6 +268,7 @@
           <div id="contents"></div>
           <div id="pack-tools">
             <h3><svg aria-hidden="true"><use href="#pack-icon"/></svg>Backpack</h3>
+            <span id="armor-strength" title="Armor Strength used / available"></span>
             <span id="pack-coins" title="Coins"></span>
             <button id="give-item">Give</button>
             <button id="drop-item">Drop</button>
@@ -280,17 +289,17 @@
         </div>
       </div>
       <div id="crafting" hidden>
-        <nav aria-label="Recipes">
-          <select id="station-filter" aria-label="Filter recipes"></select>
-          <div id="recipes"></div>
-        </nav>
-        <section aria-label="Selected recipe">
-          <div id="recipe-detail"></div>
-          <div id="work-order">
-            <span id="craft-site"></span>
-            <button class="primary" id="craft-submit"></button>
-          </div>
-        </section>
+        <nav id="recipes" aria-label="Recipes"></nav>
+        <div id="craft-supply" hidden></div>
+        <div id="craft-headings">
+          <div><span id="craft-source"></span><button id="craft-toggle" aria-controls="craft-rows" hidden>Mix grades</button></div>
+          <span id="craft-result">Next result</span><span id="craft-quantity">Per piece</span><span id="craft-site"></span>
+        </div>
+        <div id="craft-rows" aria-label="Available stacks"></div>
+        <div id="craft-mix" hidden></div>
+        <div id="work-order">
+          <button id="stop-craft" aria-keyshortcuts="Escape">Stop</button>
+        </div>
       </div>
       <div id="details-pane" role="tabpanel" aria-labelledby="details-tab" tabindex="0" hidden>
         <div id="stats"></div>
@@ -306,7 +315,7 @@
     <button class="close icon" aria-label="Close"><svg><use href="#cross"/></svg></button>
     <h2 id="gm-title">GM commands</h2>
     <form id="gm-form">
-      <input id="gm-input" aria-label="Private GM command" role="combobox" aria-controls="gm-options" aria-autocomplete="list" aria-expanded="false" placeholder="Set skill or stat" autocomplete="off" spellcheck="false" maxlength="100" autofocus>
+      <input id="gm-input" aria-label="Private GM command" role="combobox" aria-controls="gm-options" aria-autocomplete="list" aria-expanded="false" placeholder="Set skill or stat, or add coins" autocomplete="off" spellcheck="false" maxlength="100" autofocus>
       <button type="submit" disabled>Apply</button>
     </form>
     <div id="gm-options" role="listbox"></div>
@@ -389,14 +398,15 @@
       <dt>Character</dt><dd><kbd>I</kbd> for inventory. <kbd>C</kbd>, click your name or double-click your character for the character window.</dd>
       <dt>First tools</dt><dd>Your backpack starts with a copper axe and a copper skinning knife. Sell logs to a trader to buy a pickaxe.</dd>
       <dt>Items</dt><dd>Click a dropped bag to take it. Double-click a ground axe to pick it up or drag it to your character to equip it.</dd>
-      <dt>Equipment</dt><dd>Click an item to equip or stow it.</dd>
-      <dt>Crafting</dt><dd>Press <kbd>K</kbd> or click a workstation. Select an ingredient to find its source. Use Go to workshop, open the door and enter before crafting.</dd>
-      <dt>Fire</dt><dd>Select a campfire kit and click open ground beside you. Fires last 15 minutes. Recipes find campfires within sight for roasting meat or making charcoal. Hearths, ovens and fireplaces can cook meat too.</dd>
+      <dt>Equipment</dt><dd>Click an item to equip or stow it. Armor costs add up against Strength.</dd>
+      <dt>Crafting</dt><dd>Click a workstation to walk up and open its recipes, or press <kbd>K</kbd> to browse. Moving closes crafting. Choose One or All on a stack. For armor, Mix grades combines leather from one species. All repeats that mix. Escape stops a batch. Field recipes work anywhere.</dd>
+      <dt>Fire</dt><dd>Select a campfire kit and click open ground beside you. Fires last 15 minutes. Stand beside a fire to roast meat or make charcoal. Hearths, ovens and fireplaces can cook meat too.</dd>
       <dt>Harvesting</dt><dd>Click wheat to reap it. Buy sheep shears from a trader or forge them at an anvil. Equip them and click a sheep to shear it. Double-click a tree with an axe or a mountain with a pickaxe. Each double-click attempts one harvest.</dd>
-      <dt>Combat</dt><dd>Double-click a deer, bear or sheep to attack. Unequip shears before hunting sheep. Move to break off. Bears chase you. Armor and shields reduce damage.</dd>
+      <dt>Combat</dt><dd>Double-click a deer, bear or sheep to attack. Unequip shears before hunting sheep. Move to break off. Bears chase you. Armor protects the region hit. Shields protect every region.</dd>
       <dt>Skinning</dt><dd>Equip a skinning knife, axe or sword and double-click the carcass for meat. Unshorn sheep also yield wool. Deer and bears yield hides. Only the killer can skin it for the first 30 seconds.</dd>
       <dt>Recovery</dt><dd>Use food or bandages from your backpack. Death leaves your gear and supplies at a cairn. Open the map (M) and select your cairn to recover them.</dd>
-      <dt>Trade</dt><dd>Speak to a trader to buy or sell. Use Give to transfer items to a nearby player. Dropped items are public for 15 minutes or until restart.</dd>
+      <dt>Quality</dt><dd>Skinning, Tanning and Leatherworking determine craftsmanship. Flawless gives full base armor. Higher grades increase protection. Strength costs and wear are independent of quality.</dd>
+      <dt>Trade</dt><dd>Click a shopkeeper to buy or sell. Use Give to transfer items to a nearby player. Dropped items are public for 15 minutes or until restart.</dd>
       <dt>Doors and stairs</dt><dd>Double-click a door to open or close it. Click an open door to pass through. Click the stairs to change floors.</dd>
       <dt>Residents</dt><dd>Hover or <kbd>Tab</kbd> for names. Click or <kbd>Enter</kbd> to talk.</dd>
     </dl>

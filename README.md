@@ -185,6 +185,10 @@ Only online targets are available. Skills accept tenths from 0 to 100
 and stats accept integers from 1 to 100. The target receives a private
 journal entry with the GM's name and both values.
 
+Use `add coins self 100` or `add coins "Tobin Reed" 50` to grant coins.
+Only positive whole amounts are accepted. The recipient sees the grant
+and new balance privately. The audit history records both balances.
+
 Administrators can open **Administration** at `/admin` from character
 selection to review audit history and manage accounts. See
 [staff roles](HOSTING.md#staff-roles).
@@ -209,13 +213,13 @@ second account for multiplayer.
 | Talk to a resident | Click or tap the resident, or press Enter on their name |
 | Inventory | Press I to open or close the backpack, including from crafting or stats |
 | Character | Press C, click your name or double-click your character. Switch between Inventory and Stats & Skills with the tabs |
-| Craft | Press K or click a workshop. Select an ingredient to find its source or recipe |
+| Craft | Click a workstation to walk up and open its recipes. Press K to browse. Moving closes crafting |
 | Place a campfire | Select a kit in the backpack, then click open ground beside you. Escape or right-click cancels placement |
 | Gather | Click wheat to reap it. Equip sheep shears and click a sheep to shear it |
 | Mine | Equip a pickaxe and double-click a mountain |
 | Hunt | Double-click a deer, bear or sheep. Unequip shears before hunting sheep. Move to break off the attack |
 | Skin | Equip a skinning knife, axe or sword and double-click the carcass |
-| Trade | Speak to a trader, then select Trade in the journal |
+| Trade | Click a shopkeeper to open the store |
 | Share items | Open the backpack and choose Give or Drop |
 | Recover gear | Open the map (M) and select your cairn |
 | Pick up an axe | Double-click it, drag it to the backpack or type `/pickup` |
@@ -239,33 +243,66 @@ the current window before opening Settings.
 
 ### First expedition
 
-1. Press **I** and equip the copper axe from your backpack. Press **K**,
-   choose **Wooden spear** and select **Logs** for each chop until the
-   tree falls.
-   Craft the spear and equip it from the backpack with **I**.
+1. Press **I** and equip the copper axe from your backpack. Double-click
+   a tree for each chop until it falls. Press **K** to craft a **Wooden spear**
+   and equip it from the backpack with **I**.
 2. Kill a deer, equip the skinning knife and double-click its carcass to
-   skin it. Tan a hide with bark at the tannery.
+   skin it. Click a tannery and choose **Leather** or **Hardened Leather**.
+   Hardened leather costs one bark per hide.
    Buy sheep shears for six coins or forge them from one copper ingot at
    an anvil. Equip them and click a sheep, or hunt and skin an unshorn
    sheep. Spin the wool into yarn and twist yarn into thread at
-   the loom. Stitch thread and leather into armor at the tannery.
+   the loom. Use the leatherworking bench in the same tanning house
+   for straps and armor. Choose **One** or **All** beside a leather stack.
+   When a recipe can combine grades from one species, **Mix grades**
+   lets you set the quantities with **−** and **+**. **Back to stacks**
+   returns to single-grade crafting.
 3. Roast two cuts of meat at a hearth, oven, fireplace or campfire.
    To light your own fire, make a kit from one log and place it outdoors.
    Anyone can click the fire to roast meat or make charcoal. The fire
    lasts 15 minutes or until the server restarts.
-4. For a shield, cut a second piece of leather into straps and saw logs
+4. For a shield, cut one ordinary leather into two straps and saw logs
    into boards. For a replacement axe, make a handle from a board, char a
    log at the hearth, then smelt ore and forge the axe at the anvil.
 5. Sell three logs to a trader for six coins and buy a pickaxe. Equip it
    and double-click a mountain face for each attempt to mine copper.
    Forge another pickaxe with one ingot and a handle at the anvil.
 
-Select any raw material in the backpack to see recipes that use it.
+Select a material in the backpack to see recipes that use it. Hides and
+leather stack by species, quality and treatment. The preview shows what
+the selected materials will produce next. **One** crafts once.
+**All** repeats the exact selection while supplies last. Press **Escape**
+to stop and keep completed items.
+
 Practicing skills also raises their associated attributes.
 On death you keep your coins, skills and attributes. Equipped items and
 inventory stay in a private cairn. Further losses collect in that same
 cairn until you reclaim it. Dropped items are public and disappear after
 15 minutes or a server restart.
+
+Inside the tannery, click **Inga the Tanner** to open her store.
+She sells Poor, Common and Good deer leather for 15, 18 and 21 coins per
+piece, respectively. She also carries Common deer hides, Fine hardened deer
+leather, bark, thread and straps.
+
+### Leather armor
+
+A helm, gorget, spaulders, cuirass, bracers, gloves, cuisses, greaves
+and armored boots cover nine regions. Shirts and pants stay underneath.
+A cloak fits over armor. Armored boots replace ordinary boots.
+
+Armor costs add up against Strength. A complete leather set costs 20
+and hardened leather costs 30. Mix pieces within your limit. Each set
+takes 15 matching leather, 14 thread and six straps. Straps always use
+ordinary leather. Durability starts at the average of the selected
+leather, rounded down.
+
+The [craftsmanship design](docs/craftsmanship.md) defines all 20 grades.
+At Flawless quality, plain leather absorbs 8 damage and hardened leather
+absorbs 13. Protection scales with quality on the struck region. A shield
+adds another 7 anywhere. Wear affects durability only.
+On damaging hits, the struck piece and shield each have an independent
+15% chance to wear.
 
 ### Shared world
 
@@ -300,8 +337,8 @@ Walking takes eight ticks (400 ms) per tile and running takes four (200 ms).
 The server handles movement, paths and collision. Visibility and targeting
 extend one tile past each camera edge, subject to floor visibility. You
 still need to approach a target to strike, trade or pick up items.
-`find axe` and recipe searches can locate resources beyond sight.
-Crafting finds player-built campfires only within sight.
+`find axe` can locate an axe beyond sight. Field recipes work anywhere.
+Other recipes require an adjacent workstation or heat source.
 Speech and emotes reach 15 tiles on the same floor. Each diagonal counts
 as one tile. Closed doors block sound across the threshold. Use `/global`
 for world chat and `/who` to check who is online. Logins and logouts are silent.
@@ -361,9 +398,10 @@ sign back in.
   skills and any unrecovered cairn in [relational tables](migrations/001_initial.sql)
   in `world.sqlite3`. The running world owns gameplay state. The storage
   worker commits affected characters together and writes only positions
-  for movement checkpoints. To upgrade a versioned local save, stop the
-  server and run `target/debug/rekindlemud --migrate-save` with the same
-  data directory.
+  for movement checkpoints. For saves predating the armor split or
+  craftsmanship scores, stop the server and follow the
+  [manual save upgrade](HOSTING.md#manual-leather-armor-save-upgrade)
+  on a copy. Local builds use `target/debug/rekindlemud` for validation.
   Use one server per save directory. `REKINDLEMUD_LISTEN` defaults to
   `127.0.0.1:4000`.
 - The server saves movement every 30 seconds for characters that moved.

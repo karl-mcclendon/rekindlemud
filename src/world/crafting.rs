@@ -1,12 +1,32 @@
 use super::{Character, Job, Look, Plan, Swing, TICK_MS, Tile, Work, World};
+use super::{
+    Lot, Material,
+    items::{self, base},
+};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::LazyLock};
 
 #[derive(Deserialize)]
 struct Item {
     name: String,
+    armor: Option<Armor>,
     #[serde(skip)]
     garment: Option<(&'static str, u8)>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Armor {
+    pub slot: String,
+    pub strength: u8,
+    pub hardened: bool,
+}
+
+pub(super) fn armor(item: &str) -> Option<&'static Armor> {
+    CATALOG.items.get(item)?.armor.as_ref()
+}
+
+pub(super) fn item_id(item: &str) -> &'static str {
+    CATALOG.items.get_key_value(item).unwrap().0
 }
 
 #[derive(Deserialize)]
@@ -31,7 +51,16 @@ impl Recipe {
 }
 
 #[derive(Deserialize)]
+struct Grade {
+    minimum: u32,
+    name: String,
+}
+
+#[derive(Deserialize)]
 struct Catalog {
+    quality: Vec<Grade>,
+    craftsmanship: BTreeMap<String, [u32; 2]>,
+    protection: BTreeMap<String, u16>,
     items: BTreeMap<String, Item>,
     recipes: Vec<Recipe>,
 }
@@ -54,6 +83,7 @@ static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
                 format!("{slot}:{index}"),
                 Item {
                     name: format!("{} {slot}", color.name),
+                    armor: None,
                     garment: Some((slot, index)),
                 },
             );
@@ -62,8 +92,38 @@ static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
     catalog
 });
 
+pub(super) fn craftsmanship(thirds: u16, profession: &str, skill: u16) -> u16 {
+    let [start, middle] = CATALOG.craftsmanship[profession];
+    let rank = u32::from(skill);
+    let (low, high, step, span) = if rank <= 500 {
+        (start, middle, rank, 500)
+    } else {
+        (middle, 100, rank.min(900) - 500, 400)
+    };
+    let retained = u32::from(thirds) * (low * span + (high - low) * step) / (100 * span);
+    (retained + rank.saturating_sub(900)).clamp(3, 600) as u16
+}
+
+pub(super) fn protection(m: Material) -> u16 {
+    let item = if m.hardened {
+        "hardened_leather"
+    } else {
+        "leather"
+    };
+    CATALOG.protection[item] * (m.quality_thirds / 3) / 100
+}
+
+pub(super) fn quality(percent: u32) -> &'static str {
+    &CATALOG
+        .quality
+        .iter()
+        .find(|g| percent >= g.minimum)
+        .unwrap()
+        .name
+}
+
 pub(super) fn name(item: &str) -> &'static str {
-    &CATALOG.items[item].name
+    &CATALOG.items[base(item)].name
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -72,6 +132,8 @@ pub struct Inventory {
     pub logs: u32,
     #[serde(flatten)]
     stacks: BTreeMap<String, u32>,
+    #[serde(skip)]
+    pub lots: BTreeMap<String, Vec<Lot>>,
 }
 
 impl Inventory {
@@ -89,12 +151,62 @@ impl Inventory {
             .filter(|(_, n)| *n > 0)
     }
 
+    #[cfg(test)]
     pub fn restore(&mut self, item: &str, quantity: u32) -> bool {
         if quantity == 0 || !CATALOG.items.contains_key(item) {
             return false;
         }
+        self.lots.remove(item);
+        self.set(item, 0);
+        let material = (items::graded(item) || armor(item).is_some()).then(|| {
+            let hide = Material::skin(items::Species::Deer, 35, 1000);
+            if item == "hide" {
+                hide
+            } else {
+                hide.tan(
+                    500,
+                    item == "hardened_leather" || armor(item).is_some_and(|info| info.hardened),
+                )
+            }
+        });
+        self.produce(item, quantity, material);
+        true
+    }
+
+    pub fn restore_saved(&mut self, item: &str, quantity: u32, lots: Vec<Lot>) -> bool {
+        if quantity == 0 || !CATALOG.items.contains_key(item) {
+            return false;
+        }
+        if items::slot(item).is_some() || items::graded(item) {
+            let mut keys = std::collections::HashSet::new();
+            if lots.iter().any(|l| !l.valid(item) || !keys.insert(&l.key))
+                || lots.iter().try_fold(0u32, |n, l| n.checked_add(l.count)) != Some(quantity)
+            {
+                return false;
+            }
+            for lot in lots {
+                if let Some(m) = lot.material
+                    && lot.condition.is_none()
+                {
+                    self.put(Lot::stack(item, lot.count, Some(m)));
+                } else {
+                    self.put(lot);
+                }
+            }
+            return true;
+        } else if !lots.is_empty() {
+            return false;
+        }
         self.set(item, quantity);
         true
+    }
+
+    pub fn saved_lots(&self, item: &str) -> std::borrow::Cow<'_, [Lot]> {
+        let lots = self.lots.get(item).map(Vec::as_slice).unwrap_or_default();
+        if items::graded(item) {
+            return std::borrow::Cow::Owned(lots.iter().flat_map(Lot::saved_batches).collect());
+        }
+        std::borrow::Cow::Borrowed(lots)
     }
 
     pub(super) fn count(&self, item: &str) -> u32 {
@@ -119,25 +231,86 @@ impl Inventory {
     }
 
     pub(super) fn add(&mut self, item: &str, count: u32) {
-        self.set(item, self.count(item).saturating_add(count));
+        self.produce(item, count, None);
     }
 
-    pub(super) fn remove(&mut self, item: &str, count: u32) -> bool {
-        let Some(left) = self.count(item).checked_sub(count) else {
-            return false;
-        };
-        if count == 0 || !CATALOG.items.contains_key(item) {
-            return false;
+    pub(super) fn produce(&mut self, item: &str, count: u32, material: Option<Material>) {
+        if items::slot(item).is_some() {
+            for _ in 0..count {
+                self.put(Lot::piece(item, material));
+            }
+        } else {
+            self.put(Lot::stack(item, count, material));
         }
+    }
+
+    pub(super) fn put(&mut self, lot: Lot) {
+        let item = lot.item();
+        self.set(item, self.count(item).saturating_add(lot.count));
+        if lot.condition.is_some() || lot.material.is_some() {
+            let group = self.lots.entry(item.into()).or_default();
+            if lot.condition.is_none()
+                && let Some(same) = group.iter_mut().find(|x| x.key == lot.key)
+            {
+                same.merge(lot);
+            } else {
+                group.push(lot);
+            }
+        }
+    }
+
+    fn selected(&self, key: &str) -> Option<&Lot> {
+        let group = self.lots.get(base(key))?;
+        if key == base(key) && group.len() == 1 {
+            group.first()
+        } else {
+            group.iter().find(|l| l.key == key)
+        }
+    }
+
+    pub fn take(&mut self, key: &str, count: u32) -> Option<Lot> {
+        let item = base(key);
+        if count == 0 || !CATALOG.items.contains_key(item) {
+            return None;
+        }
+        let left = self.count(item).checked_sub(count)?;
+        let lot = if let Some(group) = self.lots.get_mut(item) {
+            let index = if item == key && group.len() == 1 {
+                0
+            } else {
+                group.iter().position(|l| l.key == key)?
+            };
+            let taken = if group[index].count == count {
+                group.remove(index)
+            } else {
+                group[index].split(count)?
+            };
+            if group.is_empty() {
+                self.lots.remove(item);
+            }
+            taken
+        } else {
+            if key != item || items::slot(item).is_some() || items::graded(item) {
+                return None;
+            }
+            Lot::stack(item, count, None)
+        };
         self.set(item, left);
-        true
+        Some(lot)
+    }
+
+    pub(super) fn remove(&mut self, key: &str, count: u32) -> bool {
+        self.take(key, count).is_some()
     }
 
     fn absorb(&mut self, other: Self) {
-        self.add("axes", other.axes);
-        self.add("logs", other.logs);
-        for (item, count) in other.stacks {
-            self.add(&item, count)
+        for (item, count) in other.stacks() {
+            if !other.lots.contains_key(item) {
+                self.add(item, count);
+            }
+        }
+        for lot in other.lots.into_values().flatten() {
+            self.put(lot);
         }
     }
 }
@@ -243,12 +416,13 @@ impl Clothes {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct Gear {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weapon: Option<Weapon>,
     pub shield: bool,
-    pub armor: bool,
+    #[serde(serialize_with = "items::serialize_armor")]
+    pub armor: [Option<&'static str>; 9],
     pub clothes: Clothes,
 }
 
@@ -263,6 +437,104 @@ pub(super) struct Activity {
     pub label: &'static str,
     pub start: u64,
     pub end: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub batch: Option<[u32; 2]>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Mix([Option<Material>; items::MAX_LEATHERS]);
+
+impl Mix {
+    fn quantities(&self, input: &str) -> BTreeMap<String, u32> {
+        let mut counts = BTreeMap::new();
+        for m in self.0.iter().flatten() {
+            *counts.entry(m.key(input)).or_default() += 1;
+        }
+        counts
+    }
+
+    fn finish(self, skill: u16) -> Option<Material> {
+        let mut result = self.0[0]?;
+        let materials = self.0.into_iter().flatten();
+        let n = materials.clone().count() as u32;
+        result.units = materials.clone().map(|m| m.units).sum::<u32>() / n;
+        let thirds = materials.clone().map(|m| m.quality_thirds).sum::<u16>() / n as u16;
+        result.quality_thirds = craftsmanship(thirds, "Leatherworking", skill);
+        result.original = materials.map(|m| m.original).sum::<u32>() / n;
+        Some(result)
+    }
+}
+
+impl Recipe {
+    fn graded_input(&self) -> Option<(&str, u32)> {
+        self.inputs
+            .iter()
+            .find(|(id, _)| items::graded(id))
+            .map(|(id, n)| (id.as_str(), *n))
+    }
+
+    fn plan(
+        &self,
+        inventory: &Inventory,
+        selected: BTreeMap<String, u32>,
+    ) -> Result<(Mix, u32), String> {
+        let mut mix = Mix::default();
+        let mut total = u32::MAX;
+        for (item, count) in &self.inputs {
+            if inventory.count(item) < *count {
+                return Err(format!("Requires {count} × {}.", name(item)));
+            }
+            total = total.min(inventory.count(item) / count);
+        }
+        let invalid = "Select the required quantity of one species and leather type.";
+        let Some((input, qty)) = self.graded_input() else {
+            if !selected.is_empty() {
+                return Err("Invalid material.".into());
+            }
+            return Ok((mix, total));
+        };
+        let mut used = 0;
+        for (key, n) in selected {
+            if n == 0 || n > qty - used || base(&key) != input {
+                return Err(invalid.into());
+            }
+            let lot = inventory
+                .selected(&key)
+                .filter(|l| l.key == key && l.count >= n)
+                .ok_or("The selected material is no longer available.")?;
+            total = total.min(lot.count / n);
+            for m in lot.first_units(n) {
+                if mix.0[0].is_some_and(|first| first.species != m.species) {
+                    return Err(invalid.into());
+                }
+                *mix.0.get_mut(used as usize).ok_or(invalid)? = Some(m);
+                used += 1;
+            }
+        }
+        if used != qty {
+            return Err(invalid.into());
+        }
+        Ok((mix, total))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Order {
+    recipe: usize,
+    materials: Mix,
+    current: u32,
+    total: u32,
+}
+
+impl Order {
+    fn next_mix(&self, inventory: &Inventory) -> Option<Mix> {
+        let recipe = &CATALOG.recipes[self.recipe];
+        let selected = recipe
+            .graded_input()
+            .map(|(id, _)| self.materials.quantities(id))
+            .unwrap_or_default();
+        recipe.plan(inventory, selected).ok().map(|(mix, _)| mix)
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -279,23 +551,21 @@ pub(super) struct Pile {
     pub tile: Tile,
     item: String,
     count: u32,
+    lot: Lot,
     #[serde(skip)]
     pub expires: u64,
 }
 
 impl Pile {
     pub(super) fn same_stack(&self, other: &Self) -> bool {
-        self.item == other.item && self.count == other.count
+        self.lot == other.lot
     }
 }
 
 impl Character {
     pub(super) fn stow(&mut self) {
-        if std::mem::take(&mut self.axe) {
-            self.inventory.add("axes", 1);
-        }
         if let Some(weapon) = self.gear.weapon.take() {
-            self.inventory.add(weapon.item(), 1);
+            self.inventory.put(weapon);
         }
     }
 
@@ -346,47 +616,6 @@ fn harvest(site: &str) -> Option<(&'static str, u32, &'static str, &'static str)
 }
 
 impl World {
-    pub(super) fn source(&mut self, conn: u64, item: &str) {
-        let player = &self.players[&conn];
-        let from = player.position().on(0);
-        if item == "wool" {
-            return self.shear(conn, None);
-        }
-        if item == "axes" {
-            return self.nearest_axe(conn, Work::Pickup { equip: true }, false);
-        }
-        if matches!(item, "logs" | "bark") {
-            if !player.character.axe {
-                return self.line(conn, "error", "Equip an axe to chop wood.");
-            }
-            let cut = self.ground.stumps.iter().copied().collect();
-            if let Some(&tile) = self
-                .grid
-                .trees
-                .difference(&cut)
-                .min_by_key(|t| from.distance(**t))
-            {
-                return self.request_job(conn, tile, Work::Chop, true);
-            }
-            return self.line(conn, "error", "There are no standing trees.");
-        }
-        let target = self
-            .grid
-            .sites
-            .iter()
-            .filter(|(tile, site)| {
-                harvest(site).is_some_and(|(output, ..)| output == item)
-                    && !self.ground.depleted.contains(tile)
-            })
-            .map(|(&tile, _)| tile)
-            .min_by_key(|&tile| from.distance(tile));
-        if let Some(tile) = target {
-            self.request_job(conn, tile, Work::Gather, true);
-        } else {
-            self.line(conn, "error", "That resource is unavailable.");
-        }
-    }
-
     pub(super) fn gather(&mut self, conn: u64, target: Tile) {
         if self.grid.mountain_face(target) {
             return self.request_job(conn, target, Work::Mine, true);
@@ -404,19 +633,6 @@ impl World {
             return self.line(conn, "error", "This resource needs time to recover.");
         }
         self.request_job(conn, target, Work::Gather, true);
-    }
-
-    fn enough(&mut self, conn: u64, recipe: &Recipe) -> bool {
-        let inventory = &self.players[&conn].character.inventory;
-        if let Some((item, count)) = recipe
-            .inputs
-            .iter()
-            .find(|(item, count)| inventory.count(item) < **count)
-        {
-            self.line(conn, "error", format!("Requires {count} × {}.", name(item)));
-            return false;
-        }
-        true
     }
 
     pub(super) fn place(&mut self, conn: u64, item: &str, tile: Tile) {
@@ -465,20 +681,51 @@ impl World {
         );
     }
 
-    fn stations(&self) -> impl Iterator<Item = (Tile, &'static str)> {
+    pub(super) fn station_at(&self, target: Tile) -> Option<&'static str> {
         self.grid
             .sites
-            .iter()
-            .map(|(&tile, &kind)| (tile, kind))
-            .chain(
+            .get(&target)
+            .copied()
+            .filter(|kind| harvest(kind).is_none())
+            .or_else(|| {
                 self.ground
                     .campfires
                     .iter()
-                    .map(|fire| (fire.tile, "campfire")),
-            )
+                    .any(|fire| fire.tile == target)
+                    .then_some("campfire")
+            })
+    }
+
+    fn station_in_reach(&self, from: Tile, target: Tile, recipe: &Recipe) -> bool {
+        from.distance(target) == 1
+            && self.grid.within_reach(from, target)
+            && self
+                .station_at(target)
+                .is_some_and(|kind| recipe.accepts(kind))
     }
 
     pub(super) fn craft(&mut self, conn: u64, item: &str, at: Option<Tile>) {
+        let mut selected = BTreeMap::new();
+        if let Some((input, count)) = CATALOG
+            .recipes
+            .iter()
+            .find(|r| r.output == item)
+            .and_then(Recipe::graded_input)
+            && let Some(lot) = self.players[&conn].character.inventory.selected(input)
+        {
+            selected.insert(lot.key.clone(), count);
+        }
+        self.craft_selected(conn, item, at, selected, false)
+    }
+
+    pub(super) fn craft_selected(
+        &mut self,
+        conn: u64,
+        item: &str,
+        at: Option<Tile>,
+        selected: BTreeMap<String, u32>,
+        all: bool,
+    ) {
         let Some((idx, r)) = CATALOG
             .recipes
             .iter()
@@ -487,89 +734,71 @@ impl World {
         else {
             return self.line(conn, "error", "Unknown recipe.");
         };
-        if !self.enough(conn, r) {
-            return;
-        }
+        let (materials, limit) = match r.plan(&self.players[&conn].character.inventory, selected) {
+            Ok(plan) => plan,
+            Err(error) => return self.line(conn, "error", error),
+        };
+        let total = if all { limit } else { 1 };
         let from = self.players[&conn].position();
-        let work = Work::Craft(idx);
-        if r.station == "field" {
+        let target = if r.station == "field" {
             if at.is_some() {
                 return self.line(conn, "error", "This recipe is made in the field.");
             }
-            return self.plan(
-                conn,
-                Plan {
-                    job: Some(Job { target: from, work }),
-                    ..Plan::default()
-                },
-            );
-        }
-        let target = self
-            .stations()
-            .filter(|(tile, kind)| {
-                at.is_none_or(|pos| pos == *tile)
-                    && r.accepts(kind)
-                    && (*kind != "campfire" || self.players[&conn].sees(&self.grid, *tile))
-                    && self.grid.room(*tile).is_none_or(|room| room.contains(from))
-            })
-            .map(|(tile, _)| tile)
-            .min_by_key(|&to| {
-                (
-                    self.grid.room(from).is_some_and(|room| !room.interior(to)),
-                    from.on(0).distance(to),
-                )
-            });
-        if let Some(target) = target {
-            self.request_job(conn, target, work, true);
-        } else if self.stations().any(|(tile, kind)| {
-            at.is_none_or(|pos| pos == tile) && r.accepts(kind) && self.grid.room(tile).is_some()
-        }) {
-            self.line(
-                conn,
-                "error",
-                "Enter the workshop before using that station.",
-            );
-        } else if at.is_some() {
-            self.line(
-                conn,
-                "error",
-                "That station is unavailable for this recipe.",
-            );
-        } else if r.accepts("campfire") {
-            self.line(
-                conn,
-                "error",
-                "Find a fire or place a campfire kit from your backpack.",
-            );
+            from
         } else {
-            self.line(conn, "error", "This workshop is missing from the map.");
-        }
+            let mut nearby = (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| from.offset(dx, dz)));
+            let Some(tile) = nearby.find(|&tile| {
+                at.is_none_or(|pos| pos == tile) && self.station_in_reach(from, tile, r)
+            }) else {
+                return self.line(conn, "error", "Stand beside a suitable station to craft.");
+            };
+            tile
+        };
+        self.plan(
+            conn,
+            Plan {
+                job: Some(Job {
+                    target,
+                    work: Work::Craft(Order {
+                        recipe: idx,
+                        materials,
+                        current: 1,
+                        total,
+                    }),
+                }),
+                ..Plan::default()
+            },
+        );
     }
 
     pub(super) fn workshop(&mut self, conn: u64, job: Job) {
         let Job { target, work } = job;
         let (item, count, skill, label) = match work {
-            Work::Craft(i) => {
-                let r = &CATALOG.recipes[i];
+            Work::Craft(order) => {
+                let r = &CATALOG.recipes[order.recipe];
                 if r.station != "field"
-                    && (self.players[&conn].position().distance(target) != 1
-                        || !self
-                            .stations()
-                            .any(|(tile, kind)| tile == target && r.accepts(kind)))
+                    && !self.station_in_reach(self.players[&conn].position(), target, r)
                 {
                     self.plan(conn, Plan::default());
                     return self.line(conn, "error", "That station is no longer available.");
                 }
-                if !self.enough(conn, r) {
+                if order.next_mix(&self.players[&conn].character.inventory) != Some(order.materials)
+                {
                     self.plan(conn, Plan::default());
-                    return;
+                    return self.line(
+                        conn,
+                        "error",
+                        "Crafting stopped. The selected materials changed.",
+                    );
                 }
-                (
-                    r.output.as_str(),
-                    r.count,
-                    r.skill.as_str(),
-                    name(&r.output),
-                )
+                let label = match r.output.as_str() {
+                    "hardened_leather" => "Hardening",
+                    "leather" => "Tanning",
+                    id if armor(id).is_some() => "Sewing",
+                    "straps" => "Cutting",
+                    _ => name(&r.output),
+                };
+                (r.output.as_str(), r.count, r.skill.as_str(), label)
             }
             Work::Shear(_) => {
                 if self.players[&conn].position().distance(target) != 1 {
@@ -591,6 +820,10 @@ impl World {
                 label,
                 start: self.now,
                 end,
+                batch: match work {
+                    Work::Craft(order) => Some([order.current, order.total]),
+                    _ => None,
+                },
             });
             p.needs_state = true;
             if p.position() != target {
@@ -599,9 +832,27 @@ impl World {
             }
             return;
         }
-        if let Work::Craft(i) = work {
-            for (input, &qty) in &CATALOG.recipes[i].inputs {
-                p.character.inventory.remove(input, qty);
+        let mut output = None;
+        if let Work::Craft(order) = work {
+            for (input, &qty) in &CATALOG.recipes[order.recipe].inputs {
+                if items::graded(input) {
+                    for (key, n) in order.materials.quantities(input) {
+                        assert!(p.character.inventory.remove(&key, n));
+                    }
+                    output = match item {
+                        "leather" | "hardened_leather" => Some(
+                            order.materials.0[0]
+                                .unwrap()
+                                .tan(p.character.skill(skill), item == "hardened_leather"),
+                        ),
+                        id if armor(id).is_some() => {
+                            order.materials.finish(p.character.skill(skill))
+                        }
+                        _ => None,
+                    };
+                } else {
+                    assert!(p.character.inventory.remove(input, qty));
+                }
             }
         } else if let Work::Shear(i) = work {
             self.residents[i].fleece_at = self.now + 30_000 / TICK_MS;
@@ -614,17 +865,44 @@ impl World {
                 .push_back((self.now + 30_000 / TICK_MS, target));
         }
         let c = &mut p.character;
-        c.inventory.add(item, count);
+        c.inventory.produce(item, count, output);
         c.train(skill);
         p.needs_state = true;
         let rank = f32::from(c.skill(skill)) / 10.;
         p.save = true;
+        let mut produced = count;
+        if let Work::Craft(mut order) = work {
+            if order.current < order.total {
+                let Some(mix) = order.next_mix(&c.inventory) else {
+                    self.plan(conn, Plan::default());
+                    return self.line(
+                        conn,
+                        "system",
+                        "Crafting stopped. Not enough materials for the next piece.",
+                    );
+                };
+                order.materials = mix;
+                order.current += 1;
+                p.plan.job = Some(Job {
+                    target,
+                    work: Work::Craft(order),
+                });
+                p.plan.activity = Some(Activity {
+                    label,
+                    start: self.now,
+                    end: self.now + c.work_ticks(skill),
+                    batch: Some([order.current, order.total]),
+                });
+                return;
+            }
+            produced *= order.total;
+        }
         self.plan(conn, Plan::default());
         self.line(
             conn,
             "system",
             format!(
-                "{} × {count} added to your backpack. {skill} {rank:.1}",
+                "{} × {produced} added to your backpack. {skill} {rank:.1}",
                 name(item)
             ),
         );
@@ -639,22 +917,44 @@ impl World {
                 "Select a campfire kit in your backpack or type /place x z.",
             );
         }
-        if item == "axes" {
-            return self.equip(conn, !p.character.axe);
-        }
+        let key = item;
+        let item = base(key);
         let c = &p.character;
+        let slot = items::slot(item);
+        if slot.is_none() && key != item {
+            return self.line(conn, "error", "Invalid item.");
+        }
         let garment = CATALOG.items.get(item).and_then(|entry| entry.garment);
-        let weapon = Weapon::from_item(item);
         let stowing = match (item, garment) {
             (_, Some((slot, color))) => c.gear.clothes.wearing(slot, color),
-            ("armor", _) => c.gear.armor,
-            ("shield", _) => c.gear.shield,
-            _ if weapon.is_some() => c.gear.weapon == weapon,
+            _ if slot.is_some() => c
+                .gear
+                .pieces()
+                .any(|(_, l)| l.as_ref().is_some_and(|l| l.key == key || l.item() == key)),
             ("bandage" | "bread" | "cooked", _) => false,
             _ => return self.line(conn, "error", "Use this material in a recipe."),
         };
-        if !stowing && c.inventory.count(item) == 0 {
+        if !stowing
+            && (c.inventory.count(item) == 0
+                || slot.is_some() && c.inventory.selected(key).is_none())
+        {
             return self.line(conn, "error", "You do not have that item.");
+        }
+        if !stowing && let Some(info) = armor(item) {
+            let prev = c.gear.armor[items::region(&info.slot)]
+                .as_ref()
+                .map_or(0, |lot| armor(lot.item()).unwrap().strength);
+            let required = c.gear.strength() - prev + info.strength;
+            if required > c.stats.str {
+                return self.line(
+                    conn,
+                    "error",
+                    format!(
+                        "Requires {required} total Strength. You have {}.",
+                        c.stats.str
+                    ),
+                );
+            }
         }
         let (health, energy) = match item {
             "bandage" => (40, 0),
@@ -675,8 +975,22 @@ impl World {
         }
         let p = self.players.get_mut(&conn).unwrap();
         let c = &mut p.character;
+        let replacement = if stowing {
+            None
+        } else {
+            c.inventory.take(key, 1)
+        };
         if !stowing {
-            c.inventory.remove(item, 1);
+            if slot == Some("feet")
+                && let Some(dye) = c.gear.clothes.boots.take()
+            {
+                c.inventory.add(&format!("boots:{dye}"), 1);
+            }
+            if matches!(garment, Some(("boots", _)))
+                && let Some(piece) = c.gear.slot_mut("feet").take()
+            {
+                c.inventory.put(piece);
+            }
         }
         match (item, garment) {
             (_, Some((slot, color))) => {
@@ -688,20 +1002,10 @@ impl World {
                     *worn = Some(color);
                 }
             }
-            _ if weapon.is_some() => {
-                c.stow();
-                if !stowing {
-                    c.gear.weapon = weapon;
-                }
-            }
-            ("armor" | "shield", _) => {
-                if stowing {
-                    c.inventory.add(item, 1);
-                }
-                if item == "armor" {
-                    c.gear.armor = !stowing
-                } else {
-                    c.gear.shield = !stowing
+            _ if slot.is_some() => {
+                let worn = c.gear.slot_mut(slot.unwrap());
+                if let Some(previous) = std::mem::replace(worn, replacement) {
+                    c.inventory.put(previous);
                 }
             }
             _ => {
@@ -723,6 +1027,17 @@ impl World {
         } else {
             "Equipped"
         };
+        if item == "axes" {
+            return self.line(
+                conn,
+                "system",
+                if stowing {
+                    "You put the axe in your backpack."
+                } else {
+                    "Axe equipped."
+                },
+            );
+        }
         self.line(conn, "system", format!("{verb} {}.", name(item)));
     }
 
@@ -741,13 +1056,13 @@ impl World {
         let giver = sender.display.clone();
         let receiver = recipient.display.clone();
         let sender = self.players.get_mut(&conn).unwrap();
-        if !sender.character.inventory.remove(item, count) {
+        let Some(lot) = sender.character.inventory.take(item, count) else {
             return self.line(conn, "error", "Check your backpack and quantity.");
-        }
+        };
         sender.save = true;
         sender.needs_state = true;
         let target = self.players.get_mut(&id).unwrap();
-        target.character.inventory.add(item, count);
+        target.character.inventory.put(lot);
         target.save = true;
         target.needs_state = true;
         self.line(
@@ -778,15 +1093,16 @@ impl World {
                 "Stand on an empty outdoor tile to drop items.",
             );
         }
-        if !p.character.inventory.remove(item, count) {
+        let Some(lot) = p.character.inventory.take(item, count) else {
             return self.line(conn, "error", "Check your backpack and quantity.");
-        }
+        };
         p.save = true;
         p.needs_state = true;
         self.ground.drops.push(Pile {
             tile,
-            item: item.into(),
+            item: base(item).into(),
             count,
+            lot,
             expires: self.now + 900_000 / TICK_MS,
         });
         self.ground.changed.push(tile);
@@ -814,7 +1130,7 @@ impl World {
         };
         let pile = self.ground.drops.swap_remove(i);
         let p = self.players.get_mut(&conn).unwrap();
-        p.character.inventory.add(&pile.item, pile.count);
+        p.character.inventory.put(pile.lot);
         p.save = true;
         p.needs_state = true;
         self.ground.changed.push(tile);
@@ -837,16 +1153,17 @@ impl World {
         let c = &mut p.character;
         let death = c.tile;
         c.stow();
-        if c.gear.armor {
-            c.inventory.add("armor", 1)
-        }
-        if c.gear.shield {
-            c.inventory.add("shield", 1)
+        for piece in std::mem::take(&mut c.gear.armor)
+            .into_iter()
+            .chain([c.gear.shield.take()])
+            .flatten()
+        {
+            c.inventory.put(piece);
         }
         for item in c.gear.clothes.items() {
             c.inventory.add(&item, 1);
         }
-        c.gear = Gear::default();
+        *c.gear = Default::default();
         if c.inventory != Inventory::default() {
             let grave = c.grave.get_or_insert_with(|| {
                 Box::new(Grave {

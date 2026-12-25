@@ -4,7 +4,7 @@ use serde_json::json;
 pub struct Edit {
     pub actor: i64,
     pub target: i64,
-    pub field: String,
+    pub action: String,
     pub previous: String,
     pub value: String,
 }
@@ -31,7 +31,7 @@ impl Character {
             return None;
         }
         let stat = match field {
-            "Strength" => &mut self.stats.str,
+            "Strength" if value >= f64::from(self.gear.strength()) => &mut self.stats.str,
             "Intelligence" => &mut self.stats.int,
             "Dexterity" => &mut self.stats.dex,
             _ => return None,
@@ -66,7 +66,42 @@ impl World {
         self.send(conn, json!({"type":"targets","targets":targets}));
     }
 
+    pub(super) fn gm_add_coins(&mut self, conn: u64, target: i64, amount: u32) {
+        self.gm_edit(conn, target, "Coins", |c| {
+            if amount == 0 {
+                return Err("Enter a positive whole number of coins.");
+            }
+            let previous = c.coins;
+            c.coins = previous
+                .checked_add(amount)
+                .ok_or("That purse cannot hold that many coins.")?;
+            let unit = if amount == 1 { "coin" } else { "coins" };
+            Ok((
+                "Add coins".into(),
+                previous.to_string(),
+                c.coins.to_string(),
+                format!("added {amount} {unit} to your purse. Balance {}.", c.coins),
+            ))
+        });
+    }
+
     pub(super) fn gm_set(&mut self, conn: u64, target: i64, field: &str, value: f64) {
+        self.gm_edit(conn, target, field, |c| {
+            let (previous, value) = c
+                .set_field(field, value)
+                .ok_or("Choose a valid stat or skill and value.")?;
+            let message = format!("changed your {field} from {previous} to {value}.");
+            Ok((format!("Set {field}"), previous, value, message))
+        });
+    }
+
+    fn gm_edit(
+        &mut self,
+        conn: u64,
+        target: i64,
+        field: &str,
+        apply: impl FnOnce(&mut Character) -> Result<(String, String, String, String), &'static str>,
+    ) {
         let gm = &self.players[&conn];
         if !gm.character.gm {
             return self.line(conn, "error", "GM character required.");
@@ -80,17 +115,14 @@ impl World {
         else {
             return self.line(conn, "error", "That character is offline.");
         };
-        let Some((previous, value)) = player.character.set_field(field, value) else {
-            return self.line(conn, "error", "Choose a valid stat or skill and value.");
+        let (action, previous, value, message) = match apply(&mut player.character) {
+            Ok(edit) => edit,
+            Err(reason) => return self.line(conn, "error", reason),
         };
         player.save = true;
         player.needs_state = true;
         let player_name = player.display.clone();
-        self.line(
-            recipient,
-            "system",
-            format!("{name} changed your {field} from {previous} to {value}."),
-        );
+        self.line(recipient, "system", format!("{name} {message}"));
         if recipient != conn {
             self.line(
                 conn,
@@ -101,7 +133,7 @@ impl World {
         self.edits.push(Edit {
             actor,
             target,
-            field: field.into(),
+            action,
             previous,
             value,
         });

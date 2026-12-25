@@ -82,7 +82,7 @@ def reduce_state(state, frame):
     updates = {"added", "removed", "moves", "hands", "effects", "slain"}
     assert set(frame.get("slain", [])) <= set(frame.get("removed", [])), frame
     values = {
-        "goal", "next_step", "inventory", "corpses",
+        "goal", "next_step", "inventory", "lots", "worn", "corpses",
         "stats", "skills", "vitals", "stamina", "max_stamina", "coins", "grave", "activity", "hunting",
     }
     assert fields and fields <= updates | values | TILE_FIELDS, frame

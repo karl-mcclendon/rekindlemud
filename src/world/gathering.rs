@@ -125,18 +125,14 @@ impl Character {
 }
 
 impl World {
-    pub(super) fn shear(&mut self, conn: u64, id: Option<&str>) {
+    pub(super) fn shear(&mut self, conn: u64, id: &str) {
         let p = &self.players[&conn];
-        let target = self
-            .residents
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| r.alive() && self.grid.spawns[r.group].kind == Species::Sheep)
-            .filter(|(_, r)| match id {
-                Some(id) => r.id == id && p.sees(&self.grid, r.tile),
-                None => r.fleece_at <= self.now && !r.combat.active(self.now),
-            })
-            .min_by_key(|(_, r)| p.position().on(0).distance(r.tile));
+        let target = self.residents.iter().enumerate().find(|(_, r)| {
+            r.id == id
+                && r.alive()
+                && self.grid.spawns[r.group].kind == Species::Sheep
+                && p.sees(&self.grid, r.tile)
+        });
         let Some((i, sheep)) = target else {
             return self.line(conn, "error", "No sheep available to shear.");
         };
@@ -156,7 +152,10 @@ impl World {
     pub(super) fn unavailable(&self, conn: u64, work: Work, target: Tile) -> Option<&'static str> {
         let c = &self.players[&conn].character;
         match work {
-            Work::Shear(_) if c.gear.weapon != Some(Weapon::Shears) => {
+            Work::Station if self.station_at(target).is_none() => {
+                Some("There is no crafting station there.")
+            }
+            Work::Shear(_) if c.gear.weapon_kind() != Some(Weapon::Shears) => {
                 Some("Equip sheep shears to shear a sheep.")
             }
             Work::Shear(i) if !self.residents[i].alive() => Some("That sheep is dead."),
@@ -166,14 +165,14 @@ impl World {
             Work::Shear(i) if self.residents[i].combat.active(self.now) => {
                 Some("That sheep is fleeing.")
             }
-            Work::Chop if !c.axe => Some("Equip an axe to chop wood."),
+            Work::Chop if !c.axe() => Some("Equip an axe to chop wood."),
             Work::Chop if !self.grid.trees.contains(&target) => {
                 Some("There is no standing tree there.")
             }
             Work::Chop if self.ground.stumps.contains(&target) => {
                 Some("That tree has already been felled.")
             }
-            Work::Mine if c.gear.weapon != Some(Weapon::Pickaxe) => {
+            Work::Mine if c.gear.weapon_kind() != Some(Weapon::Pickaxe) => {
                 Some("Equip a pickaxe to mine a mountain.")
             }
             Work::Mine if matches!(self.ground.resources.ore.get(&target), Some(Seam::EmptyUntil(t)) if *t > self.now) => {
@@ -192,7 +191,8 @@ impl World {
                 if body.killer != c.id && self.now < body.public_at {
                     return Some("Only the hunter can skin this animal for now.");
                 }
-                if !c.axe && !matches!(c.gear.weapon, Some(Weapon::Knife | Weapon::Sword)) {
+                if !c.axe() && !matches!(c.gear.weapon_kind(), Some(Weapon::Knife | Weapon::Sword))
+                {
                     return Some("Equip a blade to skin the animal.");
                 }
                 None
@@ -210,6 +210,7 @@ impl World {
         self.plan(conn, Plan::default());
         let p = self.players.get_mut(&conn).unwrap();
         let c = &mut p.character;
+        let skinning = c.skill("Skinning");
         let Some((amount, gain)) = c.gather_roll(work, &mut draw) else {
             let message = match work {
                 Work::Mine => "You fail to extract any usable ore.",
@@ -274,7 +275,14 @@ impl World {
                         format!("You recover 2 wool and {meat} raw meat.")
                     }
                 } else {
-                    c.inventory.add("hide", amount);
+                    use super::{Lot, Material, items::Species as Hide};
+                    let (kind, min) = if body.kind == Species::Bear {
+                        (Hide::Bear, 30)
+                    } else {
+                        (Hide::Deer, 20)
+                    };
+                    let hide = Material::skin(kind, min + draw(21), skinning);
+                    c.inventory.put(Lot::stack("hide", amount, Some(hide)));
                     format!(
                         "You recover {amount} hide{} and {meat} raw meat.",
                         if amount == 1 { "" } else { "s" }

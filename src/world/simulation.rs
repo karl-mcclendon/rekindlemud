@@ -77,7 +77,11 @@ impl World {
             hunting,
             trees,
             approach,
-            market: self.residents.iter().find(|r| r.trader).map(|r| r.tile),
+            market: self
+                .residents
+                .iter()
+                .find(|r| r.shop == Some(super::market::Shop::General))
+                .map(|r| r.tile),
         }
     }
 

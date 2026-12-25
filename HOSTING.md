@@ -91,3 +91,67 @@ target/release/rekindlemud
 Restore clears sessions. Verify account roles and character progress before
 reopening public access. Update the service environment to use the restored
 directory. Keep the previous save until the restore passes verification.
+
+### Manual leather armor save upgrade
+
+Stop the server and work on a restored snapshot in a new directory.
+Keep the original save and matching release for rollback. The game
+does not convert vests on startup. Run these commands from the source
+root on the restored copy.
+
+```sh
+export REKINDLEMUD_DATA="$PWD/saves/restored"
+sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" 'PRAGMA user_version'
+```
+
+For version 1, prepare the existing durability data on the copy first.
+Version 1 has no material or wear history. Its vests start as intact
+deer leather with 35 durability.
+
+```sh
+sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" <<'SQL'
+BEGIN IMMEDIATE;
+.read migrations/002_durability.sql
+PRAGMA user_version=2;
+COMMIT;
+SQL
+```
+
+For version 2, run the following in one session. The temporary table
+holds equipped vests while the equipment slots change. Leather bundles
+split by treatment in both inventory and graves. Cuirasses retain their
+material, item identifier suffix and current and maximum durability.
+
+```sh
+sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" <<'SQL'
+PRAGMA foreign_keys=ON;
+BEGIN IMMEDIATE;
+.read tools/leather-save.sql
+.read migrations/003_equipment.sql
+INSERT INTO equipment SELECT * FROM previous_vests;
+DROP TABLE previous_vests;
+PRAGMA user_version=3;
+COMMIT;
+SQL
+```
+
+For version 3, including saves just converted above, assign
+[Flawless quality](docs/craftsmanship.md) (100%) to unscored hides,
+leather and armor. This preserves base protection, wear, quantities
+and equipment IDs. The script leaves existing scores unchanged.
+The server does not assign missing scores at startup.
+
+```sh
+sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" <<'SQL'
+BEGIN IMMEDIATE;
+.read tools/craftsmanship-save.sql
+COMMIT;
+SQL
+target/release/rekindlemud --migrate-save
+```
+
+At version 3 the final command validates all characters and the database.
+Compare counts per character and location against the snapshot, including
+both leather treatments and all worn, packed and buried cuirasses.
+On any error, keep the original save offline and retry on a fresh copy.
+Switch the server to the verified directory only after these checks pass.

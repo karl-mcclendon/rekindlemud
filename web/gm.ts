@@ -53,15 +53,25 @@ export function gmPalette(send: (action: Action) => void, state: () => State | u
     input.ariaExpanded = 'false'
     list.replaceChildren()
     const line = input.value.trimStart()
-    const command = /^set (skill|stat) +/i.exec(line)
-    if (!command) return suggest('', line, ['set skill', 'set stat'])
+    const command = /^(set skill|set stat|add coins) +/i.exec(line)
+    if (!command) return suggest('', line, ['set skill', 'set stat', 'add coins'])
     const rest = line.slice(command[0].length)
     const people = online.map(t => ({ id: t.id, label: 'p' + t.id === current.me ? 'self' : '"' + t.name + '"' }))
     const who = people.find(p => rest.toLowerCase().startsWith(p.label.toLowerCase() + ' '))
     if (!who) return suggest(command[0], rest, people.map(p => p.label).sort((a,b) => Number(b === 'self') - Number(a === 'self') || a.localeCompare(b)))
-    const skill = command[1].toLowerCase() === 'skill'
-    const fields = skill ? Object.keys(current.skills) : stats
     const tail = rest.slice(who.label.length).trimStart()
+    if (command[1].toLowerCase() === 'add coins') {
+      const raw = tail.trim()
+      const amount = Number(raw)
+      hint.textContent = 'Coins to add · positive whole number'
+      if (!/^\d{1,10}$/.test(raw) || amount < 1 || amount > 4294967295) return
+      action = { type: 'addcoins', target: who.id, amount }
+      apply.disabled = false
+      hint.textContent = 'Enter to add  ·  ' + who.label + '  ·  +' + amount + (amount === 1 ? ' coin' : ' coins')
+      return
+    }
+    const skill = command[1].toLowerCase() === 'set skill'
+    const fields = skill ? Object.keys(current.skills) : stats
     const field = fields.find(f => tail.toLowerCase().startsWith(f.toLowerCase() + ' '))
     if (!field) return suggest(command[0] + who.label + ' ', tail, fields)
     const raw = tail.slice(field.length).trim()

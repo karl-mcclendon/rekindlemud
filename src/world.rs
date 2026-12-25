@@ -7,6 +7,8 @@ mod gm;
 mod grid;
 pub use gm::Edit;
 mod harvest;
+pub(crate) mod items;
+pub use items::{Equipment, Lot, Material};
 mod market;
 mod population;
 mod snapshot;
@@ -123,8 +125,7 @@ pub struct Character {
     pub tenths: BTreeMap<String, u16>,
     pub practice: gathering::Practice,
     pub inventory: Inventory,
-    pub axe: bool,
-    pub gear: Gear,
+    pub gear: Box<Equipment>,
     pub coins: u32,
     pub hp: u16,
     pub stamina: u16,
@@ -148,11 +149,10 @@ impl Character {
             tenths: BTreeMap::new(),
             practice: gathering::Practice::default(),
             inventory: Inventory::starter(),
-            axe: false,
-            gear: Gear {
+            gear: Box::new(Equipment {
                 clothes: look.into(),
-                ..Gear::default()
-            },
+                ..Equipment::default()
+            }),
             coins: 0,
             hp: 100,
             stamina: 100,
@@ -164,8 +164,8 @@ impl Character {
         let mut summary = json!(self.look);
         summary["id"] = self.id.into();
         summary["name"] = self.name.clone().into();
-        summary["axe"] = self.axe.into();
-        summary["gear"] = json!(self.gear);
+        summary["axe"] = self.axe().into();
+        summary["gear"] = json!(self.gear.appearance());
         summary
     }
 
@@ -191,8 +191,17 @@ pub enum Input {
         buy: bool,
         count: u32,
     },
+    Station {
+        x: i16,
+        z: i16,
+        run: bool,
+    },
     Craft {
         item: String,
+        #[serde(default)]
+        materials: BTreeMap<String, u32>,
+        #[serde(default)]
+        all: bool,
         at: Option<Tile>,
     },
     Place {
@@ -209,9 +218,6 @@ pub enum Input {
     },
     Skin {
         id: u64,
-    },
-    Source {
-        item: String,
     },
     Use {
         item: String,
@@ -276,6 +282,10 @@ pub enum Input {
         run: bool,
     },
     Targets,
+    AddCoins {
+        target: i64,
+        amount: u32,
+    },
     Set {
         target: i64,
         field: String,
@@ -586,6 +596,7 @@ impl World {
         };
         match input {
             Input::Chop { x, z, .. }
+            | Input::Station { x, z, .. }
             | Input::Gather { x, z }
             | Input::Take { x, z }
             | Input::Pickup { x, z, .. }
@@ -604,12 +615,19 @@ impl World {
                 buy,
                 count,
             } => self.trade(conn, &id, &item, buy, count),
-            Input::Craft { item, at } => self.craft(conn, &item, at),
+            Input::Station { x, z, run } => {
+                self.request_job(conn, Tile::new(x, z), Work::Station, run)
+            }
+            Input::Craft {
+                item,
+                at,
+                materials,
+                all,
+            } => self.craft_selected(conn, &item, at, materials, all),
             Input::Place { item, x, z } => self.place(conn, &item, Tile::new(x, z)),
             Input::Gather { x, z } => self.gather(conn, Tile::new(x, z)),
-            Input::Shear { id } => self.shear(conn, Some(&id)),
+            Input::Shear { id } => self.shear(conn, &id),
             Input::Skin { id } => self.skin(conn, id),
-            Input::Source { item } => self.source(conn, &item),
             Input::Use { item } => self.use_item(conn, &item),
             Input::Give { to, item, count } => self.give(conn, &to, &item, count),
             Input::Drop { item, count } => self.drop_item(conn, &item, count),
@@ -632,6 +650,7 @@ impl World {
                 }
             }
             Input::Targets => self.gm_targets(conn),
+            Input::AddCoins { target, amount } => self.gm_add_coins(conn, target, amount),
             Input::Teleport { x, z } => self.gm_teleport(conn, Tile::new(x, z)),
             Input::Set {
                 target,
@@ -853,9 +872,9 @@ impl World {
             dz: p.facing.z,
             running: p.running && self.now < p.step_at,
             step_ms: p.step_at.saturating_sub(self.now) * TICK_MS,
-            axe: p.character.axe,
+            axe: p.character.axe(),
             swing: p.plan.swing,
-            gear: p.character.gear,
+            gear: p.character.gear.appearance(),
             vitals: None,
             strike: p.combat.strike,
         });

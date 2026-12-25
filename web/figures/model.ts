@@ -32,7 +32,10 @@ function makeLeg(hips: Joint, side: number) {
 
 type Leg = ReturnType<typeof makeLeg>
 
-function legwear({ leg, knee, foot, side }: Leg, skin: number, tapered: boolean, tucked: boolean, pants?: number, boots?: number) {
+function legwear(
+  { leg, knee, foot, side }: Leg, skin: number, tapered: boolean, tucked: boolean,
+  pants?: number, boots?: number, armor?: Set<string>,
+) {
   const x = side * 0.124
   const cloth = pants ?? skin
   const thigh = tapered ? 0.136 : 0.112
@@ -56,6 +59,7 @@ function legwear({ leg, knee, foot, side }: Leg, skin: number, tapered: boolean,
     [0.456, 0.078, 0.079],
     [0.54, 0.092, 0.097],
   ])
+  if (armor?.has('boots')) return
   if (boots === undefined) {
     knee.loft(cloth, x, [
       [0.08, 0.052, 0.059],
@@ -74,20 +78,24 @@ function legwear({ leg, knee, foot, side }: Leg, skin: number, tapered: boolean,
     return
   }
   const band = shade(boots, 1.37)
-  const top = tapered ? 0.387 : 0.447
-  knee.loft(boots, x, [
-    [0.085, 0.083, 0.083],
-    [0.304, 0.101, 0.113, -0.015],
-    [top - 0.022, 0.092, 0.099],
-  ])
-  knee.loft(band, x, [
-    [top - 0.082, 0.108, 0.113, -0.009],
-    [top - 0.006, 0.119, 0.122],
-  ])
-  knee.loft(shade(boots, 1.95), x, [
-    [top - 0.023, 0.119, 0.122],
-    [top, 0.121, 0.122],
-  ])
+  if (armor?.has('greaves')) {
+    knee.loft(boots, x, [[0.085, 0.083, 0.083], [0.31, 0.085, 0.092, -0.012]])
+  } else {
+    const top = tapered ? 0.387 : 0.447
+    knee.loft(boots, x, [
+      [0.085, 0.083, 0.083],
+      [0.304, 0.101, 0.113, -0.015],
+      [top - 0.022, 0.092, 0.099],
+    ])
+    knee.loft(band, x, [
+      [top - 0.082, 0.108, 0.113, -0.009],
+      [top - 0.006, 0.119, 0.122],
+    ])
+    knee.loft(shade(boots, 1.95), x, [
+      [top - 0.023, 0.119, 0.122],
+      [top, 0.121, 0.122],
+    ])
+  }
   knee.loft(band, x, [
     [0.148, 0.095, 0.092],
     [0.203, 0.096, 0.105, -0.009],
@@ -321,7 +329,7 @@ function strap(chest: Joint, profile: Profile, tapered: boolean) {
 
 function torso(
   hips: Joint, chest: Joint, legs: Leg[], cloth: number | undefined, pants: number | undefined,
-  dye: number, role: string | null, tapered: boolean,
+  dye: number, role: string | null, tapered: boolean, cuirass: boolean,
 ) {
   const formal = role === 'Tutor' || role === 'Keeper'
   const robe = role === 'Scribe' || role === 'Weaver' || formal
@@ -356,7 +364,7 @@ function torso(
   chest.loft(cloth ?? linen, 0, profile, 12)
   if (cloth !== undefined) {
     tunic(hips, legs, cloth, role ? dye : shade(cloth, 0.79), robe, tapered)
-    if (!role) {
+    if (!role && !cuirass) {
       chest.polygon(linen, [[-0.087, 1.46, 0.119], [0, 1.352, 0.191], [0.087, 1.46, 0.119]])
       for (const side of [-1, 1]) {
         chest.polygon(shade(cloth, 0.63), [[0.092 * side, 1.459, 0.121], [0, 1.345, 0.193], [0.134 * side, 1.387, 0.151]])
@@ -372,7 +380,7 @@ function torso(
     for (const side of [-1, 1]) {
       chest.box(stole, side * 0.094, 1.153, 0.186, 0.084, 0.341, 0.023, -0.18 * side, 0.098)
     }
-  } else if (cloth !== undefined) {
+  } else if (cloth !== undefined && !cuirass) {
     strap(chest, profile, tapered)
   }
   if (pants === undefined) return
@@ -404,7 +412,15 @@ function torso(
   }
 }
 
-function mantle(chest: Joint, dye: number, role: string | null, tapered: boolean) {
+function mantle(chest: Joint, dye: number, role: string | null, tapered: boolean, gorget: boolean) {
+  if (gorget) {
+    chest.loft(dye, 0, [
+      [1.396, tapered ? .278 : .331, .135, -.065],
+      [1.46, tapered ? .255 : .303, .138, -.051],
+      [1.519, .165, .138, -.035],
+    ], 10)
+    return
+  }
   if (role === 'Porter' || role === 'Weaver') {
     chest.loft(shade(dye, 0.66), 0, [
       [1.436, 0.198, 0.137],
@@ -461,7 +477,7 @@ export function makeModel(look: Appearance, role: string | null, floor?: Height)
   const legs = [-1, 1].map(side => makeLeg(hips, side))
   const cloth = !role || role === 'Gatewarden' || role === 'Tutor' ? makeCape(chest) : null
   const arms = [-1, 1].map(side => makeArm(chest, side, skin, role, tapered))
-  const gear = role ? null : makeGear(hips, chest, head, arms, legs)
+  const gear = role ? null : makeGear(hips, chest, head, arms, legs, tapered)
   const fixed = gear ? rig.geometry() : undefined
   let worn = starting
   function dress(clothes: Clothes) {
@@ -469,12 +485,12 @@ export function makeModel(look: Appearance, role: string | null, floor?: Height)
     const pants = role ? 0x433e3b : color(clothes, 'pants')
     const footwear = role ? boots : color(clothes, 'boots')
     const cloak = role ? dye : color(clothes, 'cloak')
-    if (!role) headwear(cloak)
-    for (const leg of legs) legwear(leg, skin, tapered, shirt !== undefined, pants, footwear)
+    if (gear && !gear.armor.has('helm')) headwear(cloak)
+    for (const leg of legs) legwear(leg, skin, tapered, shirt !== undefined, pants, footwear, gear?.armor)
     for (const arm of arms) sleeve(arm, skin, role ? dye : shirt, role, tapered)
-    torso(hips, chest, legs, shirt, pants, dye, role, tapered)
+    torso(hips, chest, legs, shirt, pants, dye, role, tapered, !!gear?.armor.has('cuirass'))
     if (cloak !== undefined) {
-      mantle(chest, cloak, role, tapered)
+      mantle(chest, cloak, role, tapered, !!gear?.armor.has('gorget'))
       if (cloth) capePanels(cloth, cloak, !role, tapered)
     }
   }
@@ -496,11 +512,10 @@ export function makeModel(look: Appearance, role: string | null, floor?: Height)
     if (!gear.set(ids, changed)) return false
     if (model.geometry !== original) model.geometry.dispose()
     if (changed) worn = garments.every(item => clothes[item] === starting[item]) ? starting : { ...clothes }
-    if (worn === starting) model.geometry = rig.positions.length ? rig.geometry(original) : original
-    else {
-      dress(worn)
-      model.geometry = rig.geometry(fixed)
-    }
+    const base = worn === starting && !gear.armor.size ? original : fixed
+    if (base !== original) dress(worn)
+    gear.draw()
+    model.geometry = rig.positions.length ? rig.geometry(base) : original
     model.boundingSphere!.radius = ids.includes('spear') ? 2.32 : ids.includes('axe') || ids.includes('pickaxe') || ids.includes('sword') || ids.includes('knife') || ids.includes('shears') ? 1.86 : radius
     if (model.boundingBox) model.computeBoundingBox()
     return true

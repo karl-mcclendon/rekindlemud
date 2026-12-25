@@ -205,12 +205,12 @@ fn a_kit_must_be_placed_and_the_fire_can_be_shared_and_reused() {
 #[test]
 fn roasting_uses_the_chosen_heat_source_and_consumes_only_meat() {
     for (kind, tile, start) in [
-        ("hearth", (8, 7), (4, 4)),
-        ("oven", (8, 7), (4, 4)),
-        ("forge", (10, 12), (2, 4)),
-        ("forge", (4, 7), (8, 7)),
-        ("lodge", (8, 3), (8, 7)),
-        ("bakery", (4, 7), (8, 7)),
+        ("hearth", (8, 7), (8, 8)),
+        ("oven", (8, 7), (8, 8)),
+        ("forge", (10, 12), (10, 13)),
+        ("forge", (4, 7), (5, 7)),
+        ("lodge", (8, 3), (8, 4)),
+        ("bakery", (4, 7), (5, 7)),
     ] {
         let mut file = map();
         file["terrain"] = json!(vec!["g".repeat(16); 16]);
@@ -293,8 +293,16 @@ fn a_new_arrival_can_reap_wheat_and_buy_a_spare_axe_in_the_valley() {
     let mut world = World::load(std::path::Path::new("data/world.json")).unwrap();
     assert!(world.ground.axes.is_empty());
     world.join(1, character(1));
-    for harvest in 1..=8 {
-        world.source(1, "wheat");
+    let wheat: Vec<_> = world
+        .grid
+        .sites
+        .iter()
+        .filter_map(|(&tile, &kind)| (kind == "wheat").then_some(tile))
+        .take(8)
+        .collect();
+    assert_eq!(wheat.len(), 8);
+    for (i, tile) in wheat.into_iter().enumerate() {
+        world.gather(1, tile);
         for _ in 0..2048 {
             if world.players[&1].plan.job.is_none() {
                 break;
@@ -303,10 +311,14 @@ fn a_new_arrival_can_reap_wheat_and_buy_a_spare_axe_in_the_valley() {
         }
         assert_eq!(
             world.players[&1].character.inventory.count("wheat"),
-            harvest * 2
+            (i as u32 + 1) * 2
         );
     }
-    let trader = world.residents.iter().position(|r| r.trader).unwrap();
+    let trader = world
+        .residents
+        .iter()
+        .position(|r| r.shop == Some(super::market::Shop::General))
+        .unwrap();
     let id = world.residents[trader].id.clone();
     world.approach(1, trader);
     for _ in 0..2048 {
@@ -420,9 +432,16 @@ fn removing_clothing_preserves_combat_gear_and_empty_slots_across_reload() {
             ..Look::default()
         },
     );
-    avatar.gear.weapon = Some(Weapon::Spear);
-    avatar.gear.armor = true;
-    avatar.gear.shield = true;
+    avatar.gear.weapon = Some(crate::world::Lot::piece("spear", None));
+    avatar.gear.armor[0] = Some(crate::world::Lot::piece(
+        "leather_cuirass",
+        Some(crate::world::Material::skin(
+            crate::world::items::Species::Deer,
+            35,
+            1000,
+        )),
+    ));
+    avatar.gear.shield = Some(crate::world::Lot::piece("shield", None));
     world.join(1, avatar);
     for item in ["shirt:0", "pants:0", "boots:0", "cloak:4"] {
         world.use_item(1, item);
@@ -431,8 +450,8 @@ fn removing_clothing_preserves_combat_gear_and_empty_slots_across_reload() {
     world.join(1, saved);
     let c = &world.players[&1].character;
     assert_eq!(
-        json!(c.gear),
-        json!({"armor":true, "shield":true, "weapon":"spear", "clothes":{}})
+        json!(c.gear.appearance()),
+        json!({"armor":{"torso":"leather_cuirass"}, "shield":true, "weapon":"spear", "clothes":{}})
     );
     assert_eq!(
         json!(c.inventory),
@@ -472,13 +491,16 @@ fn changing_shirts_swaps_the_exact_dye_and_updates_nearby_players() {
     world.use_item(1, "shirt:2");
     let changed = world.tick();
     assert!(has_line(&changed, 1, "Equipped Ochre shirt."));
-    assert_eq!(world.players[&2].character.inventory, Inventory::starter());
+    assert_eq!(
+        json!(world.players[&2].character.inventory),
+        json!(Inventory::starter())
+    );
     let c = &world.players[&1].character;
     assert_eq!(
         json!(c.inventory),
         json!({"axes":1, "knife":1, "logs":0, "shirt:0":1})
     );
-    assert_eq!(json!(c.gear)["clothes"]["shirt"], 2);
+    assert_eq!(json!(c.gear.appearance())["clothes"]["shirt"], 2);
     world.drop_item(1, "shirt:0", 1);
     world.input(2, Input::Take { x: 4, z: 4 });
     world.tick();
@@ -501,7 +523,7 @@ fn defeat_and_reload_keep_each_garment_in_the_grave_until_recovered() {
     let saved = world.leave(1).unwrap();
     world.join(1, saved);
     let c = &world.players[&1].character;
-    assert_eq!(json!(c.gear)["clothes"], json!({}));
+    assert_eq!(json!(c.gear.appearance())["clothes"], json!({}));
     assert_eq!(c.inventory, Inventory::default());
     world.reclaim(1);
     for item in ["shirt:3", "pants:4", "boots:5", "cloak:6"] {
@@ -510,7 +532,7 @@ fn defeat_and_reload_keep_each_garment_in_the_grave_until_recovered() {
     }
     let c = &world.players[&1].character;
     assert_eq!(c.gear.clothes, look.into());
-    assert_eq!(c.inventory, Inventory::starter());
+    assert_eq!(json!(c.inventory), json!(Inventory::starter()));
 }
 
 #[test]
@@ -574,7 +596,7 @@ fn editing_the_map_cannot_strand_a_grave() {
     let death = Tile::new(4, 9);
     let c = &mut original.players.get_mut(&1).unwrap().character;
     c.tile = death;
-    c.inventory.add("armor", 1);
+    assert!(c.inventory.restore("leather_cuirass", 1));
     original.defeat(1);
     let saved = original.leave(1).unwrap();
     for row in [None, Some(7_usize), Some(9)] {
@@ -598,7 +620,7 @@ fn editing_the_map_cannot_strand_a_grave() {
         }
         let c = &world.players[&1].character;
         assert!(c.grave.is_none());
-        assert_eq!(c.inventory.count("armor"), 1);
+        assert_eq!(c.inventory.count("leather_cuirass"), 1);
     }
 }
 
@@ -907,7 +929,7 @@ fn sixteen_travelers_share_one_map_and_start_untrained_on_distinct_tiles() {
     assert_eq!(first["coins"], 0);
     assert_eq!(first["corpses"], json!([]));
     assert_eq!(first.get("next_step"), Some(&Value::Null));
-    assert_eq!(first.as_object().unwrap().len(), 23);
+    assert_eq!(first.as_object().unwrap().len(), 25);
     assert!(world.tick().is_empty());
 }
 
@@ -1684,7 +1706,7 @@ fn action_goal_tracks_the_resource_from_approach_to_completion_only_for_its_owne
     file["objects"] = json!([{"kind":"tree","x":9,"z":4},{"kind":"wheat","x":9,"z":6}]);
     let mut world = World::new(parse(&file).unwrap());
     let mut cutter = character(1);
-    cutter.axe = true;
+    cutter.gear.weapon = Some(crate::world::Lot::piece("axes", None));
     cutter.tenths.insert("Lumberjacking".into(), 1000);
     world.join_at(1, cutter, Some((4, 4)));
     world.join_at(2, character(2), Some((3, 4)));
@@ -1939,7 +1961,7 @@ fn replacing_a_pile_updates_only_its_visible_contents_for_nearby_players() {
     world.join_at(2, character(2), Some((104, 10)));
     world.join_at(3, character(3), Some((103, 10)));
     let joined = world.tick();
-    let pile = |count| json!({"x":128,"z":10,"item":"logs","count":count});
+    let pile = |count| json!({"x":128,"z":10,"item":"logs","count":count,"lot":{"key":"logs","count":count}});
     assert_eq!(messages(&joined, 2)[0]["drops"], json!([pile(1)]));
     assert_eq!(messages(&joined, 3)[0]["drops"], json!([]));
 
@@ -2082,7 +2104,7 @@ fn six_workers_can_finish_orders_in_each_crafting_hall() {
     for (kind, orders) in [
         ("weavery", ["yarn", "yarn"]),
         ("joinery", ["boards", "boards"]),
-        ("tanyard", ["leather", "leather"]),
+        ("tanyard", ["leather", "straps"]),
         ("forge", ["ingot", "charcoal"]),
         ("bakery", ["bread", "flour"]),
     ] {
@@ -2095,14 +2117,14 @@ fn six_workers_can_finish_orders_in_each_crafting_hall() {
             let mut worker = character(id as i64);
             let item = orders[i / 3];
             for material in [
-                "wool", "logs", "hide", "bark", "ore", "charcoal", "wheat", "flour",
+                "wool", "logs", "hide", "bark", "leather", "ore", "charcoal", "wheat", "flour",
             ] {
                 if item != material {
-                    worker.inventory.add(material, 2);
+                    assert!(worker.inventory.restore(material, 2));
                 }
             }
             let bench = benches[i / 3];
-            world.join_at(id, worker, Some((bench.x + i as i16 % 3 - 1, 12)));
+            world.join_at(id, worker, Some((bench.x + i as i16 % 3 - 1, bench.z + 1)));
             world.craft(id, item, Some(bench));
         }
         for _ in 0..128 {
@@ -2769,7 +2791,7 @@ fn direct_chopping_requires_a_tree_inside_the_padded_camera_even_in_the_buffer()
     ]);
     let mut world = World::parse(file).unwrap();
     let mut player = character(1);
-    player.axe = true;
+    player.gear.weapon = Some(crate::world::Lot::piece("axes", None));
     world.join(1, player);
     world.tick();
     let chop = |x, z| Input::Chop { x, z, run: true };
@@ -2791,7 +2813,7 @@ fn mining_requires_a_wielded_pickaxe_through_the_last_blow() {
     let mut world = World::new(parse(&file).unwrap());
     let mut miner = character(1);
     miner.inventory.add("pickaxe", 1);
-    miner.axe = true;
+    miner.gear.weapon = Some(crate::world::Lot::piece("axes", None));
     world.join_at(1, miner, Some((4, 4)));
     world.tick();
     let face = Tile::new(7, 4);
@@ -2831,7 +2853,7 @@ fn miners_share_depletion_only_on_the_struck_tile_until_it_recovers() {
     world.ground.resources.ore.insert(face, Seam::Available(1));
     for (conn, position) in [(1, (4, 4)), (2, (5, 5))] {
         let mut miner = character(conn as i64);
-        miner.gear.weapon = Some(Weapon::Pickaxe);
+        miner.gear.weapon = Some(crate::world::Lot::piece("pickaxe", None));
         miner.tenths.insert("Mining".into(), 1000);
         world.join_at(conn, miner, Some(position));
         world.gather(conn, face);
@@ -2883,7 +2905,7 @@ fn shearing_tracks_the_selected_sheep_as_it_moves_during_the_approach() {
     )]);
     let mut world = World::new(parse(&file).unwrap());
     let mut player = character(1);
-    player.gear.weapon = Some(Weapon::Shears);
+    player.gear.weapon = Some(crate::world::Lot::piece("shears", None));
     world.join_at(1, player, Some((21, 4)));
     let start = world.residents[0].tile;
     world.input(1, Input::Shear { id: "n1".into() });
@@ -2901,82 +2923,105 @@ fn shearing_tracks_the_selected_sheep_as_it_moves_during_the_approach() {
 }
 
 #[test]
-fn recipe_actions_find_the_nearest_available_source_outside_the_view() {
-    for (item, kind, yield_count) in [
-        ("axes", "axe", 1),
-        ("logs", "tree", 1),
-        ("bark", "aspen", 1),
-        ("wheat", "wheat", 2),
-        ("wool", "sheep", 2),
-    ] {
-        let mut file = wide_map();
-        let positions = [128, 142, 132];
-        if item == "axes" {
-            file["axes"] = json!(positions.map(|x| Tile::new(x, 4)));
-        } else if item == "wool" {
-            file["spawns"] = json!(positions.map(|x| resident(
-                kind,
-                "Flock",
-                1,
-                rect(x, 4, 1, 1),
-                rect(x, 4, 1, 1)
-            )));
-        } else {
-            file["objects"] = json!(positions.map(|x| json!({"kind":kind,"x":x,"z":4})));
-        }
-        let mut world = World::new(parse(&file).unwrap());
-        let mut player = character(1);
-        let unavailable = Tile::new(128, 4);
-        match item {
-            "axes" => world.ground.axes.retain(|&t| t != unavailable),
-            "logs" | "bark" => {
-                world.ground.stumps.push(unavailable);
-                world.ground.resources.timber.insert(Tile::new(132, 4), 1);
-                player.tenths.insert("Lumberjacking".into(), 1000);
-                player.axe = true;
-            }
-            "wool" => {
-                player.gear.weapon = Some(Weapon::Shears);
-                world.residents[0].fleece_at = 600;
-            }
-            _ => world.ground.depleted.push(unavailable),
-        }
-        world.join_at(1, player, Some((31, 4)));
-        let joined = world.tick();
-        let initial = &messages(&joined, 1)[0];
-        for field in ["axes", "stumps", "depleted"] {
-            assert_eq!(initial[field], json!([]));
-        }
-        if item == "axes" {
-            for verb in ["pickup", "take", "get"] {
-                world.command(1, verb);
-                assert!(world.players[&1].plan.job.is_none(), "{verb}");
-                assert!(world.players[&1].plan.path.is_empty(), "{verb}");
-            }
-            world.command(1, "find axe");
-            assert_eq!(
-                world.players[&1].plan.job.unwrap().target,
-                Tile::new(132, 4)
-            );
-            world.command(1, "stop");
-        }
-        world.input(1, Input::Source { item: item.into() });
-        assert_eq!(
-            world.players[&1].plan.job.map(|job| job.target),
-            Some(Tile::new(132, 4)),
-            "{item}"
-        );
-        for _ in 0..512 {
-            world.tick();
-            if world.players[&1].plan.job.is_none() {
-                break;
-            }
-        }
-        let player = &world.players[&1].character;
-        assert_eq!(player.inventory.count(item), yield_count, "{item}");
-        if item == "axes" {
-            assert!(player.axe);
-        }
+fn only_find_axe_can_target_a_loose_axe_outside_the_view() {
+    let mut file = wide_map();
+    file["axes"] = json!([128, 142, 132].map(|x| Tile::new(x, 4)));
+    let mut world = World::new(parse(&file).unwrap());
+    world.ground.axes.retain(|t| t.x != 128);
+    world.join_at(1, character(1), Some((31, 4)));
+    assert_eq!(messages(&world.tick(), 1)[0]["axes"], json!([]));
+    for verb in ["pickup", "take", "get"] {
+        world.command(1, verb);
+        assert!(world.players[&1].plan.job.is_none(), "{verb}");
+        assert!(world.players[&1].plan.path.is_empty(), "{verb}");
+    }
+    world.command(1, "find axe");
+    assert_eq!(
+        world.players[&1].plan.job.unwrap().target,
+        Tile::new(132, 4)
+    );
+}
+
+#[test]
+fn clicking_a_station_opens_it_only_after_the_last_step() {
+    let mut file = map();
+    file["objects"] = json!([{"kind":"tannery","x":9,"z":4}]);
+    let mut world = World::parse(file).unwrap();
+    world.join(1, character(1));
+    world.join(2, character(2));
+    world.tick();
+    let click = || Input::Station {
+        x: 9,
+        z: 4,
+        run: false,
+    };
+    let opened = |out: &[Output], conn| {
+        messages(out, conn)
+            .into_iter()
+            .filter(|msg| msg["type"] == "station")
+            .collect::<Vec<_>>()
+    };
+    world.input(1, click());
+    assert!(!world.players[&1].plan.path.is_empty());
+    assert!(opened(&world.tick(), 1).is_empty());
+    world.input(1, Input::Stop);
+    assert!(opened(&settle(&mut world), 1).is_empty());
+    assert!(world.players[&1].plan.job.is_none());
+
+    world.input(1, click());
+    assert!(opened(&settle(&mut world), 1).is_empty());
+    let at = Tile::new(9, 4);
+    let from = world.players[&1].position();
+    assert_eq!(from.distance(at), 1);
+    assert!(world.grid.within_reach(from, at));
+    let expected = vec![json!({"type":"station","at":at})];
+    for _ in 0..WALK_TICKS - 1 {
+        assert!(opened(&world.tick(), 1).is_empty());
+    }
+    let out = world.tick();
+    assert_eq!(opened(&out, 1), expected);
+    assert!(opened(&out, 2).is_empty());
+    assert!(opened(&world.tick(), 1).is_empty());
+    world.input(1, click());
+    assert_eq!(opened(&world.tick(), 1), expected);
+    assert_eq!(world.players[&1].position(), from);
+}
+
+#[test]
+fn a_campfire_that_goes_out_during_the_walk_cancels_the_visit() {
+    let mut world = start();
+    world.ground.campfires.push(crafting::Campfire {
+        tile: Tile::new(9, 4),
+        expires: world.now + 2,
+    });
+    world.input(
+        1,
+        Input::Station {
+            x: 9,
+            z: 4,
+            run: true,
+        },
+    );
+    assert!(!world.players[&1].plan.path.is_empty());
+    let out = settle(&mut world);
+    assert!(has_line(&out, 1, "no crafting station"));
+    assert!(world.players[&1].plan.job.is_none());
+    assert!(messages(&out, 1).iter().all(|m| m["type"] != "station"));
+}
+
+#[test]
+fn crafting_never_routes_to_a_workstation() {
+    let mut file = wide_map();
+    let bench = Tile::new(132, 4);
+    file["objects"] = json!([{"kind":"sawbench","x":bench.x,"z":bench.z}]);
+    let mut world = World::new(parse(&file).unwrap());
+    let mut worker = character(1);
+    worker.inventory.add("logs", 1);
+    world.join_at(1, worker, Some((31, 4)));
+    for at in [None, Some(bench)] {
+        world.craft(1, "boards", at);
+        assert!(world.players[&1].plan.job.is_none());
+        assert!(world.players[&1].plan.path.is_empty());
     }
 }
 
@@ -3016,7 +3061,7 @@ fn approaching_an_axe_or_tree_keeps_it_visible_beside_the_player() {
     for _ in 0..5 {
         world.tick();
     }
-    assert!(world.players[&1].character.axe);
+    assert!(world.players[&1].character.axe());
     world.input(
         1,
         Input::Chop {
@@ -3084,7 +3129,7 @@ fn competing_pickups_and_chops_have_one_owner_and_private_inventory() {
     assert_eq!(first["inventory"], json!({"axes":2,"knife":1,"logs":0}));
     assert!(second.get("inventory").is_none());
     assert!(has_line(&out, 2, "Someone else"));
-    assert!(!world.players[&2].character.axe);
+    assert!(!world.players[&2].character.axe());
     world.input(1, Input::Equip { equipped: true });
     world.input(2, take(6, true));
     let out = world.tick();
@@ -3152,7 +3197,7 @@ fn competing_pickups_and_chops_have_one_owner_and_private_inventory() {
     }
     assert!(
         out.iter()
-            .any(|o| matches!(o,Output::Save(c) if c.id == 1 && c.axe && c.inventory.logs == 1))
+            .any(|o| matches!(o,Output::Save(c) if c.id == 1 && c.axe() && c.inventory.logs == 1))
     );
     world.input(2, chop());
     assert!(has_line(&world.tick(), 2, "already been felled"));
@@ -3291,7 +3336,7 @@ fn interrupted_or_invalid_jobs_never_create_items() {
     }
     assert!(world.ground.stumps.is_empty());
     assert_eq!(world.players[&1].character.inventory, Inventory::default());
-    assert!(world.players[&1].character.axe);
+    assert!(world.players[&1].character.axe());
 }
 
 #[test]
@@ -3314,13 +3359,23 @@ fn player_health_is_private_on_entry_recovery_gear_changes_training_and_reconnec
     assert!(messages(&pulse, 1).is_empty());
     let p = w.players.get_mut(&2).unwrap();
     p.character.hp = 56;
-    p.character.gear.armor = true;
+    p.character.gear.armor[0] = Some(crate::world::Lot::piece(
+        "leather_cuirass",
+        Some(crate::world::Material::skin(
+            crate::world::items::Species::Deer,
+            35,
+            1000,
+        )),
+    ));
     p.combat.strike = 61;
     p.needs_state = true;
     let o = w.tick();
     assert_eq!(messages(&o, 2)[0]["vitals"]["hp"], 56);
     let public = messages(&o, 1);
-    assert_eq!(public[0]["effects"][0][1]["armor"], true);
+    assert_eq!(
+        public[0]["effects"][0][1]["armor"]["torso"],
+        "leather_cuirass"
+    );
     assert_eq!(public[0]["effects"][0][2], Value::Null);
     assert_eq!(public[0]["effects"][0][3], 61);
     assert!(public[0].get("vitals").is_none());
@@ -3407,7 +3462,7 @@ fn local_chat_checks_both_doors_when_sent() {
 }
 
 #[test]
-fn crafting_rejects_a_buffered_fire_until_visible_even_with_coordinates() {
+fn crafting_rejects_a_distant_fire_even_when_visible_or_specified() {
     let mut file = map();
     file["terrain"] = json!(vec!["g".repeat(64); 64]);
     let mut world = World::parse(file).unwrap();
@@ -3425,6 +3480,8 @@ fn crafting_rejects_a_buffered_fire_until_visible_even_with_coordinates() {
     world.input(
         1,
         Input::Craft {
+            materials: Default::default(),
+            all: false,
             item: "charcoal".into(),
             at: Some(fire),
         },
@@ -3438,5 +3495,449 @@ fn crafting_rejects_a_buffered_fire_until_visible_even_with_coordinates() {
         },
     );
     world.command(1, "/craft charcoal");
-    assert_eq!(world.players[&1].plan.job.unwrap().target, fire);
+    assert!(world.players[&1].plan.job.is_none());
+    assert!(world.players[&1].plan.path.is_empty());
+}
+
+#[test]
+fn exact_piece_survives_swaps_giving_dropping_death_and_recovery() {
+    let mut world = start();
+    world.join_at(2, character(2), Some((5, 4)));
+    let c = &mut world.players.get_mut(&1).unwrap().character;
+    let mut worn = Lot::piece("axes", None);
+    worn.condition.as_mut().unwrap().current = 39;
+    let spare = c.inventory.lots["axes"][0].clone();
+    c.inventory.put(worn.clone());
+    world.use_item(1, &worn.key);
+    world.tick();
+    world.use_item(1, &spare.key);
+    let out = world.tick();
+    let delta = &messages(&out, 1)[0];
+    assert_eq!(delta["worn"]["weapon"], json!(spare));
+    assert_eq!(delta["lots"]["axes"], json!([worn]));
+    assert!(delta.get("inventory").is_none());
+    world.give(1, "p2", &worn.key, 1);
+    assert_eq!(
+        world.players[&1].character.gear.weapon.as_ref(),
+        Some(&spare)
+    );
+    let tile = world.players[&2].position();
+    world.drop_item(2, &worn.key, 1);
+    world.take_pile(2, tile);
+    world.use_item(2, &worn.key);
+    assert_eq!(
+        world.players[&2].character.gear.weapon.as_ref(),
+        Some(&worn)
+    );
+    world.defeat(2);
+    let grave = world.players[&2].character.grave.as_ref().unwrap();
+    assert!(grave.items.lots["axes"].contains(&worn));
+    world.recover(2);
+    for _ in 0..30 {
+        world.tick();
+    }
+    let c = &world.players[&2].character;
+    assert!(c.grave.is_none());
+    assert!(c.inventory.lots["axes"].contains(&worn));
+    assert_eq!(c.inventory.axes, 2);
+}
+
+#[test]
+fn all_crafts_only_the_selected_grade_at_each_units_quality_and_skill() {
+    let mut file = map();
+    file["objects"] = json!([{"kind":"tannery","x":5,"z":4}]);
+    let mut world = World::new(parse(&file).unwrap());
+    let mut c = character(1);
+    c.tenths.insert("Tanning".into(), 0);
+    let deer = |n| Material::skin(items::Species::Deer, n, if n == 20 { 0 } else { 500 });
+    let key = deer(32).key("hide");
+    assert_eq!(key, deer(35).key("hide"));
+    for m in [deer(20), deer(32), deer(35)] {
+        c.inventory.put(Lot::stack("hide", 1, Some(m)));
+    }
+    c.inventory.add("bark", 3);
+    world.join(1, c);
+    world.tick();
+    world.craft_selected(1, "hardened_leather", None, [(key.clone(), 1)].into(), true);
+    world.tick();
+    assert_eq!(world.players[&1].plan.activity.unwrap().batch, Some([1, 2]));
+    for _ in 0..80 {
+        world.tick();
+    }
+    let p = &world.players[&1];
+    assert!(p.plan.job.is_none());
+    assert_eq!(p.character.skill("Tanning"), 10);
+    let bag = &p.character.inventory;
+    assert_eq!(bag.count("bark"), 1);
+    assert_eq!(bag.lots["hide"], [Lot::stack("hide", 1, Some(deer(20)))]);
+    let mut output = Lot::stack("hardened_leather", 1, Some(deer(32).tan(0, true)));
+    output.merge(Lot::stack(
+        "hardened_leather",
+        1,
+        Some(deer(35).tan(5, true)),
+    ));
+    assert_eq!(bag.lots["hardened_leather"], [output]);
+}
+
+#[test]
+fn a_complete_hardened_set_survives_transfer_and_grave_recovery() {
+    let mut file = map();
+    file["objects"] = json!([{"kind":"leatherbench","x":5,"z":4}]);
+    let mut world = World::new(parse(&file).unwrap());
+    let mut maker = character(1);
+    let mut wearer = character(2);
+    wearer.stats.str = 30;
+    for (item, n) in [("hardened_leather", 15), ("thread", 14), ("leather", 3)] {
+        assert!(maker.inventory.restore(item, n));
+    }
+    world.join(1, maker);
+    world.join_at(2, wearer, Some((4, 5)));
+    world.tick();
+    for _ in 0..3 {
+        world.craft(1, "straps", None);
+        for _ in 0..40 {
+            world.tick();
+        }
+    }
+    let mut pieces = Vec::new();
+    for part in [
+        "helm",
+        "gorget",
+        "spaulders",
+        "cuirass",
+        "bracers",
+        "gloves",
+        "cuisses",
+        "greaves",
+        "boots",
+    ] {
+        let item = format!("hardened_{part}");
+        world.craft(1, &item, None);
+        for _ in 0..40 {
+            world.tick();
+        }
+        let lot = &mut world
+            .players
+            .get_mut(&1)
+            .unwrap()
+            .character
+            .inventory
+            .lots
+            .get_mut(&item)
+            .unwrap()[0];
+        assert!(lot.valid(&item));
+        lot.condition.as_mut().unwrap().current -= 1;
+        let lot = lot.clone();
+        world.give(1, "p2", &lot.key, 1);
+        world.use_item(2, &lot.key);
+        pieces.push(lot);
+    }
+    for item in ["leather", "hardened_leather", "thread", "straps"] {
+        assert_eq!(world.players[&1].character.inventory.count(item), 0);
+    }
+    let c = &world.players[&2].character;
+    assert_eq!(c.gear.strength(), 30);
+    assert!(c.gear.armor.iter().all(Option::is_some));
+    world.defeat(2);
+    world.recover(2);
+    for _ in 0..40 {
+        world.tick();
+    }
+    let c = &world.players[&2].character;
+    assert!(c.grave.is_none());
+    assert_eq!(c.gear.strength(), 0);
+    for lot in pieces {
+        assert_eq!(c.inventory.lots[lot.item()][0], lot);
+    }
+}
+
+#[test]
+fn a_batch_repeats_exact_grades_and_averages_unrounded_units_for_each_piece() {
+    let mut file = map();
+    file["objects"] = json!([{"kind":"leatherbench","x":5,"z":4}]);
+    let mut world = World::new(parse(&file).unwrap());
+    let mut c = character(1);
+    let deer = |n| Material {
+        quality_thirds: if n == 35 { 195 } else { 120 },
+        ..Material::skin(items::Species::Deer, n, 1000).tan(480, false)
+    };
+    for (n, count) in [(25, 1), (26, 1), (29, 3), (35, 5)] {
+        c.inventory.put(Lot::stack("leather", count, Some(deer(n))));
+    }
+    c.inventory.add("thread", 10);
+    world.join(1, c);
+    world.tick();
+    let common = deer(25).key("leather");
+    let fine = deer(35).key("leather");
+    for invalid in [
+        BTreeMap::new(),
+        [(common.clone(), 0), (fine.clone(), 3)].into(),
+        [(common.clone(), 4)].into(),
+    ] {
+        world.craft_selected(1, "leather_cuirass", None, invalid, true);
+        assert!(world.players[&1].plan.job.is_none());
+    }
+    world.craft_selected(
+        1,
+        "leather_cuirass",
+        None,
+        [(common.clone(), 2), (fine.clone(), 1)].into(),
+        true,
+    );
+    for _ in 0..100 {
+        world.tick();
+    }
+    let bag = &world.players[&1].character.inventory;
+    assert_eq!(bag.count("thread"), 6);
+    assert_eq!(bag.count("leather"), 4);
+    let pieces = &bag.lots["leather_cuirass"];
+    assert_eq!(pieces.len(), 2);
+    assert_eq!(pieces[0].condition.unwrap().max, 28);
+    assert_eq!(pieces[1].condition.unwrap().max, 30);
+    for (lot, inputs) in pieces.iter().zip([[25, 26, 35], [29, 29, 35]]) {
+        assert!(lot.valid("leather_cuirass"));
+        assert_eq!(
+            lot.material.unwrap().units,
+            inputs.map(|n| deer(n).units).iter().sum::<u32>() / 3
+        );
+    }
+}
+
+#[test]
+fn replacing_armor_checks_the_new_total_before_touching_either_item() {
+    let mut world = start();
+    let c = &mut world.players.get_mut(&1).unwrap().character;
+    for item in [
+        "leather_cuirass",
+        "leather_cuisses",
+        "leather_bracers",
+        "hardened_bracers",
+    ] {
+        assert!(c.inventory.restore(item, 1));
+    }
+    for item in ["leather_cuirass", "leather_cuisses", "leather_bracers"] {
+        world.use_item(1, item);
+    }
+    let before = world.players[&1].character.clone();
+    assert_eq!(before.gear.strength(), 10);
+    world.use_item(1, "hardened_bracers");
+    assert_eq!(world.players[&1].character, before);
+    world.use_item(1, "leather_cuisses");
+    world.use_item(1, "hardened_bracers");
+    let c = &world.players[&1].character;
+    assert_eq!(c.gear.strength(), 8);
+    assert_eq!(c.stats.str, 10);
+    assert_eq!(c.inventory.count("leather_bracers"), 1);
+    assert_eq!(c.inventory.count("hardened_bracers"), 0);
+}
+
+#[test]
+fn batch_is_limited_by_supplies_and_stop_preserves_unfinished_inputs() {
+    let mut file = map();
+    file["objects"] = json!([{"kind":"leatherbench","x":5,"z":4}]);
+    let mut world = World::new(parse(&file).unwrap());
+    let mut c = character(1);
+    let leather = Material::skin(items::Species::Deer, 32, 500).tan(0, false);
+    c.inventory.put(Lot::stack("leather", 4, Some(leather)));
+    c.inventory.add("thread", 5);
+    world.join(1, c);
+    world.tick();
+    world.craft_selected(
+        1,
+        "leather_helm",
+        None,
+        [(leather.key("leather"), 1)].into(),
+        true,
+    );
+    for _ in 0..30 {
+        world.tick();
+    }
+    assert_eq!(world.players[&1].plan.activity.unwrap().batch, Some([2, 2]));
+    world.input(1, Input::Stop);
+    for _ in 0..60 {
+        world.tick();
+    }
+    let bag = &world.players[&1].character.inventory;
+    assert_eq!(bag.count("leather"), 3);
+    assert_eq!(bag.count("thread"), 3);
+    assert_eq!(bag.count("leather_helm"), 1);
+}
+
+#[test]
+fn tannery_uses_only_the_chosen_stack_and_applies_bark_once() {
+    for (hardened, max, armor) in [(false, 33, 4), (true, 43, 7)] {
+        let mut file = map();
+        file["objects"] =
+            json!([{"kind":"tannery","x":5,"z":4},{"kind":"leatherbench","x":4,"z":5}]);
+        let mut world = World::new(parse(&file).unwrap());
+        let mut c = character(1);
+        c.tenths.insert("Tanning".into(), 1000);
+        let deer = Material::skin(items::Species::Deer, 35, 500);
+        let bear = Material::skin(items::Species::Bear, 35, 500);
+        for m in [deer, deer, bear] {
+            c.inventory.put(Lot::stack("hide", 1, Some(m)));
+        }
+        assert_eq!(c.inventory.lots["hide"].len(), 2);
+        c.inventory.add("thread", 2);
+        world.join(1, c);
+        world.tick();
+        world.craft(1, "leather", None);
+        assert!(world.players[&1].plan.job.is_none());
+        let key = deer.key("hide");
+        world.craft_selected(
+            1,
+            "hardened_leather",
+            None,
+            [(key.clone(), 1)].into(),
+            false,
+        );
+        assert!(world.players[&1].plan.job.is_none());
+        world
+            .players
+            .get_mut(&1)
+            .unwrap()
+            .character
+            .inventory
+            .add("bark", 1);
+        let input = if hardened {
+            "hardened_leather"
+        } else {
+            "leather"
+        };
+        let output = if hardened {
+            "hardened_helm"
+        } else {
+            "leather_helm"
+        };
+        world.craft_selected(1, input, None, [(key.clone(), 1)].into(), false);
+        for _ in 0..40 {
+            world.tick();
+        }
+        let bag = &world.players[&1].character.inventory;
+        assert_eq!(bag.count("bark"), u32::from(!hardened));
+        assert_eq!(bag.count("hide"), 2);
+        assert_eq!(bag.lots[input][0].material, Some(deer.tan(1000, hardened)));
+        world.craft(1, output, None);
+        for _ in 0..40 {
+            world.tick();
+        }
+        let vest = &world.players[&1].character.inventory.lots[output][0];
+        assert_eq!(vest.material.unwrap().quality_thirds, 170);
+        assert_eq!(vest.protection(), armor);
+        assert_eq!(vest.condition, Some(items::Condition { current: max, max }));
+        assert_eq!(vest.material.unwrap().original, 35);
+        world.craft_selected(1, "leather", None, [(key.clone(), 1)].into(), false);
+        world.tick();
+        assert!(world.players[&1].plan.activity.is_some());
+        world.drop_item(1, &key, 1);
+        for _ in 0..40 {
+            world.tick();
+        }
+        let bag = &world.players[&1].character.inventory;
+        assert_eq!(bag.count(input), 0);
+        assert_eq!(bag.lots["hide"], [Lot::stack("hide", 1, Some(bear))]);
+    }
+}
+
+#[test]
+fn backpack_stacks_by_grade_and_preserves_each_material_through_splits_and_saves() {
+    use items::Species::{Bear, Deer};
+    let mut bag = Inventory::default();
+    let superior = Material::skin(Deer, 38, 500);
+    let good = Material::skin(Deer, 33, 0);
+    for (i, original) in [38, 33, 35, 20, 26, 35, 37, 29, 28, 39, 38]
+        .into_iter()
+        .enumerate()
+    {
+        let rank = if original >= 35 { 500 + i as u16 } else { 0 };
+        let m = Material::skin(Deer, original, rank);
+        bag.put(Lot::stack("hide", 1, Some(m)));
+    }
+    let hides = &bag.lots["hide"];
+    assert_eq!(hides.len(), 2);
+    assert_eq!((hides[0].count, hides[1].count), (6, 5));
+    assert_eq!(hides[0].key, superior.key("hide"));
+    assert_eq!(hides[1].key, good.key("hide"));
+    assert_eq!(
+        serde_json::to_value(hides).unwrap()[0]["preview"],
+        json!([
+            [superior.units, superior.quality_thirds],
+            [Material::skin(Deer, 35, 502).units, 240],
+            [Material::skin(Deer, 35, 505).units, 240]
+        ])
+    );
+    let saved = serde_json::to_string(&bag.saved_lots("hide")).unwrap();
+    let mut restored = Inventory::default();
+    assert!(restored.restore_saved("hide", 11, serde_json::from_str(&saved).unwrap()));
+    assert_eq!(restored, bag);
+    let key = superior.key("hide");
+    assert!(restored.take(&key, 7).is_none());
+    assert_eq!(restored, bag);
+    let part = restored.take(&key, 2).unwrap();
+    assert_eq!(part.count, 2);
+    assert_eq!(part.material, Some(superior));
+    assert_eq!(
+        restored.lots["hide"][0].material,
+        Some(Material::skin(Deer, 35, 505))
+    );
+    let mut recipient = Inventory::default();
+    recipient.put(part);
+    assert_eq!(recipient.take(&key, 1).unwrap().material, Some(superior));
+    assert_eq!(
+        recipient.take(&key, 1).unwrap().material,
+        Some(Material::skin(Deer, 35, 502))
+    );
+    assert_eq!(restored.lots["hide"][1].count, 5);
+    for m in [
+        Material::skin(Deer, 40, 1000).tan(1000, false),
+        Material::skin(Deer, 39, 1000).tan(1000, false),
+        Material::skin(Deer, 40, 1000).tan(1000, true),
+        Material::skin(Bear, 40, 1000).tan(1000, false),
+    ] {
+        recipient.put(Lot::stack(
+            if m.hardened {
+                "hardened_leather"
+            } else {
+                "leather"
+            },
+            1,
+            Some(m),
+        ));
+    }
+    assert_eq!(recipient.lots["leather"].len(), 2);
+    assert_eq!(recipient.count("hardened_leather"), 1);
+    assert_eq!(recipient.lots["leather"][0].count, 2);
+}
+
+#[test]
+fn a_changed_front_of_the_selected_grade_cancels_tanning() {
+    let mut file = map();
+    file["objects"] = json!([{"kind":"tannery","x":5,"z":4}]);
+    let mut world = World::new(parse(&file).unwrap());
+    let mut c = character(1);
+    let first = Material::skin(items::Species::Deer, 38, 0);
+    let second = Material::skin(items::Species::Deer, 35, 0);
+    let key = first.key("hide");
+    c.inventory.put(Lot::stack("hide", 2, Some(first)));
+    c.inventory.put(Lot::stack("hide", 2, Some(second)));
+    world.join(1, c);
+    world.join_at(2, character(2), Some((4, 5)));
+    world.tick();
+    world.craft_selected(1, "leather", None, [(key.clone(), 1)].into(), false);
+    world.tick();
+    assert!(world.players[&1].plan.activity.is_some());
+    world.give(1, "p2", &key, 3);
+    for _ in 0..40 {
+        world.tick();
+    }
+    let bag = &world.players[&1].character.inventory;
+    assert_eq!(bag.count("leather"), 0);
+    assert_eq!(bag.lots["hide"], [Lot::stack("hide", 1, Some(second))]);
+    let tile = world.players[&2].position();
+    world.drop_item(2, &key, 3);
+    world.take_pile(1, tile);
+    let bag = &mut world.players.get_mut(&1).unwrap().character.inventory;
+    assert_eq!(bag.lots["hide"].len(), 1);
+    assert_eq!(bag.take(&key, 2).unwrap().material, Some(second));
+    assert_eq!(bag.take(&key, 2).unwrap().material, Some(first));
 }

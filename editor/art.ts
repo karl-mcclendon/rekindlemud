@@ -231,6 +231,15 @@ function tileArt(material: Material, seed: number) {
       box(1, 24, 62, 6, pine)
       box(1, 34, 62, 6, pine)
     }
+  } else if (material === 'leatherbench') {
+    for (const x of [8, 48]) box(x, 31, 8, 28, dark)
+    box(2, 19, 60, 18, oak)
+    box(2, 19, 60, 11, pine)
+    shape('#93472c', 9, 25, 23, 19, 40, 24, 34, 42, 20, 49, 12, 43)
+    shape('#bc7645', 9, 25, 23, 19, 40, 24, 38, 30, 10, 30)
+    box(44, 12, 10, 11, '#e0c692')
+    box(42, 10, 14, 3, dark)
+    box(42, 22, 14, 3, dark)
   } else if (material === 'sawbench') {
     for (const x of [9, 46]) {
       box(x, 32, 8, 27, dark)

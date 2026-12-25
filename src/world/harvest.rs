@@ -34,8 +34,9 @@ impl Swing {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Work {
     Gather,
+    Station,
     Shear(usize),
-    Craft(usize),
+    Craft(super::crafting::Order),
     Take,
     Recover,
     Find,
@@ -112,12 +113,22 @@ impl Ground {
 impl World {
     pub(super) fn equip(&mut self, conn: u64, equipped: bool) {
         let p = &self.players[&conn];
-        if p.character.axe == equipped {
+        if p.character.axe() == equipped {
             return;
         }
         if equipped && p.character.inventory.axes == 0 {
             self.line(conn, "error", "No axe in your backpack.");
             return;
+        }
+        let selected = p.character.inventory.lots.get("axes").and_then(|group| {
+            let first = group.first()?;
+            group
+                .iter()
+                .all(|piece| piece.condition == first.condition)
+                .then(|| first.key.clone())
+        });
+        if equipped && selected.is_none() {
+            return self.line(conn, "error", "Choose an axe in your backpack.");
         }
         if p.plan.job.is_some_and(|job| job.work.gathering()) {
             self.plan(conn, Plan::default());
@@ -127,8 +138,7 @@ impl World {
         self.actors_changed = true;
         if equipped {
             p.character.stow();
-            p.character.axe = true;
-            p.character.inventory.axes -= 1;
+            p.character.gear.weapon = p.character.inventory.take(&selected.unwrap(), 1);
             self.line(conn, "system", EQUIPPED);
         } else {
             p.character.stow();
@@ -191,16 +201,11 @@ impl World {
         if p.plan.swing.is_some_and(|s| s.target == target) {
             return;
         }
-        let room = self.grid.room(target);
         let reachable = |tile: Tile| {
-            room.map_or_else(|| self.grid.outdoors(tile), |door| door.interior(tile))
+            self.grid.within_reach(tile, target)
                 && (!matches!(work, Work::Shear(_)) || self.grid.can_step(tile, target))
-                && (tile != target || !matches!(work, Work::Craft(_) | Work::Skin(_)))
+                && (tile != target || !matches!(work, Work::Skin(_) | Work::Station))
                 && !self.taken(conn, tile)
-                && (tile.x == target.x
-                    || tile.z == target.z
-                    || self.grid.open(Tile::new(tile.x, target.z))
-                    || self.grid.open(Tile::new(target.x, tile.z)))
         };
         let Some(mut path) = self.grid.approach(from, target, 1, reachable) else {
             self.plan(conn, Plan::default());
@@ -230,7 +235,12 @@ impl World {
     fn work(&mut self, conn: u64, job: Job) {
         let Job { target, work } = job;
         let timing = match work {
-            Work::Craft(_) | Work::Gather | Work::Shear(_) => return self.workshop(conn, job),
+            Work::Station => {
+                self.plan(conn, Plan::default());
+                self.send(conn, serde_json::json!({"type":"station","at":target}));
+                return;
+            }
+            Work::Craft(..) | Work::Gather | Work::Shear(_) => return self.workshop(conn, job),
             Work::Chop => Some(("Chopping wood", THREE_SWING_TICKS)),
             Work::Mine => Some(("Mining", THREE_SWING_TICKS)),
             Work::Skin(_) => Some(("Skinning", 2000 / TICK_MS)),
@@ -259,6 +269,7 @@ impl World {
                 label,
                 start: self.now,
                 end: self.now + duration,
+                batch: None,
             });
             let skinning = matches!(work, Work::Skin(_));
             p.facing = Tile::new(target.x - from.x, target.z - from.z);
@@ -281,10 +292,10 @@ impl World {
                 .push_back((self.now + AXE_RETURN, target));
             p.save = true;
             p.needs_state = true;
-            if equip && !p.character.axe {
+            if equip && !p.character.axe() {
                 self.actors_changed = true;
                 p.character.stow();
-                p.character.axe = true;
+                p.character.gear.weapon = Some(super::Lot::piece("axes", None));
                 self.line(conn, "system", EQUIPPED);
             } else {
                 p.character.inventory.add("axes", 1);
@@ -339,13 +350,8 @@ impl World {
 
 #[test]
 fn smith_patrol_never_blocks_the_route_from_the_mountain_to_the_anvil() {
-    use super::{Character, Look};
-
     let mut world =
         World::parse(serde_json::from_str(include_str!("../../data/world.json")).unwrap()).unwrap();
-    let mut crafter = Character::new(1, "Rowan".into(), Look::default());
-    crafter.inventory.add("ore", 2);
-    crafter.inventory.add("charcoal", 1);
     let anvil = *world
         .grid
         .sites
@@ -362,8 +368,6 @@ fn smith_patrol_never_blocks_the_route_from_the_mountain_to_the_anvil() {
         .min_by_key(|t| t.distance(forge.outside))
         .unwrap();
     world.grid.set_door(forge, true);
-    world.join_at(1, crafter, Some((forge.inside.x, forge.inside.z)));
-    assert_eq!(world.players[&1].position(), forge.inside);
     let smith = world
         .residents
         .iter()
@@ -383,14 +387,15 @@ fn smith_patrol_never_blocks_the_route_from_the_mountain_to_the_anvil() {
             .route(mine, forge.inside)
             .unwrap_or_else(|| panic!("Smith at {tile:?} blocks forge access from {mine:?}"));
         assert!(path.contains(&forge.threshold));
-        world.craft(1, "ingot", None);
-        let plan = &world.players[&1].plan;
         assert!(
-            plan.job.is_some_and(|job| job.target == anvil)
-                && plan.path.back().is_some_and(|end| end.distance(anvil) == 1),
+            world
+                .grid
+                .approach(forge.inside, anvil, 1, |tile| {
+                    world.grid.within_reach(tile, anvil) && !world.grid.occupied(tile)
+                })
+                .is_some(),
             "Smith at {tile:?} blocks the anvil"
         );
-        world.plan(1, Plan::default());
     }
     assert!(checked > 0);
 }

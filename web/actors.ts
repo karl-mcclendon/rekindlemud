@@ -1,3 +1,4 @@
+import { inside } from './footprint'
 import { residentPicker } from './picking'
 import { byId, element } from './dom'
 import { impact, pickstrike, woodstrike } from './audio'
@@ -139,7 +140,7 @@ function spawn(actor: Actor, self: boolean, town: Town, returning: boolean) {
     if (!text.hidden && time > expires) text.hidden = true
     label.hidden =
       !exposed ||
-      (!!town.room && actor.kind === 'villager') ||
+      (town.room !== undefined && actor.kind === 'villager' && !inside(town.room, actor)) ||
       (actor.kind !== 'villager' && name.hidden && text.hidden) ||
       position.x < 0 ||
       position.x > innerWidth ||
@@ -273,7 +274,8 @@ export function cast(town: Town, follow: (position: Tile, angle: number, default
 
   const pick = residentPicker(town, figures, bodies)
   function residentAt(point: Point) {
-    if (!town.room) return pick(point, innerWidth, innerHeight)
+    const target = pick(point, innerWidth, innerHeight)
+    if (!town.room || (target?.kind === 'villager' && inside(town.room, target))) return target
   }
 
   function sync(me: string, { changed, removed }: ActorChanges, targets: ActorChanges, added?: Actor[]) {

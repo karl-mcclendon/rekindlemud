@@ -42,7 +42,7 @@ impl Species {
 
 impl Character {
     fn reach(&self) -> u16 {
-        if matches!(self.gear.weapon, Some(Weapon::Spear)) {
+        if matches!(self.gear.weapon_kind(), Some(Weapon::Spear)) {
             2
         } else {
             1
@@ -50,12 +50,12 @@ impl Character {
     }
 
     fn damage(&self) -> u16 {
-        let power = match self.gear.weapon {
+        let power = match self.gear.weapon_kind() {
             Some(Weapon::Sword) => 18,
             Some(Weapon::Spear) => 13,
             Some(Weapon::Knife | Weapon::Pickaxe) => 9,
             Some(Weapon::Shears) => 3,
-            None if self.axe => 9,
+            None if self.axe() => 9,
             None => 3,
         };
         power
@@ -190,13 +190,13 @@ impl World {
                     self.plan(conn, Plan::default());
                     self.line(conn, "error", "You're too tired to keep fighting.");
                 } else {
-                    self.strike(conn, i);
+                    self.strike(conn, i, super::draw);
                 }
             }
         }
     }
 
-    fn strike(&mut self, conn: u64, i: usize) {
+    fn strike(&mut self, conn: u64, i: usize, mut draw: impl FnMut(u32) -> u32) {
         let p = self.players.get_mut(&conn).unwrap();
         let r = &mut self.residents[i];
         let from = p.position();
@@ -209,6 +209,7 @@ impl World {
         p.needs_state = true;
         c.stamina -= 8;
         let damage = c.damage().min(r.hp);
+        let warning = super::items::wear(&mut c.gear.weapon, &mut draw);
         c.train("Melee");
         c.train("Tactics");
         r.hp -= damage;
@@ -235,6 +236,9 @@ impl World {
                 "system",
                 format!("You killed the {name}. Use a blade to skin it."),
             );
+        }
+        if let Some(message) = warning {
+            self.line(conn, "system", message);
         }
     }
 
@@ -288,7 +292,7 @@ impl World {
             return false;
         };
         if kind == Species::Bear {
-            self.face_bear(conn, i);
+            self.face_bear(conn, i, super::draw);
         }
         if self.residents[i].target.is_some() && self.residents[i].step_at <= self.now {
             self.pursue(conn, i);
@@ -340,7 +344,7 @@ impl World {
         }
     }
 
-    fn face_bear(&mut self, conn: u64, i: usize) {
+    fn face_bear(&mut self, conn: u64, i: usize, mut draw: impl FnMut(u32) -> u32) {
         let p = self.players.get_mut(&conn).unwrap();
         let r = &mut self.residents[i];
         let pos = p.position();
@@ -357,7 +361,14 @@ impl World {
             return;
         }
         let c = &mut p.character;
-        let damage = 27 - 8 * u16::from(c.gear.armor) - 7 * u16::from(c.gear.shield);
+        let region = super::items::hit_region(draw(100));
+        let location = super::items::REGIONS[region].0;
+        let protection = c.gear.armor[region]
+            .as_ref()
+            .map_or(0, super::Lot::protection)
+            + 7 * u16::from(c.gear.shield.is_some());
+        let damage = 27u16.saturating_sub(protection);
+        let warnings = c.gear.defend(region, damage, &mut draw);
         r.facing = Tile::new(pos.x - r.tile.x, pos.z - r.tile.z);
         r.combat.hit(self.now, 1_300 / TICK_MS);
         p.combat.until = self.now + DISENGAGE;
@@ -369,7 +380,14 @@ impl World {
         if dead {
             r.target = None;
         }
-        self.line(conn, "system", format!("The bear hits you for {damage}."));
+        self.line(
+            conn,
+            "system",
+            format!("The bear hits your {location} for {damage}."),
+        );
+        for message in warnings.into_iter().flatten() {
+            self.line(conn, "system", message);
+        }
         if dead {
             self.defeat(conn);
         }
@@ -429,7 +447,7 @@ mod tests {
             assert_eq!((c.max_hp(), c.max_stamina()), (maximum, maximum));
             assert_eq!(c.work_ticks("Baking") * TICK_MS, work);
             assert_eq!(c.damage(), damage);
-            world.strike(1, 0);
+            world.strike(1, 0, |_| panic!());
             assert_eq!(
                 (world.players[&1].combat.ready - world.now) * TICK_MS,
                 delay
@@ -465,9 +483,148 @@ mod tests {
 
     fn hunter(id: i64) -> Character {
         let mut c = Character::new(id, format!("Hunter{id}"), Look::default());
-        c.inventory.axes = 0;
-        c.axe = true;
+        c.inventory.take("axes", 1);
+        c.gear.weapon = Some(crate::world::Lot::piece("axes", None));
         c
+    }
+
+    #[test]
+    fn a_killing_blow_can_break_a_weapon_after_dealing_its_damage() {
+        let mut world = meadow("deer", false);
+        let mut c = hunter(1);
+        c.gear.weapon.as_mut().unwrap().condition =
+            Some(crate::world::items::Condition { current: 0, max: 1 });
+        world.join_at(1, c, Some((5, 5)));
+        world.residents[0].hp = 9;
+        world.strike(1, 0, |_| 0);
+        assert!(!world.residents[0].alive());
+        assert!(world.players[&1].character.gear.weapon.is_none());
+        assert_eq!(world.players[&1].character.inventory.axes, 0);
+    }
+
+    #[test]
+    fn hits_use_body_area_and_wear_only_the_struck_piece_and_shield() {
+        use crate::world::{
+            Lot, Material,
+            items::{self, Condition, Species as Hide},
+        };
+        let mut distribution = [0; 9];
+        for roll in 0..100 {
+            distribution[items::hit_region(roll)] += 1;
+        }
+        assert_eq!(distribution, [40, 8, 3, 10, 10, 4, 15, 7, 3]);
+        let mut roll = 0;
+        for (i, piece) in [
+            "cuirass",
+            "helm",
+            "gorget",
+            "spaulders",
+            "bracers",
+            "gloves",
+            "cuisses",
+            "greaves",
+            "boots",
+        ]
+        .iter()
+        .enumerate()
+        {
+            for shield in [false, true] {
+                for (kind, protection) in [("", 0), ("leather", 8), ("hardened", 13)] {
+                    let mut world = meadow("bear", true);
+                    let mut c = hunter(1);
+                    c.stats.str = 30;
+                    c.gear.clothes = Default::default();
+                    let hide = Material::skin(Hide::Deer, 35, 900);
+                    let other = if i == 0 {
+                        "leather_helm"
+                    } else {
+                        "leather_cuirass"
+                    };
+                    let spare = Lot::piece(other, Some(hide.tan(500, false)));
+                    let adjacent = usize::from(i == 0);
+                    c.gear.armor[adjacent] = Some(spare.clone());
+                    let remaining = c.gear.strength();
+                    if protection > 0 {
+                        let id = format!("{kind}_{piece}");
+                        assert_eq!(items::slot(&id), Some(items::REGIONS[i].0));
+                        let mut lot = Lot::piece(&id, Some(hide.tan(500, kind == "hardened")));
+                        lot.condition = Some(Condition { current: 0, max: 1 });
+                        c.gear.armor[i] = Some(lot);
+                    }
+                    c.gear.shield = shield.then(|| Lot::piece("shield", None));
+                    world.join_at(1, c, Some((5, 5)));
+                    world.face_bear(1, 0, |_| panic!());
+                    world.now += 100;
+                    let mut location = Some(roll);
+                    world.face_bear(1, 0, |_| location.take().unwrap_or(0));
+                    let c = &world.players[&1].character;
+                    assert_eq!(c.hp, 100 - 27 + protection + 7 * u16::from(shield));
+                    assert_eq!(c.gear.armor[adjacent].as_ref(), Some(&spare));
+                    assert!(c.gear.armor[i].is_none());
+                    assert_eq!(c.gear.strength(), remaining);
+                    assert_eq!(
+                        c.gear.shield.as_ref().map(|s| s.condition.unwrap().current),
+                        shield.then_some(19)
+                    );
+                }
+            }
+            roll += distribution[i];
+        }
+    }
+
+    #[test]
+    fn a_transcendent_hardened_piece_and_shield_can_absorb_the_whole_hit() {
+        use crate::world::{Lot, Material, items::Species as Hide};
+        let mut world = meadow("bear", true);
+        let mut c = hunter(1);
+        let leather = Material {
+            quality_thirds: 600,
+            ..Material::skin(Hide::Deer, 20, 1000).tan(1000, true)
+        };
+        c.gear.armor[0] = Some(Lot::piece("hardened_cuirass", Some(leather)));
+        c.gear.shield = Some(Lot::piece("shield", None));
+        let gear = c.gear.clone();
+        let hp = c.hp;
+        world.join_at(1, c, Some((5, 5)));
+        world.face_bear(1, 0, |_| panic!());
+        world.now += 100;
+        world.face_bear(1, 0, |_| 0);
+        let c = &world.players[&1].character;
+        assert_eq!(c.hp, hp);
+        assert_eq!(c.gear, gear);
+    }
+
+    #[test]
+    fn a_lethal_bear_hit_wears_gear_before_the_grave_is_filled() {
+        use crate::world::{
+            Lot, Material,
+            items::{Condition, Species as Hide},
+        };
+        let mut world = meadow("bear", true);
+        let mut c = hunter(1);
+        c.hp = 7;
+        let leather = Material {
+            quality_thirds: 300,
+            ..Material::skin(Hide::Bear, 42, 1000).tan(500, true)
+        };
+        c.gear.armor[0] = Some(Lot::piece("hardened_cuirass", Some(leather)));
+        c.gear.shield = Some(Lot::piece("shield", None));
+        c.gear.shield.as_mut().unwrap().condition = Some(Condition { current: 0, max: 1 });
+        world.join_at(1, c, Some((5, 5)));
+        world.face_bear(1, 0, |_| panic!());
+        world.now += 100;
+        world.face_bear(1, 0, |_| 0);
+        let items = &world.players[&1].character.grave.as_ref().unwrap().items;
+        assert_eq!(items.count("shield"), 0);
+        let vest = &items.lots["hardened_cuirass"][0];
+        assert_eq!(
+            vest.condition,
+            Some(Condition {
+                current: 51,
+                max: 52
+            })
+        );
+        assert_eq!(vest.material, Some(leather));
     }
 
     #[test]
@@ -476,19 +633,17 @@ mod tests {
         let mut shearer = hunter(1);
         shearer.inventory.add("shears", 1);
         world.join_at(1, shearer, Some((5, 5)));
-        world.shear(1, Some("n1"));
-        assert!(world.players[&1].plan.job.is_none());
-        world.source(1, "wool");
+        world.shear(1, "n1");
         assert!(world.players[&1].plan.job.is_none());
         world.use_item(1, "shears");
-        world.shear(1, Some("n1"));
+        world.shear(1, "n1");
         world.tick();
         assert!(world.players[&1].plan.activity.is_some());
         world.use_item(1, "knife");
         assert!(world.players[&1].plan.job.is_none());
         assert_eq!(world.residents[0].fleece_at, 0);
         world.use_item(1, "shears");
-        world.shear(1, Some("n1"));
+        world.shear(1, "n1");
         for _ in 0..80 {
             world.tick();
             if world.players[&1].plan.job.is_none() {
@@ -514,10 +669,10 @@ mod tests {
             );
         }
         assert!(moved);
-        world.source(1, "wool");
+        world.shear(1, "n1");
         assert!(world.players[&1].plan.job.is_none());
         world.tick();
-        world.source(1, "wool");
+        world.shear(1, "n1");
         assert!(world.players[&1].plan.job.is_some());
     }
 
@@ -532,7 +687,7 @@ mod tests {
                 world.join_at(id as u64, player, Some((5, 4 + id as i16)));
                 if shorn {
                     world.use_item(id as u64, "shears");
-                    world.shear(id as u64, Some("n1"));
+                    world.shear(id as u64, "n1");
                 }
             }
             for _ in 0..40 {
@@ -676,8 +831,7 @@ mod tests {
     fn carcasses_survive_respawn_and_expire_independently_during_work() {
         let mut world = meadow("deer", false);
         let mut c = hunter(1);
-        c.axe = false;
-        c.gear.weapon = Some(Weapon::Sword);
+        c.gear.weapon = Some(crate::world::Lot::piece("sword", None));
         world.join_at(1, c, Some((5, 5)));
         world.join_at(2, hunter(2), Some((6, 4)));
         world.attack(1, "n1");
@@ -787,8 +941,7 @@ mod tests {
         ));
         let mut world = meadow("bear", false);
         let mut c = hunter(1);
-        c.axe = false;
-        c.gear.weapon = Some(Weapon::Spear);
+        c.gear.weapon = Some(crate::world::Lot::piece("spear", None));
         world.join_at(1, c, Some((8, 5)));
         world.attack(1, "bear");
         for _ in 0..30 {
@@ -855,14 +1008,37 @@ mod tests {
     fn a_spear_reaches_over_clear_ground_and_protective_gear_reduces_damage() {
         let mut world = meadow("bear", true);
         let mut c = hunter(1);
-        c.axe = false;
-        c.gear.weapon = Some(Weapon::Spear);
-        c.gear.armor = true;
-        c.gear.shield = true;
+        c.gear.weapon = Some(crate::world::Lot::piece("spear", None));
+        c.stats.str = 20;
+        c.gear.clothes = Default::default();
+        for (i, item) in [
+            "leather_cuirass",
+            "leather_helm",
+            "leather_gorget",
+            "leather_spaulders",
+            "leather_bracers",
+            "leather_gloves",
+            "leather_cuisses",
+            "leather_greaves",
+            "leather_boots",
+        ]
+        .iter()
+        .enumerate()
+        {
+            c.gear.armor[i] = Some(crate::world::Lot::piece(
+                item,
+                Some(crate::world::Material::skin(
+                    crate::world::items::Species::Deer,
+                    35,
+                    900,
+                )),
+            ));
+        }
+        c.gear.shield = Some(crate::world::Lot::piece("shield", None));
         world.join_at(1, c, Some((8, 5)));
         world.attack(1, "n1");
         world.tick();
-        assert_eq!(world.residents[0].hp, Species::Bear.max_hp() - 13);
+        assert_eq!(world.residents[0].hp, Species::Bear.max_hp() - 16);
         for _ in 0..16 {
             world.tick();
         }
@@ -878,7 +1054,7 @@ mod tests {
         world.skin(1, id);
         assert!(world.players[&1].plan.job.is_none());
         let c = &mut world.players.get_mut(&1).unwrap().character;
-        c.gear.weapon = Some(Weapon::Sword);
+        c.gear.weapon = Some(crate::world::Lot::piece("sword", None));
         c.tenths.insert("Skinning".into(), 1000);
         world.skin(1, id);
         for _ in 0..60 {

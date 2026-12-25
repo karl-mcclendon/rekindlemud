@@ -1,4 +1,4 @@
-use super::population::{Rect, Spawn};
+use super::population::{Rect, Spawn, Species};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -92,6 +92,7 @@ enum Kind {
     Cart,
     Sawbench,
     Tannery,
+    Leatherbench,
     Anvil,
     Loom,
     Oven,
@@ -115,6 +116,7 @@ impl Object {
         Some(match self.kind {
             Kind::Sawbench => "sawbench",
             Kind::Tannery => "tannery",
+            Kind::Leatherbench => "leatherbench",
             Kind::Anvil => "anvil",
             Kind::Loom => "loom",
             Kind::Oven => "oven",
@@ -150,7 +152,7 @@ impl Object {
         Some(match self.kind {
             Kind::Joinery => ["sawbench", "sawbench"],
             Kind::Weavery => ["loom", "loom"],
-            Kind::Tanyard => ["tannery", "tannery"],
+            Kind::Tanyard => ["tannery", "leatherbench"],
             Kind::Forge => ["anvil", "hearth"],
             Kind::Bakery => ["oven", "mill"],
             _ => return None,
@@ -193,6 +195,7 @@ pub(super) struct Door {
     pub threshold: Tile,
     pub outside: Tile,
     pub stairs: Option<[Tile; 2]>,
+    workshop: bool,
 }
 
 impl Door {
@@ -410,23 +413,6 @@ impl Grid {
                 "Arrival must be in bounds and include spawn"
             );
         }
-        for (index, spawn) in grid.spawns.iter().enumerate() {
-            spawn.validate(bounds)?;
-            ensure!(
-                grid.starts.len() + spawn.count <= 120,
-                "Population exceeds 120"
-            );
-            for member in 0..spawn.count {
-                let tile = spawn
-                    .area
-                    .tiles(index * 37 + member * 17)
-                    .find(|&t| t != grid.spawn && grid.open(t) && !grid.occupied(t))
-                    .ok_or_else(|| anyhow::anyhow!("Not enough open tiles for {}", spawn.name))?;
-                grid.starts.push((index, tile));
-                let i = grid.index(tile);
-                grid.occupied[i] = true;
-            }
-        }
         grid.corners.resize(grid.blocked.len(), None);
         for &Join { x, z, mode } in &grid.joins {
             ensure!(
@@ -491,6 +477,7 @@ impl Grid {
                 inside: house.front(r - 1),
                 threshold: house.front(r),
                 outside: house.front(r + 1),
+                workshop: house.benches().is_some(),
                 stairs,
             });
             for z in 1 - r..r {
@@ -517,6 +504,30 @@ impl Grid {
                             };
                     }
                 }
+            }
+        }
+        for (index, spawn) in grid.spawns.iter().enumerate() {
+            spawn.validate(bounds)?;
+            ensure!(
+                grid.starts.len() + spawn.count <= 120,
+                "Population exceeds 120"
+            );
+            for member in 0..spawn.count {
+                let tile = spawn
+                    .area
+                    .tiles(index * 37 + member * 17)
+                    .find(|&t| {
+                        t != grid.spawn
+                            && grid.open(t)
+                            && !grid.occupied(t)
+                            && grid
+                                .room(t)
+                                .is_none_or(|room| room.workshop && spawn.kind == Species::Villager)
+                    })
+                    .ok_or_else(|| anyhow::anyhow!("Not enough open tiles for {}", spawn.name))?;
+                grid.starts.push((index, tile));
+                let i = grid.index(tile);
+                grid.occupied[i] = true;
             }
         }
         grid.regions = grid.connected_regions();
@@ -652,6 +663,17 @@ impl Grid {
         self.blocked[i] = !open;
     }
 
+    pub fn within_reach(&self, from: Tile, target: Tile) -> bool {
+        from.distance(target) <= 1
+            && self
+                .room(target)
+                .map_or_else(|| self.outdoors(from), |door| door.interior(from))
+            && (from.x == target.x
+                || from.z == target.z
+                || self.open(Tile::new(from.x, target.z))
+                || self.open(Tile::new(target.x, from.z)))
+    }
+
     pub fn outdoors(&self, t: Tile) -> bool {
         self.open(t) && !self.doors.iter().any(|door| door.contains(t))
     }
@@ -662,6 +684,10 @@ impl Grid {
 
     pub fn room(&self, t: Tile) -> Option<Door> {
         self.doors.iter().copied().find(|door| door.interior(t))
+    }
+
+    pub fn same_room(&self, a: Tile, b: Tile) -> bool {
+        self.room(a).map(|d| d.center) == self.room(b).map(|d| d.center)
     }
 
     pub fn elevation(&self, tile: Tile) -> f64 {

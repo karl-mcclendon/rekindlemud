@@ -1,6 +1,6 @@
 use super::{
-    Activity, Actor, Gear, Goal, Grid, Ground, Inventory, Player, Stats, Swing, TICK_MS, Tile,
-    Vitals, crafting::Pile, gathering::Corpse,
+    Activity, Actor, Equipment, Gear, Goal, Grid, Ground, Inventory, Lot, Player, Stats, Swing,
+    TICK_MS, Tile, Vitals, crafting::Pile, gathering::Corpse,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, btree_map::Entry};
@@ -94,6 +94,8 @@ struct State<'a> {
     goal: Option<Goal>,
     next_step: Option<NextStep>,
     inventory: &'a Inventory,
+    lots: &'a BTreeMap<String, Vec<Lot>>,
+    worn: &'a Equipment,
     coins: u32,
     vitals: Vitals,
     stamina: u16,
@@ -135,6 +137,10 @@ struct Delta<'a> {
     hands: Vec<(&'a str, bool, Option<Swing>)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     inventory: Option<&'a Inventory>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lots: Option<&'a BTreeMap<String, Vec<Lot>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    worn: Option<&'a Equipment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     coins: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -417,6 +423,7 @@ pub(super) struct View {
     known: HashMap<String, u64>,
     doors: Layer<Tile>,
     inventory: Inventory,
+    worn: Equipment,
     coins: u32,
     stats: Option<Stats>,
     tenths: BTreeMap<String, u16>,
@@ -588,8 +595,10 @@ impl View {
         let goal_changed = goal != self.goal;
         let next_step = next_step(player, grid, tick);
         let step_changed = next_step != self.next_step;
-        let inventory_changed = self.inventory != player.character.inventory;
         let c = &player.character;
+        let worn_changed = !self.worn.pieces().eq(c.gear.pieces());
+        let inventory_changed = !self.inventory.stacks().eq(c.inventory.stacks());
+        let lots_changed = self.inventory.lots != c.inventory.lots;
         let coins_changed = self.coins != c.coins;
         let grave = c.grave.as_ref().map(|g| g.tile);
         let hunting = player.plan.hunt.is_some();
@@ -615,7 +624,9 @@ impl View {
             && !step_changed
             && changes.is_empty()
             && hands.is_empty()
+            && !lots_changed
             && !inventory_changed
+            && !worn_changed
             && !coins_changed
             && effects.is_empty()
             && !skills_changed
@@ -633,7 +644,10 @@ impl View {
         if goal_changed {
             self.goal.clone_from(&goal);
         }
-        if inventory_changed {
+        if worn_changed {
+            self.worn.clone_from(&c.gear);
+        }
+        if inventory_changed || lots_changed {
             self.inventory.clone_from(&c.inventory)
         }
         if skills_changed {
@@ -659,6 +673,8 @@ impl View {
                 next_step,
                 doors: initial(changes.doors),
                 inventory: &self.inventory,
+                lots: &self.inventory.lots,
+                worn: &self.worn,
                 coins: self.coins,
                 activity,
                 hunting,
@@ -690,6 +706,8 @@ impl View {
             moves,
             hands,
             inventory: inventory_changed.then_some(&self.inventory),
+            lots: lots_changed.then_some(&self.inventory.lots),
+            worn: worn_changed.then_some(&self.worn),
             coins: coins_changed.then_some(self.coins),
             effects,
             stats: stats_changed.then_some(c.stats),

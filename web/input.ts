@@ -175,6 +175,7 @@ export function controls(
       if (modal()) return
       if (event.target === command || (key !== 'escape' && (event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLSelectElement))) return
+      if (pack.craftKey(event)) return event.preventDefault()
       if (key === 'enter' && event.target instanceof HTMLButtonElement &&
           (navigating || event.target.closest('#wardrobe, #show-map, .villager'))) return
       shift = event.shiftKey

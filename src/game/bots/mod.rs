@@ -131,8 +131,9 @@ async fn simulate(s: &Settings, out: &mut report::Report) -> Result<()> {
         Scenario::Equip | Scenario::Reconnect => {
             for (c, bot) in characters.iter_mut().zip(&bots) {
                 c.tile = bot.tile;
-                c.axe = s.scenario == Scenario::Equip;
-                c.inventory.axes = u32::from(!c.axe);
+                if s.scenario == Scenario::Equip {
+                    c.gear.weapon = c.inventory.take("axes", 1);
+                }
             }
             Some(characters)
         }

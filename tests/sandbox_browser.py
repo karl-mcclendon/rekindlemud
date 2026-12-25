@@ -2,10 +2,13 @@
 # dependencies = ["playwright==1.66.0"]
 # ///
 
+from contextlib import closing
 from pathlib import Path
 import json
+import re
 import secrets
 import shutil
+import sqlite3
 import tempfile
 
 from playwright.sync_api import expect, sync_playwright
@@ -24,6 +27,7 @@ def workshop(folder):
         objects=[
             {"kind": "tree", "x": 21, "z": 19},
             {"kind": "tannery", "x": 23, "z": 19},
+            {"kind": "leatherbench", "x": 17, "z": 19},
             {"kind": "loom", "x": 17, "z": 22},
         ],
         spawns=[
@@ -47,8 +51,12 @@ def journey(player):
     mouse = page.mouse
     key = page.keyboard.press
     tip = page.locator("#interaction-tip")
-    submit = page.locator("#craft-submit")
-    back = page.locator(".recipe-back")
+    crafting = page.locator("#crafting")
+    rows = crafting.locator("#craft-rows")
+    submit = rows.locator(".current .single")
+
+    def tab(name):
+        return page.locator(f"#recipes [data-recipe={name}]")
 
     def item(name):
         return player.state["inventory"].get(name, 0)
@@ -62,8 +70,8 @@ def journey(player):
         mouse.click(x, y, click_count=clicks)
 
     def make(product, quantity=1):
-        expect(page.locator(f"#recipes [data-recipe={product}]")).to_have_attribute("aria-pressed", "true")
-        for node in (page.locator("#station-filter"), page.locator(".recipe-title"), submit):
+        expect(tab(product)).to_have_attribute("aria-pressed", "true")
+        for node in (tab(product), submit):
             expect(node).to_be_in_viewport(ratio=0.99)
         submit.click()
         player.wait(lambda: item(product) == quantity, "made " + product)
@@ -91,10 +99,17 @@ def journey(player):
     assert item("logs") == 3 and 1 <= bark <= 3
     key("c")
     player.activate("Recipes with logs")
-    expect(page.locator("#station-filter option:checked")).to_have_text("Uses logs")
+    expect(page.locator("#doll-name")).to_have_text("Uses logs")
     expect(page.locator("#recipes [data-recipe=boards]")).to_be_visible()
-    expect(page.locator("#recipes [data-recipe=armor]")).to_be_hidden()
+    expect(tab("hardened_helm")).to_be_hidden()
     page.locator("#recipes [data-recipe=spear]").click()
+    expect(crafting.locator(".batch")).to_have_text("All")
+    key("Shift+Enter")
+    expect(page.locator("#work-progress")).to_contain_text("1 of 3")
+    key("Escape")
+    expect(page.locator("#work-progress")).to_be_hidden()
+    expect(crafting).to_be_visible()
+    assert item("logs") == 3 and not item("spear")
     make("spear")
     page.locator("#back-pack").click()
     player.activate("Equip wooden spear")
@@ -158,10 +173,23 @@ def journey(player):
     page.wait_for_timeout(500)
     expect(page.locator("#action-marker")).to_be_hidden()
     target(860, 532, "Tannery")
-    expect(page.locator("#station-filter")).to_have_value("tannery")
-    page.locator("#recipes [data-recipe=armor]").click()
-    expect(submit).to_be_disabled()
-    key("Escape")
+    player.wait(lambda: player.state["goal"], "walking to the tannery")
+    expect(crafting).to_be_hidden()
+    expect(crafting).to_be_visible()
+    x, z = player.position(player.name)
+    assert max(abs(x - 23), abs(z - 19)) == 1 and not player.state["goal"]
+    expect(page.locator("#doll-name")).to_have_text("Tannery")
+    expect(crafting.locator("select")).to_have_count(0)
+    expect(crafting.locator("#recipes button:visible")).to_have_text(["Leather", "Hardened Leather"])
+    panel = page.locator("#wardrobe")
+    bounds = panel.bounding_box()
+    assert bounds == dict(x=403, y=112.5, width=634, height=675), bounds
+    expect(tab("straps")).to_be_hidden()
+    expect(tab("hardened_helm")).to_be_hidden()
+    player.command("go 20 20")
+    expect(crafting).to_be_hidden()
+    player.arrive(20, 20)
+    page.wait_for_timeout(500)
     target(790, 530, "Sheep · Double-click to attack", 2)
     player.wait(lambda: player.state["corpses"], "killed the unshorn sheep")
     assert not item("wool")
@@ -183,12 +211,22 @@ def journey(player):
         mouse.click(790, 540)
     assert item("wool") == 2 and item("meat") == 4 and item("hide") == hides
     player.command("talk n4")
-    player.activate("Trade")
-    for name in ("wool", "wool", "meat", "meat"):
-        page.locator(f'[data-offer="{name}"]').click()
+    expect(page.locator("#market")).to_be_visible()
+    for name in ("wool", "meat"):
+        offer = page.locator(f'[data-offer="{name}"]')
+        count = item(name)
+        offer.click()
+        mouse.down(click_count=2)
+        player.wait(lambda: item(name) == count - 1, "first sale")
+        assert page.evaluate("getSelection().isCollapsed")
+        mouse.up(click_count=2)
+        player.wait(lambda: item(name) == count - 2, "second sale")
+    expect(page.locator("#balance")).to_have_text("8 coins")
     player.activate("Buy")
     page.locator('[data-offer="shears"]').click()
     player.wait(lambda: item("shears"), "bought sheep shears")
+    expect(page.locator("#balance")).to_have_text("2 coins")
+    expect(page.locator('[data-offer="shears"]')).to_be_disabled()
     player.activate("Close")
     key("i")
     player.activate("Equip sheep shears")
@@ -215,26 +253,100 @@ def journey(player):
     key("Escape")
 
     key("k")
-    page.locator("#recipes [data-recipe=armor]").click()
-    page.locator("[data-ingredient=leather]").click()
-    make("leather")
+    tab("leather").click()
+    expect(page.locator("#craft-site")).to_have_text("Tannery required")
+    expect(submit).to_have_count(0)
+    player.command("go 22 19")
+    expect(crafting).to_be_hidden()
+    player.arrive(22, 19)
+    key("k")
+    tab("hardened_leather").click()
+    preview = crafting.locator(".current svg + .craft-item")
+    expect(preview).to_have_text("Good deer hardened leather")
+    leather = preview.inner_text()
+    expect(crafting.locator("[data-ingredient=hide]")).to_contain_text(f"deer hide×{hides}")
+    supply = crafting.locator("#craft-supply")
+    expect(supply).to_contain_text(f"{bark} bark in backpack")
+    tabs = crafting.locator("#recipes").bounding_box()
+    requirements = supply.bounding_box()
+    assert requirements["y"] == tabs["y"] + tabs["height"]
+    assert requirements["y"] + requirements["height"] == crafting.locator("#craft-headings").bounding_box()["y"]
+    expect(crafting.locator(".batch")).to_have_count(int(min(hides, bark) > 1))
+    expect(submit).to_be_enabled()
+    assert panel.bounding_box() == bounds
+    player.capture("tanning")
+    page.set_viewport_size({"width": 1024, "height": 640})
+    expect(submit).to_be_in_viewport(ratio=0.99)
+    assert panel.bounding_box() == dict(x=195, y=80, width=634, height=480)
+    player.capture("tanning-compact")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    make("hardened_leather")
     assert item("hide") == hides - 1 and item("bark") == bark - 1
-    back.click()
+    expect(crafting.locator("[data-stack]")).to_have_count(int(hides > 1))
+    tab("hardened_helm").click()
     expect(submit).to_be_disabled()
-    page.locator("[data-ingredient=thread]").click()
-    page.locator("[data-ingredient=yarn]").click()
-    make("yarn", 2)
-    back.click()
-    make("thread", 2)
-    back.click()
-    player.capture("armor-recipe")
-    make("armor")
-    assert not item("leather") and not item("thread")
+    expect(crafting.locator("#craft-supply .short")).to_have_text("0 thread in backpack")
     page.locator("#back-pack").click()
-    player.activate("Equip leather armor")
-    player.wait(lambda: me()["gear"].get("armor"), "wore the leather armor")
+    stack = page.locator("#contents [data-item=hardened_leather]")
+    stack.hover()
+    expect(page.locator("#item-info strong")).to_have_text(leather)
+    player.capture("leather")
+    page.set_viewport_size({"width": 1024, "height": 640})
+    stack.hover()
+    player.capture("leather-compact")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    player.command("go 18 22")
+    player.arrive(18, 22)
+    key("k")
+    tab("yarn").click()
+    make("yarn", 2)
+    tab("thread").click()
+    make("thread", 2)
+    tab("hardened_helm").click()
+    expect(page.locator("#craft-site")).to_have_text("Leatherworking required")
+    expect(submit).to_be_disabled()
+    player.command("go 20 20")
+    player.arrive(20, 20)
+    page.wait_for_timeout(500)
+    target(650, 330, "Leatherworking")
+    expect(crafting).to_be_visible()
+    expect(page.locator("#doll-name")).to_have_text("Leatherworking")
+    expect(crafting.locator("#recipes button:visible")).to_have_count(19)
+    expect(tab("hardened_leather")).to_be_hidden()
+    expect(tab("straps")).to_be_visible()
+    tab("leather_helm").click()
+    expect(rows).to_have_text("No leather in your backpack.")
+    expect(rows.locator("button")).to_have_count(0)
+    expect(crafting.locator("#craft-toggle")).to_be_hidden()
+    tab("hardened_helm").click()
+    expect(crafting.locator("#craft-toggle")).to_be_hidden()
+    expect(crafting.locator("#craft-mix")).to_be_hidden()
+    expect(rows.locator("[data-ingredient=hardened_leather]")).to_contain_text(leather)
+    expect(preview).to_contain_text("Poor deer hardened leather helm · 24%")
+    expect(preview).to_contain_text("3 armor")
+    expect(submit).to_have_text("One")
+    expect(submit).to_be_enabled()
+    expect(rows.locator(".batch")).to_be_disabled()
+    player.capture("armor-recipe")
+    page.set_viewport_size({"width": 1024, "height": 640})
+    expect(submit).to_be_in_viewport(ratio=0.99)
+    player.capture("armor-recipe-compact")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    make("hardened_helm")
+    assert not item("hardened_leather") and not item("thread")
+    expect(rows).to_have_text("No hardened leather in your backpack.")
+    expect(rows.locator("button")).to_have_count(0)
+    helm = player.state["lots"]["hardened_helm"][0]
+    page.locator("#back-pack").click()
+    page.locator("#contents [data-item=hardened_helm]").click()
+    player.wait(lambda: me()["gear"]["armor"] == {"head": "hardened_helm"}, "wore the hardened helm")
+    assert player.state["worn"]["armor"]["head"] == helm
     assert me()["gear"]["weapon"] == "spear"
     player.capture("armor-equipped")
+    page.set_viewport_size({"width": 1024, "height": 640})
+    expect(page.locator("#equipment [data-item=hardened_helm]")).to_be_in_viewport(ratio=0.99)
+    player.capture("armor-equipped-compact")
+    page.set_viewport_size({"width": 1440, "height": 900})
     page.locator("#details-tab").click()
     for skill in ("Lumberjacking", "Carpentry", "Skinning", "Spinning", "Tanning", "Leatherworking"):
         value = player.state["skills"][skill]
@@ -247,10 +359,12 @@ def journey(player):
     expect(page.locator("#inventory-pane")).to_be_visible()
     key("i")
     expect(page.locator("#wardrobe")).to_be_hidden()
+    player.command("go 20 20")
+    player.arrive(20, 20)
     key("k")
     page.locator("#recipes [data-recipe=cooked]").click()
     expect(page.locator("[data-ingredient=campfire]")).to_have_count(0)
-    expect(submit).to_be_disabled()
+    expect(submit).to_have_count(0)
     player.activate("Make campfire kit")
     make("campfire")
     key("i")
@@ -269,8 +383,8 @@ def journey(player):
     fire = [{"x": x + 1, "z": z + 1}]
     assert player.state["campfires"] == fire
     target(720, 555, "Campfire")
-    expect(page.locator("#station-filter")).to_have_value("campfire")
-    expect(page.locator("[data-recipe=charcoal] small")).to_have_text("Campfire")
+    expect(page.locator("#doll-name")).to_have_text("Campfire")
+    expect(tab("charcoal")).to_be_visible()
     player.capture("campfire")
     make("cooked", 2)
     assert not item("meat")
@@ -282,6 +396,7 @@ def journey(player):
 
 def recover_belongings(player):
     page = player.page
+    helm = player.state["worn"]["armor"]["head"]
     pin = page.locator("#map-grave")
     marker = page.locator("#minimap-grave svg")
     expect(marker).to_be_hidden()
@@ -303,10 +418,91 @@ def recover_belongings(player):
     pin.click()
     expect(page.locator("#atlas")).to_be_hidden()
     player.wait(lambda: player.state["grave"] is None, "recovered belongings from the map")
+    recovered, = player.state["lots"]["hardened_helm"]
+    assert recovered["key"] == helm["key"]
+    assert not player.state["worn"]["armor"]
     expect(marker).to_be_hidden()
     page.keyboard.press("m")
     expect(page.locator("#atlas")).to_be_visible()
     expect(pin).to_be_hidden()
+
+
+def mixed_grades(browser, folder):
+    world = dict(GRASSLAND, objects=[{"kind": "leatherbench", "x": 21, "z": 20}])
+    path = write_world(folder, world)
+    password = secrets.token_urlsafe(18)
+    with serve(folder, path) as url:
+        player = Hunter(browser, url, "Wren", password, world=world)
+        player.enter(create=True)
+        player.close()
+
+    def leather(species, durability, count, quality, hardened=False):
+        item = "hardened_leather" if hardened else "leather"
+        units = durability * 2500 * 2500
+        material = dict(species=species, original=30, units=units, hardened=hardened, quality_thirds=3 * quality)
+        return dict(key=f"{item}#{species}-30-{units}-{int(hardened)}-{3 * quality}", count=count, material=material)
+
+    with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
+        db.execute("UPDATE inventory SET lots=json_set(lots, '$[0].condition.current', 20) WHERE item='axes'")
+        plain = [leather("deer", 24, 2, 40), leather("deer", 36, 8, 65), leather("bear", 36, 1, 65)]
+        db.executemany("INSERT INTO inventory(character_id,item,quantity,lots) SELECT id,?,?,? FROM characters", [
+            ("leather", 11, json.dumps(plain)),
+            ("hardened_leather", 1, json.dumps([leather("deer", 46, 1, 65, True)])),
+            ("thread", 6, "[]"),
+        ])
+    with serve(folder, path) as url:
+        player = Hunter(browser, url, "Wren", password, world=world)
+        player.enter(create=False)
+        page = player.page
+
+        def capture(stage):
+            player.capture(stage)
+            page.set_viewport_size({"width": 1024, "height": 640})
+            player.capture(stage + "-compact")
+            page.set_viewport_size({"width": 1440, "height": 900})
+
+        page.keyboard.press("i")
+        axe = page.locator("#contents [data-item=axes]")
+        bar = axe.locator(".item-durability[data-wear=low]")
+        expect(bar).to_be_visible()
+        assert bar.evaluate("bar => parseFloat(getComputedStyle(bar, '::before').width) === bar.clientWidth / 2")
+        axe.hover()
+        expect(page.locator("#item-info span")).to_have_text("Durability 20/40")
+        capture("backpack-wear")
+        page.keyboard.press("Escape")
+        page.keyboard.press("k")
+        page.locator("[data-recipe=leather_cuirass]").click()
+        rows = page.locator("#craft-rows [data-stack]")
+        expect(rows).to_have_count(3)
+        expect(rows.locator("[data-ingredient=hardened_leather]")).to_have_count(0)
+        expect(rows.filter(has_text="Common deer leather").locator(".single")).to_be_disabled()
+        fine = rows.filter(has_text="Fine deer leather")
+        expect(fine).to_contain_text("36/36")
+        expect(fine.locator(".batch")).to_have_text("All ×2")
+        capture("armor-stacks")
+        fine.locator(".batch").click()
+        player.wait(lambda: player.state["inventory"].get("leather_cuirass") == 2, "crafted two from one grade")
+        toggle = page.locator("#craft-toggle")
+        toggle.click()
+        expect(toggle).to_have_text("Back to stacks")
+        page.keyboard.press("Escape")
+        expect(toggle).to_have_text("Mix grades")
+        toggle.click()
+        player.activate("Add Common deer leather")
+        expect(player.button("Add Fine bear leather")).to_be_disabled()
+        player.activate("Add Fine deer leather")
+        player.activate("Add Fine deer leather")
+        mix = page.locator("#craft-mix")
+        expect(mix).to_contain_text("32/32")
+        player.activate("Remove Common deer leather")
+        expect(mix.locator(".single")).to_be_disabled()
+        player.activate("Add Common deer leather")
+        capture("armor-mix")
+        mix.locator(".single").click()
+        player.wait(lambda: player.state["inventory"].get("leather_cuirass") == 3, "combined two deer leather grades")
+        assert sorted(lot["condition"]["max"] for lot in player.state["lots"]["leather_cuirass"]) == [32, 36, 36]
+        assert player.state["inventory"]["leather"] == 2 and player.state["inventory"]["hardened_leather"] == 1
+        player.close()
 
 
 if __name__ == "__main__":
@@ -319,6 +515,8 @@ if __name__ == "__main__":
         with serve(folder, path) as url:
             browser = automation.chromium.launch(channel=channel)
             try:
+                with tempfile.TemporaryDirectory() as isolated:
+                    mixed_grades(browser, Path(isolated))
                 player = Hunter(browser, url, "Eira", secrets.token_urlsafe(18), world=world)
                 try:
                     journey(player)

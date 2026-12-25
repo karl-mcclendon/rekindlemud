@@ -7,6 +7,7 @@ import { actorFigure } from '../web/figures/actor.ts'
 import { cloaks, createFigure, facialStyles, skins, styles } from '../web/figures/index.ts'
 import { Joint, Rig } from '../web/figures/rig.ts'
 import { wildlife } from '../web/figures/wildlife.ts'
+import catalog from '../data/crafting.json' with { type: 'json' }
 
 const defaultLook = { style: 0, cloak: 0, skin: 1 }
 const wearables = [
@@ -19,7 +20,7 @@ const wearables = [
   'belt',
   'bracer',
   'vest',
-  'armor',
+  'leather_cuirass',
   'cap',
   'shield',
   'diploma',
@@ -123,7 +124,7 @@ test('worn clothes match creation, including dye zero, every layer combination a
     const outfit = starterClothes(look)
     function wear(clothes) {
       player.setGear([], clothes)
-      observer.setEquipment(false, { clothes, armor: false, shield: false })
+      observer.setEquipment(false, { clothes, armor: {}, shield: false })
       const key = appearance(body.geometry)
       assert.equal(appearance(other.geometry), key)
       assert.equal(silhouette.geometry, body.geometry)
@@ -174,6 +175,44 @@ test('stowing a hooded cloak exposes the selected hair', () => {
   }
   assert.equal(covered.size, 1)
   assert.equal(exposed.size, styles.length)
+})
+
+test('leather armor layers by region and replaces the hood and dyed boots until stowed', () => {
+  const pieces = Object.entries(catalog.items).filter(([, item]) => item.armor)
+  assert.equal(pieces.length, 18)
+  for (const figure of [0, 1]) {
+    const look = { ...defaultLook, figure, hood: true, style: 2 }
+    const player = actorFigure({ ...look, id: 'p1', name: 'Rowan', x: 0, z: 0 }, true)
+    const [body, silhouette] = player.root.children.filter(node => node.isSkinnedMesh)
+    const outfit = starterClothes(look)
+    function wear(armor, clothes = outfit) {
+      player.setEquipment(false, { clothes, armor, shield: false })
+      assert.equal(silhouette.geometry, body.geometry)
+      return appearance(body.geometry)
+    }
+    const initial = wear({})
+    const models = new Set([initial])
+    for (const [id, item] of pieces) {
+      const armor = { [item.armor.slot]: id }
+      const key = wear(armor)
+      assert.ok(!models.has(key), id)
+      models.add(key)
+      if (item.armor.slot === 'feet') assert.equal(wear(armor, { ...outfit, boots: 3 }), key)
+      if (item.armor.slot === 'head') {
+        const uncovered = createFigure({ ...look, hood: false, style: 4 }, null, false)
+        uncovered.setGear([id], outfit)
+        assert.equal(appearance(uncovered.root.children.find(node => node.isSkinnedMesh).geometry), key)
+        uncovered.dispose()
+      }
+    }
+    const leather = Object.fromEntries(pieces.filter(([, item]) => !item.armor.hardened).map(([id, item]) => [item.armor.slot, id]))
+    const full = wear(leather)
+    for (const [id, item] of pieces) {
+      if (item.armor.hardened) assert.notEqual(wear({ ...leather, [item.armor.slot]: id }), full)
+    }
+    assert.equal(wear({}), initial)
+    player.dispose()
+  }
 })
 
 test('each town resident has a distinct appearance', () => {
@@ -289,7 +328,7 @@ test('crafted gear matches the observer model and each attack reaches its target
   const point = new Vector3()
   const outfits = new Set()
   for (const weapon of ['axe', 'knife', 'shears', 'pickaxe', 'sword', 'spear']) {
-    const gear = { weapon: weapon === 'axe' ? undefined : weapon, shield: true, armor: true, clothes: starterClothes(actor) }
+    const gear = { weapon: weapon === 'axe' ? undefined : weapon, shield: true, armor: { torso: 'leather_cuirass' }, clothes: starterClothes(actor) }
     player.setEquipment(weapon === 'axe', gear)
     observer.setEquipment(weapon === 'axe', gear)
     const model = appearance(body.geometry)

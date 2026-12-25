@@ -75,7 +75,7 @@ pub fn record_edit(db: &Connection, edit: Edit) -> Result<()> {
         params![
             identity(edit.actor)?,
             identity(edit.target)?,
-            format!("Set {}", edit.field),
+            edit.action,
             edit.previous,
             edit.value
         ],

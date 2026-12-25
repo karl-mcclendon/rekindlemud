@@ -1,9 +1,10 @@
 import { Joint, type Point } from './rig.ts'
 import { axe } from './axe.ts'
-import { armor, knife, pickaxe, shears, shield, spear, sword } from './arms.ts'
+import { knife, pickaxe, shears, shield, spear, sword } from './arms.ts'
+import { armorPieces } from './armor.ts'
 
-type Leg = { leg: Joint; knee: Joint; foot: Joint; side: number }
-type Arm = { arm: Joint; elbow: Joint; side: number }
+export type Leg = { leg: Joint; knee: Joint; foot: Joint; side: number }
+export type Arm = { arm: Joint; elbow: Joint; side: number }
 export type Swing = { elapsed: number; diagonal: boolean; skinning?: boolean }
 const metal = 0xa87d49
 const leather = 0x694432
@@ -340,12 +341,12 @@ export function kneel(elapsed: number) {
   return smooth(elapsed / 0.45) - smooth((elapsed - 1.58) / 0.42)
 }
 
-export function makeGear(hips: Joint, chest: Joint, head: Joint, arms: Arm[], legs: Leg[]) {
+export function makeGear(hips: Joint, chest: Joint, head: Joint, arms: Arm[], legs: Leg[], tapered: boolean) {
   const hand = new Joint(arms[0].elbow, 0, -0.297, 0.007)
   const grip = new Joint(arms[1].elbow, 0, -0.297, 0.007)
   const lamp = new Joint(hips, -0.225, 0.035, 0.171)
   const tail = new Joint(chest, 0.296, 0.507, 0.163)
-  const items = [
+  const items: [string, () => void, string?][] = [
     ['boots', () => legs.forEach(schoolBoots)],
     ['gloves', () => arms.forEach(gloves)],
     ['leggings', () => legs.forEach(leggings)],
@@ -356,7 +357,7 @@ export function makeGear(hips: Joint, chest: Joint, head: Joint, arms: Arm[], le
     ['vest', () => vest(chest)],
     ['cap', () => cap(head)],
     ['shield', () => shield(grip)],
-    ['armor', () => armor(chest, arms)],
+    ...armorPieces(chest, head, arms, legs, tapered),
     ['knife', () => knife(hand)],
     ['shears', () => shears(hand)],
     ['pickaxe', () => pickaxe(hand)],
@@ -365,17 +366,22 @@ export function makeGear(hips: Joint, chest: Joint, head: Joint, arms: Arm[], le
     ['diploma', () => diploma(arms[0].elbow)],
     ['lantern', () => lantern(lamp)],
     ['axe', () => axe(hand, -0.289, 0.793, 0.007)],
-  ] as const
+  ]
   const worn = new Set<string>()
+  const armor = new Set<string>()
   function set(ids: string[], redraw: boolean) {
     if (!redraw && items.every(([id]) => ids.includes(id) === worn.has(id))) return false
     worn.clear()
-    for (const [id, draw] of items) {
+    armor.clear()
+    for (const [id, , piece] of items) {
       if (!ids.includes(id)) continue
       worn.add(id)
-      draw()
+      if (piece) armor.add(piece)
     }
     return true
+  }
+  function draw() {
+    for (const [id, render] of items) if (worn.has(id)) render()
   }
   function update(time: number, stride: number, speed: number, swing?: Swing, attack?: number) {
     if (!worn.size && attack === undefined) return
@@ -470,5 +476,5 @@ export function makeGear(hips: Joint, chest: Joint, head: Joint, arms: Arm[], le
     tail.rotation.x = speed * 0.336 + 0.17 * Math.sin(time * 2.55)
     tail.rotation.z = stride * 0.147
   }
-  return { set, update }
+  return { set, draw, update, armor }
 }

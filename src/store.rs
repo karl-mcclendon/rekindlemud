@@ -532,7 +532,7 @@ mod tests {
         let change = |actor, previous: &str, value: &str| Edit {
             actor,
             target: 1,
-            field: "Strength".into(),
+            action: "Set Strength".into(),
             previous: previous.into(),
             value: value.into(),
         };
@@ -573,8 +573,8 @@ mod tests {
         for sql in [
             "INSERT INTO character_skills VALUES(1,'Inscription',7,0)",
             "INSERT INTO character_skills VALUES(1,'Carpentry',0,8)",
-            "INSERT INTO inventory VALUES(1,'unknown',5)",
-            "INSERT INTO equipment VALUES(1,'weapon','logs')",
+            "INSERT INTO inventory(character_id,item,quantity) VALUES(1,'unknown',5)",
+            "INSERT INTO equipment(character_id,slot,item) VALUES(1,'weapon','logs')",
             "UPDATE equipment SET item='boots:0' WHERE slot='shirt'",
             "INSERT INTO graves VALUES(1,1,2,0)",
         ] {
@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn checkpoint_preserves_all_components_and_only_writes_changes() -> Result<()> {
-        use crate::world::{Grave, Inventory, Weapon};
+        use crate::world::{Grave, Inventory};
         let dir = tempdir()?;
         let (mut db, mut c) = populated(dir.path())?;
         c.map = "Highland".into();
@@ -602,9 +602,16 @@ mod tests {
         c.hp = 130;
         c.stamina = 32;
         c.coins = u32::MAX;
-        c.gear.weapon = Some(Weapon::Sword);
-        c.gear.shield = true;
-        c.gear.armor = true;
+        c.gear.weapon = Some(crate::world::Lot::piece("sword", None));
+        c.gear.shield = Some(crate::world::Lot::piece("shield", None));
+        c.gear.armor[0] = Some(crate::world::Lot::piece(
+            "leather_cuirass",
+            Some(crate::world::Material::skin(
+                crate::world::items::Species::Deer,
+                35,
+                1000,
+            )),
+        ));
         c.gear.clothes = Default::default();
         assert!(c.gear.clothes.restore("pants", "pants:3"));
         c.tenths.insert("Skinning".into(), 473);
@@ -627,8 +634,7 @@ mod tests {
         save_characters(&mut db, vec![c.clone()], vec![], vec![])?;
         assert_eq!(db.total_changes(), changes + 1);
         c.grave = None;
-        c.gear.weapon = None;
-        c.axe = true;
+        c.gear.weapon = Some(crate::world::Lot::piece("axes", None));
         c.inventory = Inventory::default();
         c.practice = Default::default();
         save_characters(&mut db, vec![c.clone()], vec![], vec![])?;

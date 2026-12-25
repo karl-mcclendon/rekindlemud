@@ -111,31 +111,6 @@ export function sword(hand: Joint) {
   }
 }
 
-export function armor(chest: Joint, arms: { arm: Joint; side: number }[]) {
-  chest.loft(binding, 0, [
-    [0.989, 0.266, 0.223], [1.229, 0.288, 0.233], [1.4, 0.304, 0.198],
-  ], 10)
-  for (const y of [1.011, 1.098, 1.185]) {
-    chest.loft(hide, 0, [[y, 0.297, 0.249], [y + 0.077, 0.28, 0.237]], 10)
-  }
-  chest.loft(0xa65830, 0, [[1.266, 0.312, 0.255], [1.341, 0.319, 0.232], [1.397, 0.293, 0.173]], 10)
-  for (const { arm, side } of arms) {
-    const x = side * 0.3
-    arm.loft(binding, x, [
-      [1.202, 0.153, 0.165], [1.345, 0.154, 0.171], [1.452, 0.091, 0.112, 0, -side * 0.055],
-    ])
-    arm.loft(0x944627, x, [
-      [1.246, 0.162, 0.178], [1.35, 0.162, 0.179], [1.46, 0.084, 0.095, 0, -side * 0.061],
-    ])
-    arm.loft(0xc2783d, x, [[1.246, 0.164, 0.18], [1.271, 0.165, 0.181]])
-    arm.gem(stitch, x + side * 0.062, 1.317, 0.159, 0.021)
-    chest.box(binding, 0.118 * side, 1.152, 0.212, 0.038, 0.305, 0.023, -0.185 * side)
-    for (let i = 0; i < 4; i++) {
-      chest.box(stitch, (0.099 + 0.013 * i) * side, 1.045 + 0.07 * i, 0.227, 0.026, 0.012, 0.009)
-    }
-  }
-}
-
 export function shield(grip: Joint) {
   const point = (x: number, y: number, z: number): Point => [0.351 + x, 0.793 + y, 0.135 + z]
   const ring = (r: number, z: number) => Array.from({ length: 16 }, (_, i) => {

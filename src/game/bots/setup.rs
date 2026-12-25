@@ -1,5 +1,5 @@
 use super::*;
-use crate::world::{Grave, Look, SKILLS, Weapon};
+use crate::world::{Grave, Look, SKILLS};
 
 pub struct Rng(pub u64);
 impl Rng {
@@ -53,8 +53,17 @@ impl Rng {
         for skill in ["Mining", "Lumberjacking", "Skinning"] {
             *c.practice.counter(skill).unwrap() = self.index(20) as u8;
         }
-        c.gear.shield = self.index(2) == 1;
-        c.gear.armor = self.index(2) == 1;
+        c.gear.shield = (self.index(2) == 1).then(|| crate::world::Lot::piece("shield", None));
+        c.gear.armor[0] = (self.index(2) == 1).then(|| {
+            crate::world::Lot::piece(
+                "leather_cuirass",
+                Some(crate::world::Material::skin(
+                    crate::world::items::Species::Deer,
+                    35,
+                    1000,
+                )),
+            )
+        });
         let mut items:Vec<_>="logs bandage bark boards bread campfire charcoal cloth cooked flour handle hide ingot leather meat pickaxe shield spear straps sword thread wheat wool yarn".split_whitespace().collect();
         self.shuffle(&mut items);
         for &item in items
@@ -160,9 +169,15 @@ pub async fn create(store: &Store, terrain: Arc<Terrain>, s: Settings) -> Result
                             }
                         }
                         match role {
-                            Role::Miner => c.gear.weapon = Some(Weapon::Pickaxe),
-                            Role::Lumberjack => c.axe = true,
-                            Role::Fighter => c.gear.weapon = Some(Weapon::Sword),
+                            Role::Miner => {
+                                c.gear.weapon = Some(crate::world::Lot::piece("pickaxe", None))
+                            }
+                            Role::Lumberjack => {
+                                c.gear.weapon = Some(crate::world::Lot::piece("axes", None))
+                            }
+                            Role::Fighter => {
+                                c.gear.weapon = Some(crate::world::Lot::piece("sword", None))
+                            }
                             _ => (),
                         }
                     }

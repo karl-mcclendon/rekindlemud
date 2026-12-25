@@ -1,153 +1,220 @@
 #wardrobe:has(#crafting:not([hidden])) {
-  width: min(var(--limit), 585px);
-  height: min(var(--fit), clamp(389px, 100dvh - 196px, 495px));
-  grid-template-rows: auto minmax(0, 1fr);
+  --brass: #d2b37e;
+  --line: #b5a07949;
+  inset: 0;
+  margin: auto;
+  width: min(var(--limit), 634px);
+  height: 75%;
+  padding: 4px 17px 5px;
+  grid-template-rows: 54px minmax(0, 1fr);
+  color: #f1e8d6;
+  font: 15px/1.3 Tahoma, Arial, sans-serif;
+  background: url(/iron.svg), linear-gradient(121deg, #292e2c, #191e1e 51%, #161918 87%, #222624);
+  box-shadow: 0 3px 6px #080907be, 0 13px 30px #0a0a08a3;
 }
-#crafting, #crafting nav, #crafting section, #recipes, #recipe-detail { min-height: 0; min-width: 0 }
+#wardrobe:has(#crafting:not([hidden])) h2 { font-size: 22px; letter-spacing: .025em; text-shadow: 0 2px 2px #000 }
+#wardrobe #craft-icon { width: 30px; height: 30px; color: var(--brass); stroke-width: 1.5 }
+#wardrobe:has(#crafting[hidden]) #craft-icon { display: none }
+#wardrobe #back-pack {
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--brass);
+  padding: 6px 3px;
+  font-size: 14px;
+  gap: 7px;
+}
+#wardrobe #back-pack svg { width: 18px; height: 18px }
+#wardrobe #back-pack:hover { color: #fff0c9 }
 #crafting {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: 37% minmax(0, 1fr);
-  border-top: 1px solid var(--rule);
-  margin-top: 5px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
-#crafting nav {
+#recipes, #craft-rows { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #a78c5d #151719 }
+#recipes {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  flex: none;
+  max-height: 162px;
   align-items: stretch;
-  gap: 7px;
-  padding: 12px 11px 0 0;
-  border-right: 1px solid var(--rule);
+  grid-auto-rows: 80px;
+  scroll-snap-type: y mandatory;
+  background: #090c0d4d;
+  margin: 0 -11px;
+  border-block: 1px solid var(--line);
+  box-shadow: 0 1px #070909cf;
 }
-#recipes, #recipe-detail { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
-#recipes { position: relative }
-#recipes > button, #recipe-detail [data-ingredient] {
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
-  width: 100%;
-  text-align: left;
-  color: var(--cream);
-  gap: 7px;
-  padding: 5px 7px;
-  font-size: 13px;
-  border-bottom: 1px solid #af976920;
+#recipes button {
+  position: relative;
+  scroll-snap-align: start;
+  flex-direction: column;
+  gap: 1px;
+  border-right: 1px solid #bfa2742e;
+  color: #d9d5c6;
+  font-size: 15px;
+  line-height: 1.1;
+  padding: 0 6px 4px;
 }
-#crafting small { display: block; color: var(--muted); font-size: 12px }
-#recipes img, #recipe-detail [data-ingredient] img {
-  width: 37px;
-  height: 37px;
-  justify-self: center;
-}
-#recipes button:hover, #recipe-detail [data-ingredient]:enabled:hover { background: #ba93451b }
 #recipes button[aria-pressed=true] {
-  background: linear-gradient(100deg, #b180353d, #d9ab5c0a);
-  box-shadow: inset 2px 0 #b49355;
-  color: #f8dda9;
+  color: #f6d498;
+  background: linear-gradient(180deg, #a5793521, #b7823950);
+  box-shadow: inset 0 -3px #d4ad67;
 }
-#recipes .ready::after {
+#recipes button:hover:enabled { background-color: #dcb58417; color: #ffe4b7 }
+#recipes button[aria-pressed=true]::after {
   content: '';
-  width: 6px;
+  position: absolute;
+  bottom: 0;
   height: 6px;
+  width: 6px;
+  background: #edc887;
   transform: rotate(45deg);
-  background: #a2c997;
-  box-shadow: 0 0 0 1px #171914, 0 0 0 2px #86a06a69;
-  margin-right: 3px;
+  border: 1px solid #503f23;
+  z-index: 1;
 }
-#crafting section {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  padding: 12px 0 0 14px;
+.craft-art {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
 }
-.recipe-title {
+.craft-art img { width: 100%; height: 100%; display: block }
+#crafting .craft-art.bear img:first-child { filter: brightness(.78) saturate(.66) }
+#recipes .craft-art { width: 45px; height: 45px }
+#recipes [data-recipe^=hardened_] .craft-art { width: 39px; height: 39px }
+#recipes [data-recipe=knife] { font-size: 14px }
+#craft-headings, #craft-rows > div {
   display: grid;
+  grid-template-columns: 1fr 38px 1.05fr 164px;
   align-items: center;
-  grid-template-columns: 80px minmax(0, 1fr);
-  column-gap: 12px;
+}
+#craft-headings {
+  flex: 0 0 40px;
+  color: var(--brass);
+  text-transform: uppercase;
+  letter-spacing: .085em;
+  font: 12px/1.3 var(--mono);
+  padding-top: 6px;
+  border-bottom: 1px solid var(--line);
+}
+#craft-headings > div { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px }
+#craft-result { grid-column: 3; padding-left: 9px }
+#craft-toggle {
+  height: 27px;
+  padding: 0 8px;
+  color: var(--brass);
+  border: 1px solid #93774f;
+  font: 13px Tahoma, Arial, sans-serif;
+}
+#craft-toggle.needed, #craft-toggle:hover:enabled { color: #ffe5b6; background: #77503a; border-color: #c8a570 }
+#craft-toggle:disabled { opacity: .48 }
+#craft-quantity { display: none }
+#craft-site { text-align: right; letter-spacing: 0; text-transform: none; color: #d9c395 }
+#craft-rows {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  grid-auto-rows: minmax(60px, 65px);
+  margin: 0 -10px;
+  padding: 0 10px;
+}
+#craft-rows > div { position: relative; isolation: isolate }
+#craft-rows > div + div { border-top: 1px solid #bda2752b }
+#craft-rows > div::before { content: ''; position: absolute; inset: 0 -9px; z-index: -1 }
+#craft-rows .current::before { box-shadow: inset 2px 0 #c7a367; background: linear-gradient(95deg, #b888382f, #ac874017 70%, transparent) }
+#craft-rows > div:hover::before { background-color: #d0a75210 }
+#craft-rows > p { text-align: center; align-self: center; color: #b4b3a4 }
+#crafting.armor-stacks #craft-rows { grid-auto-rows: minmax(70px, auto) }
+#crafting.armor-stacks .craft-item { font-size: 14px; line-height: 1.15 }
+#crafting.armor-stacks .craft-item small { white-space: nowrap }
+.craft-item { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.craft-item small { display: block; font-size: 12px; color: #b4b3a4; margin-top: 2px }
+.craft-item .qty { color: #d9c395; font: 14px var(--mono); margin-left: auto; white-space: nowrap }
+.craft-item + svg { width: 19px; justify-self: center; color: #ad9465; transform: rotate(180deg) }
+svg + .craft-item { padding: 0 4px 0 8px; gap: 6px }
+svg + .craft-item .craft-art { width: 40px; height: 40px }
+.craft-actions { display: flex; gap: 7px; justify-content: end; align-items: center; color: var(--brass); font-size: 14px }
+.craft-actions button, #stop-craft {
+  width: 70px;
+  height: 36px;
+  border: 1px solid #93774f;
+  background: linear-gradient(#403a2fa1, #231f1b9e);
+  box-shadow: inset 0 0 0 2px #14110e, 0 1px 2px #0b0a09a8;
+  color: #f1e6ce;
+  font-size: 14px;
+}
+.craft-actions .batch {
+  width: 82px;
+  color: #ffe5b6;
+  border-color: #b48e5d;
+  background: url(/iron.svg), linear-gradient(#77503a, #523024 54%, #593529);
+  box-shadow: inset 0 0 0 2px #1e1713, inset 0 0 0 3px #ac7d514f, 0 2px 3px #0807059e;
+}
+.craft-actions button:hover:enabled, #stop-craft:hover { filter: brightness(1.2); border-color: #ffd392 }
+.craft-actions button:active:enabled, #stop-craft:active { transform: translateY(1px) }
+.craft-actions button:disabled { opacity: .48 }
+.craft-actions button:only-child { margin-right: 89px }
+#craft-supply, #craft-supply > div, #work-order {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  color: #dcd6c5;
+}
+#craft-supply { flex: 0 0 44px; border-bottom: 1px solid var(--line) }
+#craft-supply > div { flex: 1 }
+#craft-supply > div + div { border-left: 1px solid var(--line); padding-left: 9px }
+#craft-supply .craft-art { width: 30px; height: 30px }
+#craft-supply .stock { margin-left: auto; color: #f6d498 }
+#craft-supply .short { color: #e6a185 }
+#work-order { flex: 0 0 52px; border-top: 1px solid var(--line) }
+#work-order:not(:has(#work-progress:not([hidden]))) { display: none }
+#work-order #work-progress {
+  order: -1;
+  flex: 1;
+  position: static;
+  display: flex;
+  align-items: center;
+  transform: none;
+  background: none;
+  font: inherit;
+  padding: 0;
+  gap: 15px;
+  color: #f6d498;
+}
+#work-order #work-progress i { flex: 1; height: 6px; margin: 0; background: linear-gradient(#f9d894, #c18d49) }
+#stop-craft { height: 32px }
+#crafting.mixing #craft-headings, #crafting.mixing #craft-rows > div {
+  grid-template-columns: minmax(0, 1fr) 64px 164px;
+  gap: 8px;
+}
+#crafting.mixing #craft-headings > div { grid-area: 1 / 1 }
+#crafting.mixing #craft-site { grid-area: 1 / 3; text-align: center }
+#crafting.mixing #craft-result { grid-column: 2; padding: 0; text-align: right }
+#crafting.mixing #craft-quantity:has(+ #craft-site:empty) { display: block; grid-area: 1 / 3; text-align: center }
+#crafting.mixing #craft-rows { grid-auto-rows: clamp(31px, 100% / 9, 60px); scroll-snap-type: y proximity }
+#crafting.mixing #craft-rows > div { scroll-snap-align: start }
+@media (max-height: 780px) {
+  #crafting.mixing #craft-rows { grid-auto-rows: max(31px, 100% / 3) }
+}
+#crafting.mixing #craft-rows .craft-art { width: 27px; height: 27px }
+#crafting.mixing .qty { color: #d9c395; font: 14px var(--mono); text-align: right }
+#craft-rows .incompatible { color: #b6b4a9 }
+#craft-rows .incompatible small { margin: 0 0 0 auto; color: #c3b9a7; white-space: nowrap }
+#crafting.mixing #craft-rows .craft-actions { justify-content: center; gap: 0 }
+#crafting.mixing #craft-rows button { width: 33px; height: 26px; font-size: 18px }
+#craft-rows output { width: 43px; color: #f1e8d6; font: 15px var(--mono); text-align: center }
+#craft-mix {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  min-height: 62px;
   padding-block: 5px;
 }
-.recipe-title img {
-  grid-row: 1 / 4;
-  width: 80px;
-  height: 80px;
-  padding: 5px;
-  background: radial-gradient(#b8af8c2b, #0a0e1128 66%, #080c0d69);
-  box-shadow: var(--inset-shadow);
-  border: 1px solid #a2895e8a;
-}
-.recipe-title strong {
-  font: 600 17px/1.2 var(--serif);
-  color: #f4deb6;
-}
-#crafting .recipe-title small { color: var(--gold); font: 13px var(--mono) }
-.recipe-title span { font-size: 12px; color: #b7b7a8 }
-#recipe-detail p { margin: 6px 0 15px; font-size: 14px; color: #d8d4c6; min-height: 2.9em }
-#recipe-detail h3 { margin-bottom: 6px }
-#recipe-detail h3 span { order: 1; color: var(--muted); margin-right: 4px; font-size: 11px }
-#recipe-detail [data-ingredient] { padding: 7px 5px; min-height: 59px; font-size: 14px }
-#recipe-detail [data-ingredient]:enabled small { color: #d8b67d }
-#recipe-detail [data-ingredient]:disabled { opacity: 1 }
-#recipe-detail [data-ingredient] b { color: #b6d59d; font: 13px var(--mono) }
-#recipe-detail [data-ingredient] .short { color: #f19f7b }
-.recipe-back { font-size: 13px; padding: 8px 0; gap: 6px }
-.recipe-back svg { width: 15px; height: 15px }
-#work-order { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; border-top: 1px solid var(--rule); padding-top: 9px }
-#work-order :is(#craft-submit, #work-progress) { grid-area: 2 / 1 }
-#work-order:has(#work-progress:not([hidden])) #craft-submit { visibility: hidden }
-#work-order #work-progress {
-  position: static;
-  transform: none;
-  align-self: center;
-  min-width: 0;
-  line-height: 16px;
-  padding: 0 6px;
-  background: none;
-}
-#craft-site { color: #d9cfb5; font-size: 13px; text-align: center }
-#craft-site .fire-action { color: var(--gold); font-size: inherit; text-decoration: underline; text-underline-offset: 2px }
-#craft-site .fire-action:hover { color: var(--cream) }
-#wardrobe #craft-submit { height: 39px; font-size: 15px }
-#wardrobe:has(#crafting:not([hidden])) ~ #alerts { left: 72%; max-width: 39vw }
-@media (min-width: 930px) and (max-width: 1279px) {
-  #wardrobe:has(#crafting:not([hidden])) { width: calc(50vw - 54px) }
-  #crafting nav { padding-right: 7px }
-  #recipes button { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 5px; padding-inline: 5px }
-  #recipes img { width: 32px; height: 32px }
-  #wardrobe:has(#crafting:not([hidden])) ~ #alerts { left: 65%; max-width: 33vw }
-}
-@media (min-width: 611px) and (max-width: 1179px), (min-width: 611px) and (max-height: 690px) {
-  #crafting section { padding: 9px 0 0 10px }
-  .recipe-title { grid-template-columns: 62px minmax(0, 1fr); gap: 0 9px }
-  .recipe-title img { width: 62px; height: 62px }
-  .recipe-title strong { font-size: 15px }
-  #crafting .recipe-title small { font-size: 12px }
-  #recipe-detail p { font-size: 13px; min-height: 0; margin: 5px 0 12px }
-  #recipe-detail [data-ingredient] { padding: 5px 3px; min-height: 49px; font-size: 13px }
-  #recipe-detail [data-ingredient] b { font-size: 12px }
-  .recipe-back { padding-block: 5px }
-  #work-order { gap: 5px; padding-top: 6px }
-  #wardrobe #craft-submit { height: 34px }
-}
-@media (max-width: 610px) {
-  #wardrobe:has(#crafting:not([hidden])) { height: min(var(--fit), 559px) }
-  #crafting { grid-template-columns: minmax(91px, 31%) minmax(0, 1fr) }
-  #crafting nav { padding-right: 5px }
-  #wardrobe #station-filter { padding: 0 1px; font-size: 12px }
-  #recipes button { grid-template-columns: 1fr; padding: 5px; gap: 3px; position: relative; text-align: center; line-height: 1.2 }
-  #recipes small { display: none }
-  #recipes .ready::after { position: absolute; top: 10px; right: 6px }
-  #crafting section { padding: 9px 0 0 8px }
-  .recipe-title { grid-template-columns: 1fr; gap: 5px; padding-block: 0; text-align: center }
-  .recipe-title img { grid-row: auto; justify-self: center; height: 54px; width: 54px }
-  .recipe-title strong { font-size: 16px }
-  #recipe-detail p { margin: 6px 0 11px; font-size: 13px; min-height: 0 }
-  #recipe-detail [data-ingredient] { grid-template-columns: 32px minmax(0, 1fr); row-gap: 0; font-size: 13px }
-  #recipe-detail [data-ingredient] b { grid-column: 2; font-size: 12px }
-  #recipe-detail [data-ingredient] img { grid-row: 1 / 3; width: 32px; height: 32px }
-  #recipe-detail h3 { gap: 4px; font-size: 11px }
-  #recipe-detail h3 span { font-size: 10px; margin: 0 }
-}
-@media (max-height: 565px) {
-  #work-order { padding-top: 3px; gap: 3px }
-  #wardrobe #craft-submit { height: 30px; font-size: 14px }
-  #crafting nav, #crafting section { padding-top: 6px }
-}
+#craft-mix > span { color: #f6d498; font: 14px var(--mono); white-space: nowrap }
+#craft-mix > div:first-of-type { flex: 1; min-width: 0 }
+#craft-mix .craft-item { font-size: 14px; line-height: 1.2 }
+#craft-mix small { color: #ccbfab }

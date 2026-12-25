@@ -39,6 +39,16 @@ async def edit(client, target, field, value, expected="changed"):
     return await receive(client, lambda f: expected in f.get("text", ""))
 
 
+async def add_coins(client, target, amount, recipient=None, balance=None):
+    await client.send(json.dumps(dict(type="addcoins", target=target, amount=amount)))
+    if recipient is None:
+        return (await receive(client, lambda f: f.get("kind") == "error"))["text"]
+    receipt = await receive(recipient, lambda f: "your purse" in f.get("text", ""))
+    assert receipt["kind"] == "system"
+    assert receipt["text"] == f"[GM] Aldric Reed added {amount} coins to your purse. Balance {balance}."
+    assert recipient.game_state["coins"] == balance
+
+
 async def check(folder, path):
     fails = TestCase().assertRaises
     database = folder / "saves/world.sqlite3"
@@ -71,6 +81,7 @@ async def check(folder, path):
         player = await enter(url, other)
         player_id = int((await receive(player, lambda f: "me" in f))["me"][1:])
         await edit(player, player_id, "Strength", 100, "GM character required")
+        assert await add_coins(player, player_id, 100) == "GM character required."
         initial = await enter(url, user)
         assert change("gm", 1) == "OK Committed"
         await closed(initial, 4001)
@@ -81,6 +92,7 @@ async def check(folder, path):
         api(url, "audit", cookie=cookie, expected=403)
         ordinary = await enter(url, cookie)
         await edit(ordinary, player_id, "Strength", 100, "GM character required")
+        assert await add_coins(ordinary, player_id, 100) == "GM character required."
         gm_id = create(url, cookie, 4, "Aldric Reed")["characters"][4]["id"]
         staff = await enter(url, cookie, character=gm_id)
         await closed(ordinary, 4009)
@@ -88,6 +100,16 @@ async def check(folder, path):
         targets = (await receive(staff, lambda f: "targets" in f))["targets"]
         assert {"id": gm_id, "name": "[GM] Aldric Reed"} in targets
         await edit(staff, regular[0]["id"], "Mining", 90, "offline")
+        assert "offline" in await add_coins(staff, regular[0]["id"], 50)
+        assert "positive" in await add_coins(staff, player_id, 0)
+        maximum = 2**32 - 1
+        for amount in (-1, 1.5, "50", maximum + 1):
+            assert await add_coins(staff, player_id, amount) == "Unknown action."
+        await add_coins(staff, gm_id, 100, staff, 100)
+        await add_coins(staff, player_id, 50, player, 50)
+        await add_coins(staff, player_id, maximum - 50, player, maximum)
+        assert "cannot hold" in await add_coins(staff, player_id, 1)
+        assert staff.game_state["coins"] == 100
         for field, value in [("Mining", 9.99), ("Fishing", 1), ("Strength", 0), ("Dexterity", 101), ("Mining", -1)]:
             await edit(staff, gm_id, field, value, "valid")
         await edit(staff, player_id, "Mining", 80.5, "80.5")
@@ -109,6 +131,10 @@ async def check(folder, path):
         events = api(url, "audit?search=Aldric&action=Set%20Mining", cookie=cookie)[0]["events"]
         assert len(events) == 1 and events[0]["result"] == "80.5"
         assert "Ash" in events[0]["target"] and account in events[0]["actor"]
+        grants = api(url, "audit?action=Add%20coins", cookie=cookie)[0]["events"]
+        assert [(g["previous"], g["result"]) for g in grants] == [("50", str(maximum)), ("0", "50"), ("0", "100")]
+        assert all(g["actor"] == events[0]["actor"] and g["target"] == events[0]["target"] for g in grants[:2])
+        assert grants[2]["actor"] == grants[2]["target"] == events[0]["actor"]
         with fails(RuntimeError):
             change("player", 3)
         assert api(url, cookie=cookie)[0]["role"] == "admin"
@@ -118,6 +144,7 @@ async def check(folder, path):
         assert gm["characters"][4]["id"] == gm_id
         staff = await enter(url, cookie, character=gm_id)
         await edit(staff, gm_id, "Strength", 30)
+        assert staff.game_state["coins"] == 100
         change("player", 5, account)
         await closed(staff, 4001)
         plain, cookie = login(url, 0)
@@ -142,10 +169,13 @@ async def check(folder, path):
     with serve(folder, world) as url:
         restored = api(url, cookie=cookie)[0]
         assert restored["role"] == "admin" and restored["characters"][4]["id"] == new_id
+        player = await enter(url, other)
+        assert (await receive(player, lambda f: "me" in f))["coins"] == maximum
+        await player.close()
         events = api(url, "audit", cookie=cookie)[0]["events"]
-        assert len(events) == 17, events
+        assert len(events) == 20, events
         assert events[0]["run"] == "6" and events[2]["action"] == "Delete GM"
-        assert len(api(url, "audit?before=" + str(events[2]["id"]), cookie=cookie)[0]["events"]) == 14
+        assert len(api(url, "audit?before=" + str(events[2]["id"]), cookie=cookie)[0]["events"]) == 17
         staff = await enter(url, cookie, character=new_id)
         for value in range(1, 36):
             await edit(staff, new_id, "Dexterity", value)
@@ -154,7 +184,7 @@ async def check(folder, path):
         assert len(first["events"]) == 50 and first["more"]
         last = first["events"][-1]["id"]
         second = api(url, f"audit?before={last}", cookie=cookie)[0]
-        assert len(second["events"]) == 2 and not second["more"]
+        assert len(second["events"]) == 5 and not second["more"]
         assert second["events"][0]["id"] < last and second["events"][-1]["run"] == "1"
         assert not api(url, "audit?date=2000-01-01", cookie=cookie)[0]["events"]
         tool = [sys.executable, str(ROOT / "tools/roles.py"), account]

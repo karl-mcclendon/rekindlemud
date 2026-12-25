@@ -1,5 +1,6 @@
 use super::{
     Actor, Gear, Grid, Look, RUN_TICKS, TICK_MS, Tile, Vitals, WALK_TICKS, World, combat::Combat,
+    market::Shop,
 };
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -97,7 +98,7 @@ pub(super) struct Resident {
     pub id: String,
     pub group: usize,
     pub tile: Tile,
-    pub trader: bool,
+    pub shop: Option<Shop>,
     pub hp: u16,
     pub fleece_at: u64,
     pub combat: Combat,
@@ -123,10 +124,22 @@ impl Resident {
             id: format!("n{}", index + 1),
             group,
             tile,
-            trader: spawn.kind == Species::Villager
-                && spawn.name.split_whitespace().last().is_some_and(|role| {
-                    role.eq_ignore_ascii_case("trader") || role.eq_ignore_ascii_case("merchant")
-                }),
+            shop: if spawn.kind == Species::Villager {
+                match spawn
+                    .name
+                    .split_whitespace()
+                    .last()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase()
+                    .as_str()
+                {
+                    "trader" | "merchant" => Some(Shop::General),
+                    "tanner" => Some(Shop::Tanner),
+                    _ => None,
+                }
+            } else {
+                None
+            },
             hp: spawn.kind.max_hp(),
             fleece_at: 0,
             combat: Combat::default(),
@@ -190,7 +203,12 @@ impl Resident {
 
     pub fn pause(&mut self, now: u64) {
         self.remaining = 0;
-        self.next_at = now + if self.trader { 60_000 / TICK_MS } else { 160 };
+        self.next_at = now
+            + if self.shop.is_some() {
+                60_000 / TICK_MS
+            } else {
+                160
+            };
     }
 
     fn random(&mut self, upper: u32) -> u32 {

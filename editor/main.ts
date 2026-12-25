@@ -539,7 +539,7 @@ function startGame() {
   }
   const frame = document.createElement('iframe')
   frame.id = 'playtest'
-  frame.title = 'Game'
+  frame.ariaLabel = 'Game'
   frame.src = '/play.html'
   const start = get<HTMLSelectElement>('play-from').value === 'view' ? center : undefined
   const timeout = window.setTimeout(() => stopGame('Game did not start. Check the editor server.'), 30000)

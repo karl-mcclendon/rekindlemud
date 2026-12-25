@@ -162,9 +162,10 @@ function play(
     if (resizeTimer) reportViewport()
     if (action.type === 'stop') actors.stop()
     if (action.type === 'move' || action.type === 'teleport' || action.type === 'door' || action.type === 'stairs' ||
-        action.type === 'attack' || action.type === 'skin' || action.type === 'shear' || action.type === 'gather' || action.type === 'craft' ||
+        action.type === 'attack' || action.type === 'skin' || action.type === 'shear' || action.type === 'gather' ||
+        action.type === 'craft' || action.type === 'station' ||
         action.type === 'recover' || action.type === 'take' || action.type === 'place' ||
-        action.type === 'pickup' || action.type === 'chop' || action.type === 'find' || action.type === 'source' ||
+        action.type === 'pickup' || action.type === 'chop' || action.type === 'find' ||
         (action.type === 'command' && /^\/?(recall|rec|talk|open|close|door|stairs|up|down|find axe|pickup|take|get|chop|hunt|attack|craft|place)\b/i.test(action.text)))
       input.stop()
     input.wake()
@@ -251,6 +252,7 @@ function play(
 
   function receive(message: Exclude<Message, { type: 'world' }>) {
     if (message.type === 'targets') return palette?.targets(message.targets)
+    if (message.type === 'station') return pack.craft(message.at)
     if (message.type !== 'line') {
       const previous = state?.actors.get(state.me)
       const cutters = state && message.type === 'delta' && message.stumps
@@ -283,7 +285,7 @@ function play(
         actors.plan(message.next_step)
         input.wake()
       }
-      if (me !== previous || message.type === 'state' || message.inventory || message.stats || message.skills ||
+      if (me !== previous || message.type === 'state' || message.inventory || message.lots || message.worn || message.stats || message.skills ||
           message.vitals || message.stamina !== undefined || message.activity !== undefined || message.grave !== undefined || message.hunting !== undefined) {
         ui.update(state, me)
         input.wake()
@@ -292,7 +294,7 @@ function play(
     }
     const actor = message.speaker ? visible.get(message.speaker) : undefined
     ui.write(message, actor)
-    if (actor && message.kind === 'say') actors.speak(actor.id, message.text)
+    if (actor && message.kind === 'say' && !message.offers) actors.speak(actor.id, message.text)
     if (message.sound === 'recall') {
       actors.reset()
       town.snapCamera()

@@ -1,5 +1,5 @@
 import { terrainCorners } from '../web/terrain.ts'
-import { doorway, hasDoor, inBounds, objectCells, spawnPositions, type WorldMap } from '../web/world.ts'
+import { doorway, hasDoor, inside, inBounds, objectCells, spawnPositions, type WorldMap } from '../web/world.ts'
 import type { Tile } from '../web/protocol.ts'
 
 export const wilderness = ['tree', 'spruce', 'fir', 'aspen', 'snag', 'stump', 'boulder', 'rock', 'bush']
@@ -100,7 +100,12 @@ function clearance(cells: Uint8Array, width: number) {
 
 export function access(map: WorldMap, showClearance = false) {
   const { cells, count, occupied } = land(map)
-  const reachable = ({ x, z }: Tile) => inBounds(map, x, z) && cells[z * map.terrain[0].length + x] === 2
+  const reachable = (tile: Tile) => {
+    const width = map.terrain[0].length
+    const building = occupied.get(tile.z * width + tile.x)
+    const { x, z } = building && inside(building, tile) ? doorway(building) : tile
+    return inBounds(map, x, z) && cells[z * width + x] === 2
+  }
   const doors = map.objects.filter(obj => hasDoor(obj.kind) || obj.kind === 'stall').map(doorway)
   const residents = spawnPositions(map, occupied)
   const isolated = cells.reduce((sum, value) => sum + Number(value === 1), 0)

@@ -98,6 +98,28 @@ export function dryingHide(g: Shapes) {
   }
 }
 
+function leatherbench(g: Shapes) {
+  trestle(g, .75)
+  g.face([[-.4, .865, .4], [.18, .865, .4], [.27, .865, -.06], [-.18, .865, -.19], [-.37, .865, -.07]], 0xaa6338)
+  g.face([[-.4, .865, .4], [-.35, .52, .424], [-.08, .46, .439], [.11, .58, .43], [.18, .865, .4]], 0x87452b)
+  g.beam([-.36, .835, .41], [-.32, .55, .43], .012, cord)
+  g.beam([-.32, .55, .43], [-.08, .496, .445], .012, cord)
+  for (const x of [.3, .48]) g.local(x, 0, -.21, 0, () => {
+    drum(g, .864, .183, .072, .072, timber)
+    drum(g, .887, .137, .064, .064, x === .3 ? linen : cord)
+    drum(g, 1.024, .024, .072, .072, oak)
+  })
+  g.local(.36, 0, .15, -.38, () => {
+    g.box(0, .894, .072, .075, .063, .216, timber)
+    g.box(0, .894, -.03, .08, .07, .036, iron)
+    g.face([[-.038, .89, -.039], [.039, .89, -.039], [.061, .89, -.148], [-.035, .89, -.205]], edge)
+  })
+  for (const x of [-.29, .055]) {
+    g.box(x, .928, -.271, .087, .141, .175, 0x50382b)
+  }
+  g.beam([-.47, .941, -.271], [.19, .941, -.271], .135, 0x81452e)
+}
+
 function tannery(g: Shapes) {
   frame(g)
   dryingHide(g)
@@ -228,6 +250,7 @@ function mill(g: Shapes) {
 
 const sites = {
   sawbench: [sawbench, .61, .41, 1.54],
+  leatherbench: [leatherbench, .61, .45, 1.05],
   tannery: [tannery, .589, .31, 2.01],
   loom: [loom, .57, .36, 2.012],
   anvil: [anvil, .56, .38, 1.12],
