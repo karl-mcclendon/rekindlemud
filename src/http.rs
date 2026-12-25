@@ -617,7 +617,7 @@ async fn protect(request: Request, next: Next) -> Response {
         HeaderValue::from_static(concat!(
             "default-src 'self'; object-src 'none'; base-uri 'none'; ",
             "form-action 'self'; frame-src 'none'; frame-ancestors 'none'; ",
-            "style-src 'self' 'sha256-kZnMd20XzqKWbRAiB9Prvx9dCyq/Q9sw38poflQohtQ='"
+            "style-src 'self' 'sha256-YD2GZyqxG3+fWZOULLEn49uUlSPmoPq1HKWcrikTY8M='"
         )),
     );
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));

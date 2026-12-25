@@ -1,7 +1,7 @@
 import { protection, quality } from './quality.js'
 import { armorInfo, averageLeather, base, canMixGrades, durability, materialName, packed, tan } from './items'
 import './crafting.css'
-import catalog from '../data/crafting.json'
+import catalog from '../data/crafting.json' with { type: 'json' }
 import { clothingId, dyes, garments, type Garment } from './clothing'
 import { byId, element, icon } from './dom'
 import type { Action, Actor, Lot, Material, State, Tile } from './protocol'
