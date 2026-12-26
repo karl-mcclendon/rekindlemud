@@ -110,7 +110,7 @@ async def check(folder, path):
         await add_coins(staff, player_id, maximum - 50, player, maximum)
         assert "cannot hold" in await add_coins(staff, player_id, 1)
         assert staff.game_state["coins"] == 100
-        for field, value in [("Mining", 9.99), ("Fishing", 1), ("Strength", 0), ("Dexterity", 101), ("Mining", -1)]:
+        for field, value in [("Mining", 9.99), ("Smelting", 1), ("Strength", 0), ("Dexterity", 101), ("Mining", -1)]:
             await edit(staff, gm_id, field, value, "valid")
         await edit(staff, player_id, "Mining", 80.5, "80.5")
         line = await receive(player, lambda f: "changed your Mining" in f.get("text", ""))

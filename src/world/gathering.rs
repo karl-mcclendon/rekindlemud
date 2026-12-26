@@ -71,7 +71,13 @@ impl Character {
     ) -> (Option<u32>, Option<String>) {
         let rank = u32::from(self.skill(skill));
         let success = draw(2000) < 1000 + rank;
-        let count = success.then(|| 1 + u32::from(draw(5000) < 500 + 4 * rank));
+        let bonus = 500 + 4 * rank;
+        let chance = self
+            .gear
+            .weapon
+            .as_ref()
+            .map_or(bonus, |tool| tool.scale(bonus));
+        let count = success.then(|| 1 + u32::from(draw(5000) < chance));
         let gain = self.train(skill, ceiling, success, draw).then(|| {
             let score = f32::from(self.skill(skill)) / 10.;
             format!("Your {skill} skill has increased to {score:.1}.")
@@ -166,15 +172,11 @@ impl World {
         self.plan(conn, Plan::default());
         let p = self.players.get_mut(&conn).unwrap();
         let c = &mut p.character;
-        let skinning = c.skill("Skinning");
         let resources = &mut self.ground.resources;
         let (skill, ceiling) = match work {
             Work::Mine => ("Mining", 60),
-            Work::Chop => ("Lumberjacking", 60),
-            Work::Skin(id) => {
-                let corpse = resources.corpses.iter().find(|body| body.id == id).unwrap();
-                ("Skinning", corpse.kind.training_limit())
-            }
+            Work::Chop => ("Carpentry", super::progression::GATHERING_LIMIT),
+            Work::Skin(_) => ("Leatherworking", super::progression::GATHERING_LIMIT),
             _ => unreachable!(),
         };
         let stats = c.stats;
@@ -251,12 +253,12 @@ impl World {
                     }
                 } else {
                     use super::{Lot, Material, items::Species as Hide};
-                    let (kind, min) = if body.kind == Species::Bear {
-                        (Hide::Bear, 30)
+                    let kind = if body.kind == Species::Bear {
+                        Hide::Bear
                     } else {
-                        (Hide::Deer, 20)
+                        Hide::Deer
                     };
-                    let hide = Material::skin(kind, min + draw(21), skinning);
+                    let hide = Material::skin(kind);
                     c.inventory.put(Lot::stack("hide", amount, Some(hide)));
                     format!(
                         "You recover {amount} hide{} and {meat} raw meat.",
@@ -279,6 +281,32 @@ impl World {
 mod tests {
     use super::*;
     use crate::world::Look;
+
+    #[test]
+    fn tool_grades_scale_only_the_chance_of_a_second_resource() {
+        use crate::world::{Lot, items::Grade};
+        for (grade, threshold) in [
+            (Grade::Shoddy, 1500),
+            (Grade::Standard, 2500),
+            (Grade::Masterwork, 3000),
+        ] {
+            let mut c = Character::new(1, "Ash".into(), Look::default());
+            c.gear.weapon = Some(Lot::finished("pickaxe", None, grade));
+            c.tenths.insert("Mining".into(), 500);
+            for (success, bonus, expected) in [
+                (1500, 0, None),
+                (1499, threshold, Some(1)),
+                (1499, threshold - 1, Some(2)),
+            ] {
+                let mut rolls = [success, bonus].into_iter();
+                assert_eq!(
+                    c.gather_roll("Mining", 60, |n| rolls.next().unwrap_or(n - 1))
+                        .0,
+                    expected
+                );
+            }
+        }
+    }
 
     #[test]
     fn gathering_success_and_yield_are_independent_of_training() {

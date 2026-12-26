@@ -183,7 +183,7 @@ def journey(player):
     expect(crafting.locator("#recipes button:visible")).to_have_text(["Leather", "Hardened Leather"])
     panel = page.locator("#wardrobe")
     bounds = panel.bounding_box()
-    assert bounds == dict(x=403, y=112.5, width=634, height=675), bounds
+    assert bounds["x"] == 403 and bounds["width"] == 634 and 200 < bounds["height"] < 400, bounds
     expect(tab("straps")).to_be_hidden()
     expect(tab("hardened_helm")).to_be_hidden()
     player.command("go 20 20")
@@ -262,7 +262,7 @@ def journey(player):
     key("k")
     tab("hardened_leather").click()
     preview = crafting.locator(".current svg + .craft-item")
-    expect(preview).to_have_text("Good deer hardened leather")
+    expect(preview).to_have_text("deer hardened leather")
     leather = preview.inner_text()
     expect(crafting.locator("[data-ingredient=hide]")).to_contain_text(f"deer hide×{hides}")
     supply = crafting.locator("#craft-supply")
@@ -273,11 +273,13 @@ def journey(player):
     assert requirements["y"] + requirements["height"] == crafting.locator("#craft-headings").bounding_box()["y"]
     expect(crafting.locator(".batch")).to_have_count(int(min(hides, bark) > 1))
     expect(submit).to_be_enabled()
-    assert panel.bounding_box() == bounds
+    bounds = panel.bounding_box()
+    assert bounds["x"] == 403 and bounds["height"] < 480, bounds
     player.capture("tanning")
     page.set_viewport_size({"width": 1024, "height": 640})
     expect(submit).to_be_in_viewport(ratio=0.99)
-    assert panel.bounding_box() == dict(x=195, y=80, width=634, height=480)
+    compact = panel.bounding_box()
+    assert compact["x"] == 195 and compact["height"] == bounds["height"], compact
     player.capture("tanning-compact")
     page.set_viewport_size({"width": 1440, "height": 900})
     make("hardened_leather")
@@ -317,13 +319,11 @@ def journey(player):
     tab("leather_helm").click()
     expect(rows).to_have_text("No leather in your backpack.")
     expect(rows.locator("button")).to_have_count(0)
-    expect(crafting.locator("#craft-toggle")).to_be_hidden()
     tab("hardened_helm").click()
-    expect(crafting.locator("#craft-toggle")).to_be_hidden()
-    expect(crafting.locator("#craft-mix")).to_be_hidden()
+    expect(crafting.locator("#craft-result")).to_have_text("Standard stats")
     expect(rows.locator("[data-ingredient=hardened_leather]")).to_contain_text(leather)
-    expect(preview).to_contain_text("Good deer hardened leather helm · 56%")
-    expect(preview).to_contain_text("7 armor")
+    expect(preview).to_contain_text("deer hardened leather helm")
+    expect(preview).to_contain_text("13 armor")
     expect(submit).to_have_text("One")
     expect(submit).to_be_enabled()
     expect(rows.locator(".batch")).to_be_disabled()
@@ -348,26 +348,25 @@ def journey(player):
     player.capture("armor-equipped-compact")
     page.set_viewport_size({"width": 1440, "height": 900})
     page.locator("#details-tab").click()
-    for skill in ("Lumberjacking", "Carpentry", "Skinning", "Spinning", "Tanning", "Leatherworking"):
+    for skill in ("Carpentry", "Cooking", "Tailoring", "Leatherworking"):
         value = player.state["skills"][skill]
-        if skill in ("Lumberjacking", "Skinning") and not value:
-            continue
         assert value > 0, skill
         expect(page.get_by_role("progressbar", name=skill, exact=True)).to_have_js_property("value", value)
 
-    expect(page.locator("#skills select")).to_have_count(17)
+    expect(page.locator("#skills select")).to_have_count(24)
+    expect(page.locator("#skills h4")).to_have_count(8)
     expect(page.locator("#stats select")).to_have_count(3)
-    expect(page.locator("#skill-total")).to_have_text(f"{sum(player.state['skills'].values()):.1f} / 720")
+    expect(page.locator("#skill-total")).to_have_text(f"{sum(player.state['skills'].values()):.1f} / 500")
     expect(page.locator("#stat-total")).to_have_text(f"{sum(player.state['stats'].values())} / 225")
     page.get_by_role("combobox", name="Mining advancement").select_option("lock")
     page.get_by_role("combobox", name="Strength advancement").select_option("lower")
     player.wait(lambda: player.state["training"] == {"Mining": "lock", "Strength": "lower"}, "set advancement")
-    last = page.get_by_role("combobox", name="Weaving advancement")
-    expect(last).to_be_in_viewport(ratio=0.99)
+    last = page.get_by_role("combobox", name="Stealing advancement")
+    page.locator("#skills").evaluate("el => el.scrollTop = 0")
     player.capture("training")
     page.set_viewport_size({"width": 1024, "height": 640})
     last.press("l")
-    player.wait(lambda: player.state["training"].get("Weaving") == "lock", "locked Weaving by keyboard")
+    player.wait(lambda: player.state["training"].get("Stealing") == "lock", "locked Stealing by keyboard")
     expect(last).to_be_focused()
     expect(last).to_be_in_viewport(ratio=0.99)
     player.capture("training-compact")
@@ -504,7 +503,7 @@ def banking(browser, folder):
         player.close()
 
 
-def mixed_grades(browser, folder):
+def species_stacks(browser, folder):
     world = dict(GRASSLAND, objects=[{"kind": "leatherbench", "x": 21, "z": 20}])
     path = write_world(folder, world)
     password = secrets.token_urlsafe(18)
@@ -513,19 +512,18 @@ def mixed_grades(browser, folder):
         player.enter(create=True)
         player.close()
 
-    def leather(species, durability, count, quality, hardened=False):
+    def leather(species, count, hardened=False):
         item = "hardened_leather" if hardened else "leather"
-        units = durability * 2500 * 2500
-        material = dict(species=species, original=30, units=units, hardened=hardened, quality_thirds=3 * quality)
-        return dict(key=f"{item}#{species}-30-{units}-{int(hardened)}-{3 * quality}", count=count, material=material)
+        material = dict(species=species, hardened=hardened)
+        return dict(key=f"{item}#{species}", count=count, material=material)
 
     with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
         db.execute("INSERT INTO character_skills SELECT id,'Leatherworking',700 FROM characters")
         db.execute("UPDATE inventory SET lots=json_set(lots, '$[0].condition.current', 20) WHERE item='axes'")
-        plain = [leather("deer", 24, 2, 40), leather("deer", 36, 8, 65), leather("bear", 36, 1, 65)]
+        plain = [leather("deer", 10), leather("bear", 1)]
         db.executemany("INSERT INTO inventory(character_id,item,quantity,lots) SELECT id,?,?,? FROM characters", [
             ("leather", 11, json.dumps(plain)),
-            ("hardened_leather", 1, json.dumps([leather("deer", 46, 1, 65, True)])),
+            ("hardened_leather", 1, json.dumps([leather("deer", 1, True)])),
             ("thread", 6, "[]"),
         ])
     with serve(folder, path) as url:
@@ -545,41 +543,30 @@ def mixed_grades(browser, folder):
         expect(bar).to_be_visible()
         assert bar.evaluate("bar => parseFloat(getComputedStyle(bar, '::before').width) === bar.clientWidth / 2")
         axe.hover()
-        expect(page.locator("#item-info span")).to_have_text("Durability 20/40")
+        expect(page.locator("#item-info span")).to_have_text("Standard · 9 damage · Durability 20/40")
         capture("backpack-wear")
         page.keyboard.press("Escape")
         page.keyboard.press("k")
         page.locator("[data-recipe=leather_cuirass]").click()
         rows = page.locator("#craft-rows [data-stack]")
-        expect(rows).to_have_count(3)
+        expect(rows).to_have_count(2)
         expect(rows.locator("[data-ingredient=hardened_leather]")).to_have_count(0)
-        expect(rows.filter(has_text="Common deer leather").locator(".single")).to_be_disabled()
-        fine = rows.filter(has_text="Fine deer leather")
-        expect(fine).to_contain_text("36/36")
-        expect(fine.locator(".batch")).to_have_text("All ×2")
+        expect(rows.filter(has_text="bear leather").locator(".single")).to_be_disabled()
+        deer = rows.filter(has_text="deer leather")
+        expect(deer).to_contain_text("8 armor")
+        expect(deer).to_contain_text("30 durability")
+        expect(rows.filter(has_text="bear leather")).to_contain_text("40 durability")
+        expect(deer.locator(".batch")).to_have_text("All ×3")
         capture("armor-stacks")
-        fine.locator(".batch").click()
-        player.wait(lambda: player.state["inventory"].get("leather_cuirass") == 2, "crafted two from one grade")
-        toggle = page.locator("#craft-toggle")
-        toggle.click()
-        expect(toggle).to_have_text("Back to stacks")
-        page.keyboard.press("Escape")
-        expect(toggle).to_have_text("Mix grades")
-        toggle.click()
-        player.activate("Add Common deer leather")
-        expect(player.button("Add Fine bear leather")).to_be_disabled()
-        player.activate("Add Fine deer leather")
-        player.activate("Add Fine deer leather")
-        mix = page.locator("#craft-mix")
-        expect(mix).to_contain_text("32/32")
-        player.activate("Remove Common deer leather")
-        expect(mix.locator(".single")).to_be_disabled()
-        player.activate("Add Common deer leather")
-        capture("armor-mix")
-        mix.locator(".single").click()
-        player.wait(lambda: player.state["inventory"].get("leather_cuirass") == 3, "combined two deer leather grades")
-        assert sorted(lot["condition"]["max"] for lot in player.state["lots"]["leather_cuirass"]) == [32, 36, 36]
+        deer.locator(".batch").click()
+        player.wait(lambda: player.state["inventory"].get("leather_cuirass") == 3, "crafted three deer cuirasses")
+        for lot in player.state["lots"]["leather_cuirass"]:
+            assert lot["condition"]["max"] == {"Standard": 30, "Exceptional": 33, "Masterwork": 36}[lot["grade"]]
         assert player.state["inventory"]["leather"] == 2 and player.state["inventory"]["hardened_leather"] == 1
+        page.locator("#back-pack").click()
+        page.locator("#contents [data-item=leather_cuirass]").first.hover()
+        expect(page.locator("#item-info span")).to_contain_text(player.state["lots"]["leather_cuirass"][0]["grade"])
+        capture("armor-grade")
         player.close()
 
 
@@ -601,14 +588,14 @@ if __name__ == "__main__":
             novice.close()
         with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
             db.executemany("INSERT INTO character_skills SELECT id,?,? FROM characters", [
-                ("Carpentry", 300), ("Cooking", 450), ("Tanning", 800), ("Spinning", 450), ("Leatherworking", 800),
+                ("Carpentry", 300), ("Cooking", 450), ("Tailoring", 450), ("Leatherworking", 800),
             ])
         with serve(folder, path) as url:
             try:
                 with tempfile.TemporaryDirectory() as isolated:
                     banking(browser, Path(isolated))
                 with tempfile.TemporaryDirectory() as isolated:
-                    mixed_grades(browser, Path(isolated))
+                    species_stacks(browser, Path(isolated))
                 player = Hunter(browser, url, "Eira", password, world=world)
                 try:
                     journey(player)

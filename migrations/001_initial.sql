@@ -25,6 +25,7 @@ CREATE TABLE characters (
     hp INTEGER NOT NULL CHECK (hp BETWEEN 0 AND 60 + 4 * str),
     stamina INTEGER NOT NULL CHECK (stamina BETWEEN 0 AND 60 + 4 * dex),
     coins INTEGER NOT NULL CHECK (coins BETWEEN 0 AND 4294967295),
+    training TEXT NOT NULL DEFAULT '{}' CHECK (json_type(training) = 'object'),
     UNIQUE (owner, slot)
 ) STRICT;
 
@@ -47,7 +48,6 @@ CREATE TABLE character_skills (
     character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
     skill TEXT NOT NULL,
     tenths INTEGER NOT NULL CHECK (tenths BETWEEN 0 AND 1000),
-    practice INTEGER NOT NULL CHECK (practice BETWEEN 0 AND 19),
     PRIMARY KEY (character_id, skill)
 ) STRICT, WITHOUT ROWID;
 
@@ -55,13 +55,18 @@ CREATE TABLE inventory (
     character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
     item TEXT NOT NULL,
     quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 4294967295),
+    lots TEXT NOT NULL DEFAULT '[]',
     PRIMARY KEY (character_id, item)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE equipment (
     character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
-    slot TEXT NOT NULL CHECK (slot IN ('weapon','shield','armor','shirt','pants','boots','cloak')),
+    slot TEXT NOT NULL CHECK (slot IN (
+        'weapon','shield','shirt','pants','boots','cloak',
+        'head','neck','shoulders','torso','forearms','hands','thighs','shins','feet'
+    )),
     item TEXT NOT NULL,
+    piece TEXT,
     PRIMARY KEY (character_id, slot)
 ) STRICT, WITHOUT ROWID;
 
@@ -69,13 +74,15 @@ CREATE TABLE graves (
     character_id INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
     x INTEGER NOT NULL CHECK (x BETWEEN -32768 AND 32767),
     z INTEGER NOT NULL CHECK (z BETWEEN -32768 AND 32767),
-    floor INTEGER NOT NULL CHECK (floor BETWEEN 0 AND 255)
+    floor INTEGER NOT NULL CHECK (floor BETWEEN 0 AND 255),
+    coins INTEGER NOT NULL DEFAULT 0 CHECK (coins >= 0)
 ) STRICT;
 
 CREATE TABLE grave_items (
     character_id INTEGER NOT NULL REFERENCES graves(character_id) ON DELETE CASCADE,
     item TEXT NOT NULL,
     quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 4294967295),
+    lots TEXT NOT NULL DEFAULT '[]',
     PRIMARY KEY (character_id, item)
 ) STRICT, WITHOUT ROWID;
 
@@ -92,3 +99,18 @@ CREATE TABLE audit (
 ) STRICT;
 
 CREATE INDEX audit_action ON audit(action, id);
+
+CREATE TABLE banks (
+    owner INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    coins INTEGER NOT NULL CHECK (coins BETWEEN 0 AND 4294967295)
+) STRICT;
+
+CREATE TABLE bank_slots (
+    owner INTEGER NOT NULL REFERENCES banks(owner) ON DELETE CASCADE,
+    slot INTEGER NOT NULL CHECK (slot BETWEEN 0 AND 24),
+    item TEXT NOT NULL,
+    quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 4294967295),
+    lots TEXT NOT NULL CHECK (json_valid(lots)),
+    PRIMARY KEY (owner, slot)
+) STRICT, WITHOUT ROWID;

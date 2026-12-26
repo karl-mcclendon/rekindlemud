@@ -76,7 +76,7 @@ async def harvest(socket, verb, item, minimum, **args):
         assert 0 <= gained <= 2
         if not gained:
             assert state["inventory"] == before["inventory"]
-            skill = {"logs": "Lumberjacking", "ore": "Mining", "hide": "Skinning"}[item]
+            skill = {"logs": "Carpentry", "ore": "Mining", "hide": "Leatherworking"}[item]
             old = before["skills"][skill]
             allowed = (old, round(old + 0.1, 1)) if old < 20 else (old,)
             assert state["skills"][skill] in allowed
@@ -91,11 +91,9 @@ async def craft(socket, *items):
         previous = socket.game_state["skills"].get(recipe["skill"], 0)
         changes = {key: -n for key, n in recipe["inputs"].items()}
         changes[item] = recipe["count"]
-        materials = {
-            socket.game_state["lots"][key][0]["key"]: n
-            for key, n in recipe["inputs"].items() if key in ("hide", "leather", "hardened_leather")
-        }
-        state = await exchange(socket, "craft", changes, item=item, materials=materials)
+        material = next((socket.game_state["lots"][key][0]["key"]
+                         for key in recipe["inputs"] if key in ("hide", "leather", "hardened_leather")), None)
+        state = await exchange(socket, "craft", changes, item=item, material=material)
         assert state["skills"][recipe["skill"]] == previous >= recipe["ceiling"], item
         assert not state.get("activity")
 
@@ -166,7 +164,7 @@ async def workshop(folder):
             assert all(0 <= state["skills"][skill] <= (index + 1) * 0.2 for skill in ("Melee", "Tactics"))
             assert "Hunting" not in state["skills"]
             if index == 0:
-                assert state["skills"]["Skinning"] == 0
+                assert state["skills"]["Leatherworking"] == skills["Leatherworking"]
             else:
                 assert state["stamina"] < state["max_stamina"]
                 fed = await exchange(player, "use", {"cooked": -1}, item="cooked")
@@ -221,11 +219,11 @@ async def workshop(folder):
         await craft(player, "leather", "hardened_leather")
         leather = player.game_state["lots"]["leather"][0]["key"]
         hardened = player.game_state["lots"]["hardened_leather"][0]["key"]
-        await rejected(player, "craft", item="straps", materials={leather: 1})
-        await rejected(player, "craft", item="hardened_helm", materials={hardened: 1})
+        await rejected(player, "craft", item="straps", material=leather)
+        await rejected(player, "craft", item="hardened_helm", material=hardened)
         await walk(23, 20)
-        await rejected(player, "craft", item="straps", materials={hardened: 1})
-        await rejected(player, "craft", item="hardened_helm", materials={leather: 1})
+        await rejected(player, "craft", item="straps", material=hardened)
+        await rejected(player, "craft", item="hardened_helm", material=leather)
         await craft(player, "straps", "hardened_helm")
         await rejected(player, "craft", item="boards")
         await walk(19, 22)
@@ -266,32 +264,33 @@ async def armor(folder):
     with serve(folder, path) as url:
         token = register(url, 0, boots=7)
 
-    def leather(species, durability, count, quality, hardened=False):
+    def leather(species, count, hardened=False):
         item = "hardened_leather" if hardened else "leather"
-        units = durability * 2500 * 2500
-        material = dict(species=species, original=30, units=units, hardened=hardened, quality_thirds=3 * quality)
-        return dict(key=f"{item}#{species}-30-{units}-{int(hardened)}-{3 * quality}", count=count, material=material)
+        material = dict(species=species, hardened=hardened)
+        return dict(key=f"{item}#{species}", count=count, material=material)
 
     with closing(sqlite3.connect(folder / "saves/world.sqlite3")) as db, db:
         character_id, = db.execute("UPDATE characters SET str=20 RETURNING id").fetchone()
         db.execute("INSERT INTO character_skills VALUES (?, 'Leatherworking', 900)", (character_id,))
-        plain = [leather("deer", 24, 2, 40), leather("deer", 36, 13, 65), leather("bear", 36, 1, 65)]
+        plain = [leather("deer", 15), leather("bear", 1)]
         db.executemany("INSERT INTO inventory(character_id,item,quantity,lots) VALUES (?,?,?,?)", [
             (character_id, "leather", 16, json.dumps(plain)),
-            (character_id, "hardened_leather", 2, json.dumps([leather("deer", 46, 2, 65, True)])),
+            (character_id, "hardened_leather", 2, json.dumps([leather("deer", 2, True)])),
             (character_id, "thread", 16, "[]"),
             (character_id, "straps", 6, "[]"),
         ])
     with serve(folder, path) as url:
         player = await enter(url, token, world)
         start = await until(player)
-        common, fine, bear = (lot["key"] for lot in start["lots"]["leather"])
-        await rejected(player, "craft", item="leather_cuirass", materials={common: 3})
-        await rejected(player, "craft", item="leather_cuirass", materials={common: 2, bear: 1})
+        deer, bear = (lot["key"] for lot in start["lots"]["leather"])
+        await rejected(player, "craft", item="leather_cuirass", material=bear)
+        await rejected(player, "craft", item="leather_cuirass")
         made = await exchange(player, "craft", {"leather": -3, "thread": -2, "leather_cuirass": 1},
-                              item="leather_cuirass", materials={common: 2, fine: 1})
-        assert made["lots"]["leather_cuirass"][0]["material"]["quality_thirds"] == 145
-        assert made["lots"]["leather_cuirass"][0]["condition"] == {"current": 28, "max": 28}
+                              item="leather_cuirass", material=deer)
+        cuirass = made["lots"]["leather_cuirass"][0]
+        assert cuirass["material"] == {"species": "deer", "hardened": False}
+        maximum = {"Standard": 30, "Exceptional": 33, "Masterwork": 36}[cuirass["grade"]]
+        assert cuirass["condition"] == {"current": maximum, "max": maximum}
         kit = {
             "torso": "leather_cuirass", "head": "leather_helm", "neck": "leather_gorget",
             "shoulders": "leather_spaulders", "forearms": "leather_bracers", "hands": "leather_gloves",
@@ -306,7 +305,7 @@ async def armor(folder):
             state = await exchange(player, "use", changes, item=item)
         assert actor(state)["gear"]["armor"] == kit
         assert actor(state)["gear"]["clothes"] == {"cloak": 0, "shirt": 0, "pants": 0}
-        assert state["lots"]["leather"] == [start["lots"]["leather"][2]]
+        assert state["lots"]["leather"] == [start["lots"]["leather"][1]]
         await craft(player, "hardened_boots")
         message = await rejected(player, "use", item="hardened_boots")
         assert "21 total Strength" in message
@@ -324,7 +323,7 @@ async def armor(folder):
         await exchange(player, "use", {"leather_gloves": 1}, item="leather_gloves")
         upgraded = await exchange(player, "use", {"hardened_boots": -1, "boots:7": 1}, item="hardened_boots")
         assert actor(upgraded)["gear"]["armor"]["feet"] == "hardened_boots"
-        print("Mixed-grade crafting, nine worn pieces, strength limits and dyed boots survived a restart.")
+        print("Single-species crafting, nine worn pieces, strength limits and dyed boots survived a restart.")
     await closed(player, 1001)
 
 
@@ -517,7 +516,7 @@ async def market(folder):
             (character_id, "Healing", 15), (character_id, "Carpentry", 300),
         ])
         db.execute("INSERT INTO inventory(character_id,item,quantity) VALUES (?, 'logs', 4)", (character_id,))
-        piece = {"key":"axes#" + "a"*32, "count":1, "condition":{"current":39, "max":40}}
+        piece = {"key":"axes#" + "a"*32, "count":1, "grade":"Standard", "condition":{"current":39, "max":40}}
         db.execute("INSERT INTO equipment (character_id, slot, item, piece) VALUES (?, 'weapon', 'axes', ?)", (character_id, json.dumps(piece)))
     with serve(folder, path) as url:
         player = await enter(url, token, world)

@@ -11,7 +11,7 @@ pub struct Edit {
 
 impl Character {
     fn set_field(&mut self, field: &str, value: f64) -> Option<(String, String)> {
-        if SKILLS.contains(&field) {
+        if SKILLS.contains_key(field) {
             let tenths = value * 10.;
             if !(0.0..=1000.).contains(&tenths) || tenths.fract() != 0. {
                 return None;

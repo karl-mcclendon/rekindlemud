@@ -14,7 +14,7 @@ pub use items::{Equipment, Lot, Material};
 mod market;
 mod population;
 mod progression;
-pub use progression::{Mode, SKILL_CAP, STAT_CAP, Training};
+pub use progression::{Mode, SKILL_CAP, SKILLS, STAT_CAP, Training};
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -40,26 +40,6 @@ use visibility::Viewport;
 pub const TICK_MS: u64 = 50;
 const WALK_TICKS: u64 = 8;
 const RUN_TICKS: u64 = 4;
-pub const SKILLS: &[&str] = &[
-    "Baking",
-    "Blacksmithing",
-    "Carpentry",
-    "Cooking",
-    "Farming",
-    "Healing",
-    "Leatherworking",
-    "Lumberjacking",
-    "Melee",
-    "Milling",
-    "Mining",
-    "Skinning",
-    "Smelting",
-    "Spinning",
-    "Tactics",
-    "Tanning",
-    "Weaving",
-];
-
 fn draw(limit: u32) -> u32 {
     let threshold = limit.wrapping_neg() % limit;
     loop {
@@ -177,7 +157,7 @@ impl Character {
 
     fn skills(&self) -> BTreeMap<&'static str, f32> {
         SKILLS
-            .iter()
+            .keys()
             .map(|&name| (name, f32::from(self.skill(name)) / 10.0))
             .collect()
     }
@@ -209,8 +189,7 @@ pub enum Input {
     },
     Craft {
         item: String,
-        #[serde(default)]
-        materials: BTreeMap<String, u32>,
+        material: Option<String>,
         #[serde(default)]
         all: bool,
         at: Option<Tile>,
@@ -645,9 +624,9 @@ impl World {
             Input::Craft {
                 item,
                 at,
-                materials,
+                material,
                 all,
-            } => self.craft_selected(conn, &item, at, materials, all),
+            } => self.craft_selected(conn, &item, at, material, all),
             Input::Place { item, x, z } => self.place(conn, &item, Tile::new(x, z)),
             Input::Gather { x, z } => self.gather(conn, Tile::new(x, z)),
             Input::Shear { id } => self.shear(conn, &id),

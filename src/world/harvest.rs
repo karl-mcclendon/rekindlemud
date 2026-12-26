@@ -124,7 +124,7 @@ impl World {
             let first = group.first()?;
             group
                 .iter()
-                .all(|piece| piece.condition == first.condition)
+                .all(|piece| piece.condition == first.condition && piece.grade == first.grade)
                 .then(|| first.key.clone())
         });
         if equipped && selected.is_none() {

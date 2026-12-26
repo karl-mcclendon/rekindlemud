@@ -1,5 +1,4 @@
 import './wardrobe.css'
-import { quality } from './quality.js'
 import { armorInfo, base, details as itemDetails, materialLabel, packed } from './items'
 import { clothingId, dyes, garments } from './clothing'
 import { byId, element } from './dom'
@@ -40,7 +39,7 @@ function transfer(world: WorldMap, send: Send, signal: AbortSignal) {
       if (!choices.length || (selected && !choices.some(l => l.key === selected))) return close()
       stack.replaceChildren(...choices.map(l => {
         const c = l.condition
-        if (c) return new Option([lotName(l), c.current + '/' + c.max].filter(Boolean).join(' · '), l.key)
+        if (c) return new Option([lotName(l), l.grade, c.current + '/' + c.max].filter(Boolean).join(' · '), l.key)
         return new Option(l.material ? materialLabel(l) : lotName(l) + ' × ' + l.count, l.key)
       }))
       if (selected) stack.value = selected
@@ -164,7 +163,7 @@ export function wardrobe(
   const wornLots = () => [equipment.weapon, equipment.shield, ...Object.values(equipment.armor)]
 
   function itemDetail(lot: Lot) {
-    const detail = [lot.material && quality(lot.material) + '% quality', itemDetails(lot)].filter(Boolean).join(' · ')
+    const detail = itemDetails(lot)
     const armor = armorInfo(lot.key)
     if (!armor) return detail
     const previous = equipment.armor[armor.slot]

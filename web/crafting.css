@@ -4,7 +4,8 @@
   inset: 0;
   margin: auto;
   width: min(var(--limit), 634px);
-  height: 75%;
+  height: fit-content;
+  max-height: calc(100% - 36px);
   padding: 4px 17px 5px;
   grid-template-rows: 54px minmax(0, 1fr);
   color: #f1e8d6;
@@ -93,7 +94,7 @@
 #recipes [data-recipe=knife] { font-size: 14px }
 #craft-headings, #craft-rows > div {
   display: grid;
-  grid-template-columns: 1fr 38px 1.05fr 164px;
+  grid-template-columns: 1fr 28px 1.15fr 164px;
   align-items: center;
 }
 #craft-headings {
@@ -107,20 +108,10 @@
 }
 #craft-headings > div { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px }
 #craft-result { grid-column: 3; padding-left: 9px }
-#craft-toggle {
-  height: 27px;
-  padding: 0 8px;
-  color: var(--brass);
-  border: 1px solid #93774f;
-  font: 13px Tahoma, Arial, sans-serif;
-}
-#craft-toggle.needed, #craft-toggle:hover:enabled { color: #ffe5b6; background: #77503a; border-color: #c8a570 }
-#craft-toggle:disabled { opacity: .48 }
-#craft-quantity { display: none }
 #craft-site { text-align: right; letter-spacing: 0; text-transform: none; color: #d9c395 }
 #craft-rows {
   display: grid;
-  flex: 1;
+  flex: 0 1 auto;
   align-content: start;
   grid-auto-rows: minmax(60px, 65px);
   margin: 0 -10px;
@@ -132,7 +123,7 @@
 #craft-rows .current::before { box-shadow: inset 2px 0 #c7a367; background: linear-gradient(95deg, #b888382f, #ac874017 70%, transparent) }
 #craft-rows > div:hover::before { background-color: #d0a75210 }
 #craft-rows > p { text-align: center; align-self: center; color: #b4b3a4 }
-#crafting.armor-stacks #craft-rows { grid-auto-rows: minmax(70px, auto) }
+#crafting.armor-stacks #craft-rows { grid-auto-rows: minmax(76px, auto) }
 #crafting.armor-stacks .craft-item { font-size: 14px; line-height: 1.15 }
 #crafting.armor-stacks .craft-item small { white-space: nowrap }
 .craft-item { display: flex; align-items: center; gap: 8px; min-width: 0 }
@@ -192,35 +183,3 @@ svg + .craft-item .craft-art { width: 40px; height: 40px }
 }
 #work-order #work-progress i { flex: 1; height: 6px; margin: 0; background: linear-gradient(#f9d894, #c18d49) }
 #stop-craft { height: 32px }
-#crafting.mixing #craft-headings, #crafting.mixing #craft-rows > div {
-  grid-template-columns: minmax(0, 1fr) 64px 164px;
-  gap: 8px;
-}
-#crafting.mixing #craft-headings > div { grid-area: 1 / 1 }
-#crafting.mixing #craft-site { grid-area: 1 / 3; text-align: center }
-#crafting.mixing #craft-result { grid-column: 2; padding: 0; text-align: right }
-#crafting.mixing #craft-quantity:has(+ #craft-site:empty) { display: block; grid-area: 1 / 3; text-align: center }
-#crafting.mixing #craft-rows { grid-auto-rows: clamp(31px, 100% / 9, 60px); scroll-snap-type: y proximity }
-#crafting.mixing #craft-rows > div { scroll-snap-align: start }
-@media (max-height: 780px) {
-  #crafting.mixing #craft-rows { grid-auto-rows: max(31px, 100% / 3) }
-}
-#crafting.mixing #craft-rows .craft-art { width: 27px; height: 27px }
-#crafting.mixing .qty { color: #d9c395; font: 14px var(--mono); text-align: right }
-#craft-rows .incompatible { color: #b6b4a9 }
-#craft-rows .incompatible small { margin: 0 0 0 auto; color: #c3b9a7; white-space: nowrap }
-#crafting.mixing #craft-rows .craft-actions { justify-content: center; gap: 0 }
-#crafting.mixing #craft-rows button { width: 33px; height: 26px; font-size: 18px }
-#craft-rows output { width: 43px; color: #f1e8d6; font: 15px var(--mono); text-align: center }
-#craft-mix {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border-top: 1px solid var(--line);
-  min-height: 62px;
-  padding-block: 5px;
-}
-#craft-mix > span { color: #f6d498; font: 14px var(--mono); white-space: nowrap }
-#craft-mix > div:first-of-type { flex: 1; min-width: 0 }
-#craft-mix .craft-item { font-size: 14px; line-height: 1.2 }
-#craft-mix small { color: #ccbfab }

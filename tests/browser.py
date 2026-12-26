@@ -1359,7 +1359,7 @@ def check_harvest(browser, folder, password):
             return Math.abs(tile.left + tile.width / 2 - image.left - image.width / 2) < 1
         })""")
         axes.last.focus()
-        expect(page.locator("#item-info span")).to_have_text("Durability 40/40")
+        expect(page.locator("#item-info span")).to_have_text("Standard · 9 damage · Durability 40/40")
         expect(page.locator("#give-item")).to_be_enabled()
         expect(page.locator("#drop-item")).to_be_enabled()
         expect(page.locator("#item-info strong")).to_have_text("Copper axe")
@@ -1415,7 +1415,9 @@ def check_harvest(browser, folder, password):
                 assert not player.state["stumps"]
         def finish_tree(tile, trigger):
             for _ in range(45):
+                rank = player.state["skills"]["Carpentry"]
                 player.wait(lambda: not actor().get("swing"), "finishes one chop")
+                assert player.state["skills"]["Carpentry"] in (rank, round(rank + 0.1, 1))
                 if tile in player.state["stumps"]:
                     return
                 trigger()
@@ -1428,7 +1430,6 @@ def check_harvest(browser, folder, password):
         bark = player.state["inventory"]["bark"]
         assert 1 <= bark <= 3
         assert player.state["inventory"] == {"axes": 1, "knife": 1, "logs": 3, "bark": bark}
-        assert player.state["skills"]["Lumberjacking"] in (0, 0.1, 0.2, 0.3)
         expect(page.locator("#log")).to_contain_text("You fell the tree and collect 1 bark.")
         player.arrive(20, 20)
         page.wait_for_timeout(1000)

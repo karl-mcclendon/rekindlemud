@@ -92,47 +92,14 @@ Restore clears sessions. Verify account roles and character progress before
 reopening public access. Update the service environment to use the restored
 directory. Keep the previous save until the restore passes verification.
 
-### Save upgrade for progression
+### Save baseline
 
-Training settings require schema 5. Stop the server and upgrade a restored
-copy before deploying the new binary. Keep the previous release and
-original save together for rollback. Run from the source root.
+The [version 1 baseline](migrations/001_initial.sql) includes bank boxes,
+training settings and individual equipment grades. Earlier releases with
+schemas 1 through 5 used a different save format. Keep the old release
+and its save together for rollback. Start a new world in a fresh directory
+with `--init-save`. The server never resets characters automatically.
 
-```sh
-export REKINDLEMUD_DATA="$PWD/saves/restored"
-sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" 'PRAGMA user_version'
-```
-
-Run the migration command on the copy. It applies all pending steps
-from versions 1 through 4 in one transaction. Normal startup requires
-the current schema. Before applying changes, the command reports the IDs
-and totals of all characters above 225 stat points or 720 skill points.
-If any exceed a cap, it stops. Resolve those characters manually on the
-copy before retrying.
-
-- Version 1 vests have no material or wear history. They start as intact
-  deer leather with 35 durability.
-- The [equipment conversion](tools/leather-save.sql) splits leather by
-  treatment and moves worn vests to the torso slot. Existing material,
-  item identifiers and wear are preserved.
-- The [craftsmanship conversion](tools/craftsmanship-save.sql) assigns
-  [Flawless quality](docs/craftsmanship.md) (100%) to unscored hides,
-  leather and armor. Existing scores are preserved.
-- Upgrades from before version 4 add empty bank boxes and leave existing
-  coins in each character’s purse.
-- [Version 5](migrations/005_progression.sql) preserves ranks and stats,
-  starts all training settings on Raise and removes practice counters.
-
-```sh
-target/release/rekindlemud --migrate-save
-sqlite3 -bail "$REKINDLEMUD_DATA/world.sqlite3" 'PRAGMA user_version'
-```
-
-The command validates all characters, banks and database integrity before
-committing. At version 5 it only validates.
-Verify the reported version is 5 and compare stats, skills and bank balances.
-Compare purse balances and counts per character and location against the
-snapshot, including both leather treatments and all worn, packed and
-buried cuirasses.
-On any error, keep the original save offline and retry on a fresh copy.
-Switch the server to the verified directory only after these checks pass.
+Run `--migrate-save` on a stopped copy to validate the current baseline.
+It checks SQLite integrity, ownership, characters and bank contents.
+There is no conversion from earlier skill lists or material grades.

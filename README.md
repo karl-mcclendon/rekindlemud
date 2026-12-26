@@ -167,9 +167,9 @@ remains. Older backups may contain the account until they expire.
 Both figures offer seven hairstyles, ten hair colors, six facial hair
 choices and the same glasses. Each column of the 22-color palette
 matches across cloak, shirt, pants and boots. New characters start with
-10 Strength, 10 Intelligence, 10 Dexterity and 17 skills at 0.0. Each stat
+10 Strength, 10 Intelligence, 10 Dexterity and 24 skills at 0.0. Each stat
 and skill can reach 100. The combined limits are 225 stat points and
-720 skill points. Your backpack starts with one copper axe
+500 skill points. Your backpack starts with one copper axe
 and one copper skinning knife.
 
 Copy your account ID from character selection or Settings. Game Masters
@@ -251,15 +251,13 @@ the current window before opening Settings.
    and equip it from the backpack with **I**.
 2. Kill a deer, equip the skinning knife and double-click its carcass to
    skin it. Click a tannery and choose **Leather**. **Hardened Leather**
-   requires 30 Tanning and costs one bark per hide.
+   requires 30 Leatherworking and costs one bark per hide.
    Buy sheep shears for six coins or forge them from one copper ingot at
    an anvil. Equip them and click a sheep, or hunt and skin an unshorn
-   sheep. At the loom, make yarn from wool. At 10 Spinning you can
+   sheep. At the loom, make yarn from wool. At 10 Tailoring you can
    twist yarn into thread. Use the leatherworking bench in the same tanning house
    for straps and armor. Choose **One** or **All** beside a leather stack.
-   When a recipe can combine grades from one species, **Mix grades**
-   lets you set the quantities with **−** and **+**. **Back to stacks**
-   returns to single-grade crafting.
+   Each piece uses leather from one species.
 3. Roast two cuts of meat at a hearth, oven, fireplace or campfire.
    To light your own fire, make a kit from one log and place it outdoors.
    Anyone can click the fire to roast meat or make charcoal. The fire
@@ -273,8 +271,8 @@ the current window before opening Settings.
    At 20 Blacksmithing, forge another pickaxe with an ingot and a handle.
 
 Select a material in the backpack to see recipes that use it. Hides and
-leather stack by species, quality and treatment. The preview shows what
-the selected materials will produce on success. Each recipe shows the
+leather stack by species and treatment. Equipment previews show Standard
+stats. Each finished piece gets its own grade. Each recipe shows the
 required skill or your chance of success. This rises from 50% at the
 minimum to 100% at the training ceiling. **One** attempts the recipe once.
 **All** repeats the selection while supplies last. Each failure consumes
@@ -293,9 +291,8 @@ Further losses collect in that same cairn until you reclaim it. Dropped
 items are public and disappear after 15 minutes or a server restart.
 
 Inside the tannery, click **Inga the Tanner** to open her store.
-She sells Poor, Common and Good deer leather for 15, 18 and 21 coins per
-piece, respectively. She also carries Common deer hides, Fine hardened deer
-leather, bark, thread and straps.
+She sells deer hides for 15 coins, deer leather for 18 and hardened deer
+leather for 22. She also carries bark, thread and straps.
 
 ### Leather armor
 
@@ -306,13 +303,13 @@ A cloak fits over armor. Armored boots replace ordinary boots.
 Armor costs add up against Strength. A complete leather set costs 20
 and hardened leather costs 30. Mix pieces within your limit. Each set
 takes 15 matching leather, 14 thread and six straps. Straps always use
-ordinary leather. Durability starts at the average of the selected
-leather, rounded down.
+ordinary leather. Standard deer armor has 30 durability and bear armor
+has 40. Hardening adds 10 before grading.
 
-The [craftsmanship design](docs/craftsmanship.md) defines all 20 grades.
-At Flawless quality, plain leather absorbs 8 damage and hardened leather
-absorbs 13. Protection scales with quality on the struck region. A shield
-adds another 7 anywhere. Wear affects durability only.
+The [five equipment grades](docs/craftsmanship.md) affect damage,
+protection, tool yield and maximum durability. At Standard grade, plain
+leather absorbs 8 damage and hardened leather absorbs 13 on the struck
+region. A Standard shield adds 7 anywhere. Wear affects durability only.
 On damaging hits, the struck piece and shield each have an independent
 15% chance to wear.
 
@@ -334,10 +331,11 @@ trying again. Moving, changing equipment or pressing Escape cancels work.
 - Supplies are shared. Restarting the server clears carcasses and restores
   resources. Wheat and fleece regrow after 30 seconds.
 
-Mining, Lumberjacking and Skinning begin at 0.0. At that rank, half of
-attempts succeed. At 100.0, every valid attempt succeeds. A success gives
-one or two ore, logs or hides, limited by what remains. The chance of two
-rises from 10% to 90%. A failed attempt leaves the resource intact.
+Mining, chopping and skinning use Mining, Carpentry and Leatherworking
+respectively. At 0.0, half of attempts succeed. At 100.0, every valid
+attempt succeeds. A success gives one or two ore, logs or hides, limited
+by what remains. With Standard tools, the chance of two rises from 10% to 90%.
+A failed attempt leaves the resource intact.
 
 Walking takes eight ticks (400 ms) per tile and running takes four (200 ms).
 The server handles movement, paths and collision. Visibility and targeting
@@ -376,9 +374,29 @@ Strength cannot drop below the cost of equipped armor.
 Each challenging success can raise a skill by 0.1. The chance falls
 linearly from 75% at 0.0 to 5% at 100.0. Below 20.0, completed failures
 get half that chance. Canceled or blocked actions never train you.
-Mining and Lumberjacking train to 60. Combat checks Melee and Tactics
-separately on each hit. Sheep, deer and bears teach combat and Skinning
-up to 25, 45 and 80 respectively.
+
+The [skill catalog](data/skills.json) groups all 24 skills and lists their
+primary and secondary stats. The current world supports these activities.
+
+| Skill | What trains it |
+| --- | --- |
+| Melee | Hits with a weapon |
+| Wrestling | Unarmed hits |
+| Tactics | Both armed and unarmed hits |
+| Parrying | Taking a hit with a shield equipped |
+| Healing | Making and using bandages |
+| Mining | Extracting copper ore, up to 60 |
+| Blacksmithing | Smelting ore and forging metal goods |
+| Carpentry | Chopping trees, working wood and making charcoal |
+| Cooking | Reaping wheat, milling, baking, preparing food and making campfire kits |
+| Leatherworking | Skinning, tanning, making straps and sewing armor |
+| Tailoring | Shearing sheep, spinning yarn, twisting thread and weaving cloth |
+
+Chopping, reaping, skinning and shearing train the associated profession
+up to 20.0. After that, gathering still works and the full profession
+rank affects wood and hide yields. Continue training at the workshop.
+Sheep, deer and bears teach combat up to 25, 45 and 80 respectively.
+The remaining skills have no training activities yet.
 
 Only skills set to Raise can train stats. Each successful gain roll,
 including one blocked by a skill cap, has a 5% chance to add a stat point.
@@ -421,16 +439,14 @@ train stats, except that master-level activities still qualify at 100.
   Renaming a map or blocking a saved position sends the character back
   to spawn. Moving spawn alone preserves valid saved positions.
 - `REKINDLEMUD_DATA` defaults to `saves/kestrel-vale-staff`. SQLite stores
-  accounts, [bank deposits](migrations/004_banking.sql), appearance,
+  accounts, bank deposits, appearance,
   position, backpack, equipment, coins, attributes,
-  skills, [training settings](migrations/005_progression.sql) and any
+  skills, training settings and any
   unrecovered cairn in [relational tables](migrations/001_initial.sql)
   in `world.sqlite3`. The running world owns gameplay state. The storage
   worker commits affected characters together and writes only positions
-  for movement checkpoints. Before starting with an older save, stop
-  the server and follow the [schema 5 upgrade](HOSTING.md#save-upgrade-for-progression)
-  on a copy. The `--migrate-save` command includes the equipment
-  conversion. Local builds use `target/debug/rekindlemud`.
+  for movement checkpoints. See the [save baseline](HOSTING.md#save-baseline)
+  before switching releases. Local builds use `target/debug/rekindlemud`.
   Use one server per save directory. `REKINDLEMUD_LISTEN` defaults to
   `127.0.0.1:4000`.
 - The server saves movement every 30 seconds for characters that moved.

@@ -6,6 +6,22 @@ const { items, recipes } = JSON.parse(readFileSync(new URL('../data/crafting.jso
 const sources = ['logs', 'bark', 'ore', 'wool', 'wheat', 'hide', 'meat']
 const outputs = new Map(recipes.map(recipe => [recipe.output, recipe]))
 
+test('every recipe trains a listed skill and related crafts share a profession', () => {
+  const groups = JSON.parse(readFileSync(new URL('../data/skills.json', import.meta.url)))
+  const skills = Object.values(groups).flatMap(group => Object.keys(group))
+  assert.equal(skills.length, 24)
+  assert.equal(new Set(skills).size, skills.length)
+  for (const { skill, output } of recipes) assert.ok(skills.includes(skill), output)
+  for (const [skill, products] of Object.entries({
+    Blacksmithing: ['ingot', 'sword'],
+    Cooking: ['flour', 'bread', 'cooked'],
+    Leatherworking: ['leather', 'hardened_leather', 'straps', 'hardened_helm'],
+    Tailoring: ['yarn', 'thread', 'cloth'],
+  })) {
+    for (const product of products) assert.equal(outputs.get(product).skill, skill)
+  }
+})
+
 test('each craft starts at zero and has a continuous training path', () => {
   for (const skill of new Set(recipes.map(r => r.skill))) {
     const path = recipes.filter(r => r.skill === skill).sort((a, b) => a.minimum - b.minimum)
@@ -112,73 +128,19 @@ test('a trader pays more for each sellable batch than its ingredients', () => {
   }
 })
 
-test('every whole quality score matches the game design and uses inclusive thresholds', async () => {
-  const { grade } = await import('../web/quality.js')
-  const design = readFileSync(new URL('../docs/craftsmanship.md', import.meta.url), 'utf8')
-  const rows = [...design.matchAll(/^\| (\d+)(?:–(\d+))?% \| (\w+) \|$/gm)]
-  assert.equal(rows.length, 20)
-  let next = 1
-  for (const [, min, max = min, label] of rows) {
-    assert.equal(Number(min), next)
-    for (; next <= Number(max); next++) {
-      for (let remainder = 0; remainder < 3 && 3 * next + remainder <= 600; remainder++) {
-        assert.equal(grade({ quality_thirds: 3 * next + remainder }), label)
-      }
-    }
+test('finished gear shows actual stats and wear, while materials show only species and treatment', async () => {
+  const { details, materialName, stats } = await import('../web/items.ts')
+  const deer = { species: 'deer', hardened: true }
+  assert.equal(materialName('hardened_leather', deer), 'deer hardened leather')
+  assert.equal(details({ key: 'hide#bear', count: 3, material: { species: 'bear', hardened: false } }), '')
+  const grades = ['Shoddy', 'Poor', 'Standard', 'Exceptional', 'Masterwork']
+  for (const [item, expected] of Object.entries({
+    sword: [11, 14, 18, 20, 22], shield: [4, 6, 7, 8, 8],
+    leather_helm: [5, 6, 8, 9, 10], hardened_helm: [8, 10, 13, 14, 16],
+  })) {
+    assert.deepEqual(grades.map(grade => parseInt(stats(item, grade))), expected)
   }
-  assert.equal(next, 201)
-})
-
-test('craftsmanship is independent of species, durability, bark and condition', async () => {
-  const { craftsmanship, protection } = await import('../web/quality.js')
-  const { details, materialLabel, materialName, tan, packed } = await import('../web/items.ts')
-  const hide = { key: 'hide#deer', count: 2, material: { species: 'deer', original: 35, units: 28 * 6250000, quality_thirds: 240, hardened: false } }
-  const bear = { key: 'hide#bear', count: 1, material: { ...hide.material, units: 40 * 6250000, species: 'bear' } }
-  assert.deepEqual(packed({ inventory: { hide: 3 }, lots: { hide: [hide, bear] } }, ['hide']), [hide, bear])
-  assert.equal(materialLabel(hide), 'Superior deer hide × 2')
-  assert.equal(materialLabel(bear), 'Superior bear hide')
-  assert.equal(details(hide), '')
-  assert.equal(materialName('leather', tan(hide.material, 100, false)), 'Peerless deer leather')
-  const hardened = tan(hide.material, 100, true)
-  assert.equal(materialName('hardened_leather', hardened), 'Peerless deer hardened leather')
-  assert.equal(protection(hardened), 14)
-  assert.equal(details({ material: hardened, key: 'hardened_cuirass#1', condition: { current: 0, max: 1 } }), 'Durability 0/1 · 14 armor · 8 STR')
-  for (const [skill, score] of [[0, 24], [50, 60], [90, 100], [100, 200]]) {
-    const skin = craftsmanship(300, 'Skinning', skill)
-    const leather = craftsmanship(skin, 'Tanning', skill)
-    assert.equal(craftsmanship(leather, 'Leatherworking', skill), 3 * score)
-  }
-})
-
-test('mixing requires compatible grades and enough leather for one piece', async () => {
-  const { canMixGrades } = await import('../web/items.ts')
-  const stack = (species, units, count, hardened = false) => ({ count, material: { species, units: units * 6250000, hardened } })
-  const common = stack('deer', 25, 1)
-  const fine = stack('deer', 32, 2)
-  assert.equal(canMixGrades([stack('deer', 18, 6)], 3), false)
-  assert.equal(canMixGrades([common, fine], 1), false)
-  assert.equal(canMixGrades([common, fine], 3), true)
-  assert.equal(canMixGrades([common, stack('deer', 32, 1)], 3), false)
-  assert.equal(canMixGrades([common, stack('bear', 32, 2), stack('deer', 39, 2, true)], 3), false)
-})
-
-test('mixed leather preview averages the actual selected quantities before rounding', async () => {
-  const { averageLeather, durability, materialName } = await import('../web/items.ts')
-  const stack = (key, species, hardened, values) => {
-    const preview = values.map((v, i) => [v * 6250000, key === 'common' ? 120 + i * 3 : 195])
-    return { key, count: values.length, preview, material: { species, hardened, original: 35, units: preview[0][0], quality_thirds: preview[0][1] } }
-  }
-  const lots = [
-    stack('common', 'deer', false, [25.5, 29.5, 21]),
-    stack('fine', 'deer', false, [35, 33]),
-    stack('bear', 'bear', false, [30]),
-    stack('hard', 'deer', true, [38]),
-  ]
-  const piece = averageLeather(lots, { common: 2, fine: 1 }, 90)
-  assert.equal(durability(piece), 30)
-  assert.equal(piece.quality_thirds, 146)
-  assert.equal(materialName('leather_cuirass', piece), 'Good deer leather cuirass')
-  for (const mix of [{}, { common: 1, bear: 1 }, { fine: 1, hard: 1 }, { fine: 3 }, { fine: 0.5 }]) {
-    assert.equal(averageLeather(lots, mix, 90), undefined)
-  }
+  const helmet = { key: 'hardened_helm#id', count: 1, material: deer, grade: 'Exceptional', condition: { current: 2, max: 44 } }
+  assert.equal(details(helmet), 'Exceptional · 14 armor · ' + items.hardened_helm.armor.strength + ' STR · Durability 2/44')
+  assert.equal(stats('straps', 'Standard'), '')
 })

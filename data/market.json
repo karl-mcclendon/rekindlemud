@@ -11,7 +11,7 @@
   "ore": { "sell": 2 },
   "wool": { "sell": 2 },
   "wheat": { "sell": 1 },
-  "hide": { "tanner_deer": [{ "original": 25, "skinning": 1000, "quality": 40, "price": 15 }], "sell": 6 },
+  "hide": { "tanner": 15, "sell": 6 },
   "meat": { "sell": 2 },
   "spear": { "sell": 5 },
   "campfire": { "sell": 3 },
@@ -21,16 +21,9 @@
   "charcoal": { "sell": 2 },
   "ingot": { "sell": 9 },
   "sword": { "sell": 28 },
-  "leather": {
-    "tanner_deer": [
-      { "original": 25, "skinning": 0, "quality": 20, "price": 15 },
-      { "original": 25, "skinning": 1000, "quality": 40, "price": 18 },
-      { "original": 35, "skinning": 1000, "quality": 50, "price": 21 }
-    ],
-    "sell": 9
-  },
+  "leather": { "tanner": 18, "sell": 9 },
   "straps": { "tanner": 10, "sell": 5 },
-  "hardened_leather": { "tanner_deer": [{ "original": 25, "skinning": 1000, "quality": 65, "price": 22 }], "sell": 11 },
+  "hardened_leather": { "tanner": 22, "sell": 11 },
   "leather_helm": { "sell": 22 },
   "leather_gorget": { "sell": 20 },
   "leather_spaulders": { "sell": 39 },

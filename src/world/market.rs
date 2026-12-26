@@ -12,18 +12,7 @@ use std::{collections::BTreeMap, sync::LazyLock};
 struct Price {
     buy: Option<u32>,
     tanner: Option<u32>,
-    #[serde(default)]
-    tanner_deer: Vec<DeerStock>,
     sell: Option<u32>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DeerStock {
-    original: u32,
-    skinning: u16,
-    quality: u16,
-    price: u32,
 }
 
 static MARKET: LazyLock<BTreeMap<String, Price>> = LazyLock::new(|| {
@@ -52,34 +41,10 @@ impl Shop {
                 Shop::Tanner => rate.tanner,
             };
             if let Some(price) = price {
-                offers.insert(
-                    item.clone(),
-                    Offer {
-                        price,
-                        material: None,
-                    },
-                );
-            }
-            if self == Shop::Tanner {
-                for spec in &rate.tanner_deer {
-                    let hide = Material::skin(Species::Deer, spec.original, spec.skinning);
-                    let mut material = match item.as_str() {
-                        "hide" => hide,
-                        "leather" => hide.tan(500, false),
-                        "hardened_leather" => hide.tan(500, true),
-                        _ => panic!("Invalid deer stock: {item}"),
-                    };
-                    material.quality_thirds = 3 * spec.quality;
-                    let key = material.key(item);
-                    let offer = Offer {
-                        price: spec.price,
-                        material: Some(material),
-                    };
-                    assert!(
-                        offers.insert(key, offer).is_none(),
-                        "Duplicate grade for {item}"
-                    );
-                }
+                let material = super::items::species_stack(item)
+                    .then(|| Material::skin(Species::Deer).tan(item == "hardened_leather"));
+                let key = material.map_or_else(|| item.clone(), |m| m.key(item));
+                offers.insert(key, Offer { price, material });
             }
         }
         offers
@@ -168,7 +133,7 @@ impl World {
                 let action = if buy { "Bought" } else { "Sold" };
                 let currency = if total == 1 { "coin" } else { "coins" };
                 let label = material
-                    .filter(|_| super::items::graded(base(item)))
+                    .filter(|_| super::items::species_stack(base(item)))
                     .map(|m| m.label(item));
                 let receipt = match label {
                     Some(label) if count == 1 => format!("{action} {label} · {total} {currency}."),
@@ -191,7 +156,7 @@ mod tests {
     use serde_json::{Value, json};
 
     #[test]
-    fn the_tanner_sells_graded_supplies_only_inside_the_workshop() {
+    fn the_tanner_sells_deer_supplies_only_inside_the_workshop() {
         let stall = json!({"x":5,"z":9,"w":1,"h":1});
         let mut world = World::parse(json!({
             "version":1, "name":"Tannery", "spawn":{"x":2,"z":9},
@@ -205,7 +170,7 @@ mod tests {
         world.join(1, c);
         world.tick();
         world.command(1, "talk Inga");
-        world.trade(1, "n1", "hide#deer-Common-0", true, 1);
+        world.trade(1, "n1", "hide#deer", true, 1);
         assert_eq!(world.players[&1].character.coins, 150);
         assert!(
             !world
@@ -228,23 +193,15 @@ mod tests {
             })
             .unwrap();
         let stock = [
-            ("hide#deer-Common-0", 15),
-            ("leather#deer-Poor-0", 15),
-            ("leather#deer-Common-0", 18),
-            ("leather#deer-Good-0", 21),
-            ("hardened_leather#deer-Fine-1", 22),
+            ("hide#deer", 15),
+            ("leather#deer", 18),
+            ("hardened_leather#deer", 22),
             ("thread", 6),
             ("straps", 10),
             ("bark", 3),
         ];
         assert_eq!(offers.as_object().unwrap().len(), stock.len());
-        for key in [
-            "bread",
-            "leather",
-            "leather#deer-Transcendent-0",
-            "leather#bear-Fine-0",
-            "leather#deer-Poor-1",
-        ] {
+        for key in ["bread", "leather", "leather#other", "leather#bear"] {
             world.trade(1, "n1", key, true, 1);
         }
         assert_eq!(world.players[&1].character.coins, 150);
@@ -254,7 +211,7 @@ mod tests {
             world.trade(1, "n1", key, true, 1);
         }
         let player = &world.players[&1].character;
-        assert_eq!(player.coins, 40);
+        assert_eq!(player.coins, 76);
         let mut restored = Inventory::default();
         for item in [
             "hide",
@@ -264,12 +221,12 @@ mod tests {
             "straps",
             "bark",
         ] {
-            let count = if item == "leather" { 3 } else { 1 };
+            let count = 1;
             assert_eq!(player.inventory.count(item), count);
             assert!(restored.restore_saved(
                 item,
                 count,
-                player.inventory.saved_lots(item).into_owned()
+                player.inventory.saved_lots(item).to_vec()
             ));
         }
         for (key, _) in stock {
@@ -309,11 +266,7 @@ mod tests {
             assert!(items.contains_key(id), "{id}");
             assert!(price.buy.is_some() || price.sell.is_some(), "{id}");
             assert!(price.sell != Some(0), "{id}");
-            for cost in price
-                .tanner
-                .into_iter()
-                .chain(price.tanner_deer.iter().map(|stock| stock.price))
-            {
+            if let Some(cost) = price.tanner {
                 assert!(cost > price.sell.unwrap_or(0), "{id}");
             }
             if let Some(cost) = price.buy {

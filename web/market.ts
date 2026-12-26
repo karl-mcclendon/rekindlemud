@@ -1,6 +1,5 @@
 import { base, details, packed } from './items'
 import prices from '../data/market.json'
-import { quality } from './quality.js'
 import { distance, goods, illustration, lotName } from './crafting'
 import { byId, element } from './dom'
 import type { Action, Actor, Line, Lot, State } from './protocol'
@@ -84,7 +83,7 @@ export function market(send: (action: Action) => void, signal: AbortSignal, worl
       const { row, name, info, button } = entry
       const detail = details(lot)
       const stockCount = count + ' in backpack'
-      info.textContent = buying && lot.material ? quality(lot.material) + '% quality · ' + stockCount : detail || stockCount
+      info.textContent = detail || stockCount
       row.title = lot.material ? [name, detail].filter(Boolean).join(' · ') : detail || goods[item].description
       button.ariaDescription = row.title
       button.disabled = buying && state.coins < price
@@ -114,8 +113,7 @@ export function market(send: (action: Action) => void, signal: AbortSignal, worl
     open(actor: Actor, offers: NonNullable<Line['offers']>) {
       stock = offers
       stockKeys = Object.keys(stock).sort((a, b) =>
-        order.indexOf(base(a)) - order.indexOf(base(b)) ||
-        (stock[a].material?.quality_thirds ?? 0) - (stock[b].material?.quality_thirds ?? 0))
+        order.indexOf(base(a)) - order.indexOf(base(b)))
       trader = actor
       title.textContent = actor.name
       signature = ''

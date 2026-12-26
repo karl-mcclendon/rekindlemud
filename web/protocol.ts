@@ -20,8 +20,8 @@ export type Appearance = Clothes & {
 
 export type Character = Appearance & { name: string }
 export type Inventory = { axes: number; logs: number } & Record<string, number>
-export type Material = { species: 'deer' | 'bear'; original: number; units: number; quality_thirds: number; hardened: boolean }
-export type Lot = { key: string; count: number; condition?: { current: number; max: number }; material?: Material; preview?: [units: number, qualityThirds: number][] }
+export type Material = { species: 'deer' | 'bear'; hardened: boolean }
+export type Lot = { key: string; count: number; condition?: { current: number; max: number }; material?: Material; grade?: keyof typeof import('../data/crafting.json').quality }
 type Lots = Record<string, Lot[]>
 type Worn = { weapon: Lot | null; shield: Lot | null; armor: Record<string, Lot> }
 export type Drop = Tile & { item: string; count: number; lot: Lot }
@@ -68,6 +68,7 @@ type Snapshot = {
   training: Training
   stats: Stats
   skills: Record<string, number>
+  skill_cap: number
   area: string
   goal: Goal | null
   next_step: NextStep | null
@@ -234,7 +235,7 @@ export type Action =
   | { type: 'set'; target: number; field: string; value: number }
   | { type: 'viewport'; width: number; height: number }
   | { type: 'trade'; id: string; item: string; buy: boolean; count: number }
-  | { type: 'craft'; item: string; at?: Tile; materials?: Record<string, number>; all?: boolean }
+  | { type: 'craft'; item: string; at?: Tile; material?: string; all?: boolean }
   | { type: 'use'; item: string }
   | { type: 'place'; item: 'campfire'; x: number; z: number }
   | { type: 'gather' | 'take' | 'teleport'; x: number; z: number }

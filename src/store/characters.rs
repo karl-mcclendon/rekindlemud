@@ -132,7 +132,7 @@ pub(super) fn load(db: &Connection, id: i64) -> Result<Character> {
         let skill: String = row.get(0)?;
         let rank: u16 = row.get(1)?;
         ensure!(
-            SKILLS.contains(&skill.as_str()) && rank <= 1000,
+            SKILLS.contains_key(skill.as_str()) && rank <= 1000,
             "Invalid skill {skill}"
         );
         if rank > 0 {

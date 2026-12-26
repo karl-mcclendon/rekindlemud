@@ -485,15 +485,12 @@ mod tests {
         let owner = account(&db, [1; 32])?.unwrap().id;
         let mut second = create_character(&db, owner, 1, "Birch".into(), Look::default())?.unwrap();
         first.coins = 100;
-        let leather = |size| Material::skin(Species::Deer, size, 1000).tan(500, false);
-        let batches = [
-            Lot::stack("leather", 4, Some(leather(35))),
-            Lot::stack("leather", 1, Some(leather(38))),
-        ];
-        let saved = batches.iter().flat_map(Lot::saved_batches).collect();
+        let leather = Material::skin(Species::Deer);
+        let saved = vec![Lot::stack("leather", 5, Some(leather))];
         assert!(first.inventory.restore_saved("leather", 5, saved));
         let key = first.inventory.lots["leather"][0].key.clone();
         let mut axe = first.inventory.lots["axes"][0].clone();
+        axe.grade = Some(crate::world::items::Grade::Exceptional);
         axe.condition.as_mut().unwrap().current = 13;
         first.inventory.lots.get_mut("axes").unwrap()[0] = axe.clone();
         save_characters(&mut db, vec![first.clone()], vec![], vec![])?;
@@ -540,11 +537,7 @@ mod tests {
         assert_eq!(second.inventory.lots["axes"][1], axe);
         let stack = second.bank.slots[4].as_ref().unwrap();
         assert_eq!(stack.count, 2);
-        let materials: Vec<_> = stack
-            .saved_batches()
-            .map(|lot| lot.material.unwrap())
-            .collect();
-        assert_eq!(materials, [leather(35), leather(38)]);
+        assert_eq!(stack.material, Some(leather));
         assert!(delete_character(&db, owner, 0, first.id, "Ash")?);
         assert_eq!(banks::load(&db, owner)?, *second.bank);
         Ok(())
@@ -648,7 +641,7 @@ mod tests {
     #[test]
     fn invalid_progress_is_rejected_without_rewriting_the_save() -> Result<()> {
         for sql in [
-            "INSERT INTO character_skills VALUES(1,'Inscription',7)",
+            "INSERT INTO character_skills VALUES(1,'Skinning',7)",
             "UPDATE characters SET training=json_object('Nonexistent', 'lower')",
             "INSERT INTO inventory(character_id,item,quantity) VALUES(1,'unknown',5)",
             "INSERT INTO equipment(character_id,slot,item) VALUES(1,'weapon','logs')",
@@ -685,13 +678,11 @@ mod tests {
             "leather_cuirass",
             Some(crate::world::Material::skin(
                 crate::world::items::Species::Deer,
-                35,
-                1000,
             )),
         ));
         c.gear.clothes = Default::default();
         assert!(c.gear.clothes.restore("pants", "pants:3"));
-        c.tenths.insert("Skinning".into(), 473);
+        c.tenths.insert("Leatherworking".into(), 473);
         c.training.insert("Mining".into(), crate::world::Mode::Lock);
         c.training
             .insert("Strength".into(), crate::world::Mode::Lower);

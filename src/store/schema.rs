@@ -2,20 +2,7 @@ use super::{SaveMode, characters};
 use anyhow::{Context, Result, ensure};
 use rusqlite::Connection;
 
-const MIGRATIONS: &[&str] = &[
-    include_str!("../../migrations/001_initial.sql"),
-    include_str!("../../migrations/002_durability.sql"),
-    concat!(
-        include_str!("../../tools/leather-save.sql"),
-        include_str!("../../migrations/003_equipment.sql"),
-        "INSERT INTO equipment SELECT * FROM previous_vests; DROP TABLE previous_vests;",
-    ),
-    concat!(
-        include_str!("../../tools/craftsmanship-save.sql"),
-        include_str!("../../migrations/004_banking.sql"),
-    ),
-    include_str!("../../migrations/005_progression.sql"),
-];
+const MIGRATIONS: &[&str] = &[include_str!("../../migrations/001_initial.sql")];
 
 fn version(db: &Connection) -> Result<usize> {
     Ok(db.pragma_query_value(None, "user_version", |row| row.get(0))?)
@@ -103,26 +90,6 @@ pub(super) fn open(db: &Connection, mode: SaveMode) -> Result<()> {
         "Incompatible save schema: version {current} is newer than this server"
     );
     if mode == SaveMode::Migrate {
-        let mut query = db.prepare(
-            "SELECT c.id, c.str+c.dex+c.int AS stats, coalesce(sum(s.tenths),0) AS skills
-             FROM characters c LEFT JOIN character_skills s ON c.id=s.character_id
-             GROUP BY c.id HAVING stats > ? OR skills > ? ORDER BY c.id",
-        )?;
-        let invalid = query
-            .query_map([crate::world::STAT_CAP, crate::world::SKILL_CAP], |row| {
-                Ok(format!(
-                    "character {} (stats {}, skills {:.1})",
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, i64>(1)?,
-                    row.get::<_, i64>(2)? as f64 / 10.0
-                ))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        ensure!(
-            invalid.is_empty(),
-            "Over progression caps: {}",
-            invalid.join(", ")
-        );
         apply(db, &MIGRATIONS[current..], current)
     } else {
         ensure!(
@@ -136,114 +103,18 @@ pub(super) fn open(db: &Connection, mode: SaveMode) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        store::{banks, create_character},
-        world::Look,
-    };
+    use crate::{store::create_character, world::Look};
 
     #[test]
-    fn upgrade_preserves_pack_worn_items_and_graves() -> Result<()> {
-        for source in 1..=3 {
-            upgrade_from(source)?;
-        }
-        Ok(())
-    }
-
-    fn upgrade_from(source: usize) -> Result<()> {
+    fn previous_schemas_require_an_explicit_reset() -> Result<()> {
         let db = Connection::open_in_memory()?;
-        db.execute_batch(MIGRATIONS[0])?;
-        db.execute_batch("
-            PRAGMA user_version=1;
-            INSERT INTO accounts(email,password,expires) VALUES('a@b.org','hash',0);
-            INSERT INTO characters VALUES(1,1,0,'Ash','ash','Meadow',4,5,0,10,10,10,80,90,12);
-            INSERT INTO character_appearance VALUES(1,0,0,0,0,0,0,0,0,0,0,0);
-            INSERT INTO inventory VALUES(1,'axes',2),(1,'hide',3),(1,'leather',1),(1,'logs',4);
-            INSERT INTO equipment VALUES(1,'weapon','knife'),(1,'armor','armor'),(1,'shirt','shirt:0');
-            INSERT INTO graves VALUES(1,2,3,0);
-            INSERT INTO grave_items VALUES(1,'shield',2),(1,'armor',1),(1,'hide',1);
-        ")?;
-        for step in 2..=source {
-            db.execute_batch(MIGRATIONS[step - 1])?;
-            db.pragma_update(None, "user_version", step)?;
-        }
-        if source >= 2 {
-            db.execute_batch(
-                "UPDATE equipment SET piece=json_set(piece, '$.condition.current', 12)
-                 WHERE slot IN ('armor','torso');",
-            )?;
-        }
-        if source == 3 {
-            db.execute_batch(
-                "UPDATE grave_items SET lots=json_set(lots, '$[0].material.quality_thirds', 360)
-                 WHERE item='leather_cuirass';",
-            )?;
-        }
-        assert!(open(&db, SaveMode::Local).is_err());
-        assert_eq!(version(&db)?, source);
-        open(&db, SaveMode::Migrate)?;
         open(&db, SaveMode::Local)?;
-        let mut c = characters::load(&db, 1)?;
-        assert_eq!((c.coins, c.hp, c.inventory.logs), (12, 80, 4));
-        let axes = &c.inventory.lots["axes"];
-        assert_eq!(axes.len(), 2);
-        assert_ne!(axes[0].key, axes[1].key);
-        assert_eq!(axes[0].condition.unwrap().current, 40);
-        assert_eq!(c.inventory.lots["hide"][0].count, 3);
-        let deer = c.inventory.lots["leather"][0].material.unwrap();
-        assert_eq!(deer.original, 35);
-        assert_eq!(deer.quality_thirds, 300);
-        let worn = c.gear.armor[0].as_ref().unwrap();
-        assert_eq!(worn.material, Some(deer));
-        assert_eq!(
-            worn.condition.unwrap().current,
-            if source == 1 { 35 } else { 12 }
-        );
-        assert_eq!(worn.protection(), 8);
-        assert_eq!(c.gear.weapon.as_ref().unwrap().item(), "knife");
-        assert_eq!(c.gear.clothes.garments().next().unwrap().1, "shirt:0");
-        let grave = &c.grave.as_ref().unwrap().items.lots;
-        assert_eq!(grave["shield"].len(), 2);
-        assert_eq!(grave["shield"][0].condition.unwrap().max, 20);
-        assert_eq!(grave["leather_cuirass"][0].condition.unwrap().max, 35);
-        let mut scored = deer;
-        if source == 3 {
-            scored.quality_thirds = 360;
+        assert_eq!(version(&db)?, 1);
+        db.pragma_update(None, "user_version", 5)?;
+        for mode in [SaveMode::Local, SaveMode::Migrate] {
+            assert!(open(&db, mode).is_err());
         }
-        assert_eq!(grave["leather_cuirass"][0].material, Some(scored));
-        assert_eq!(c.grave.as_ref().unwrap().coins, 0);
-        assert_eq!(banks::load(&db, 1)?, Default::default());
-        assert_eq!(grave["hide"][0].material, Some(deer));
-        open(&db, SaveMode::Migrate)?;
-        assert_eq!(characters::load(&db, 1)?, c);
-        c.gear
-            .weapon
-            .as_mut()
-            .unwrap()
-            .condition
-            .as_mut()
-            .unwrap()
-            .current = 0;
-        c.inventory.lots.get_mut("axes").unwrap()[1]
-            .condition
-            .as_mut()
-            .unwrap()
-            .current = 39;
-        c.grave
-            .as_mut()
-            .unwrap()
-            .items
-            .lots
-            .get_mut("leather_cuirass")
-            .unwrap()[0]
-            .condition
-            .as_mut()
-            .unwrap()
-            .current = 4;
-        let cuirass = c.gear.armor[0].as_mut().unwrap();
-        cuirass.material.as_mut().unwrap().quality_thirds = 360;
-        characters::save(&db, &c)?;
-        open(&db, SaveMode::Local)?;
-        assert_eq!(characters::load(&db, 1)?, c);
+        assert_eq!(version(&db)?, 5);
         Ok(())
     }
 
@@ -255,53 +126,6 @@ mod tests {
         for mode in [SaveMode::Local, SaveMode::Migrate] {
             assert!(open(&db, mode).is_err());
         }
-        Ok(())
-    }
-
-    #[test]
-    fn manual_upgrade_reports_caps_before_removing_practice() -> Result<()> {
-        let db = Connection::open_in_memory()?;
-        for (i, sql) in MIGRATIONS[..4].iter().enumerate() {
-            db.execute_batch(sql)?;
-            db.pragma_update(None, "user_version", i + 1)?;
-        }
-        db.execute_batch(
-            "
-            INSERT INTO accounts(email,password,expires) VALUES('a@b.org','hash',0);
-            INSERT INTO characters VALUES(1,1,0,'Ash','ash','Meadow',4,5,0,100,100,26,80,90,12);
-            INSERT INTO character_appearance VALUES(1,0,0,0,0,0,0,0,0,0,0,0);
-            INSERT INTO character_skills VALUES(1,'Mining',451,19);",
-        )?;
-        assert!(
-            open(&db, SaveMode::Migrate)
-                .unwrap_err()
-                .to_string()
-                .contains("character 1 (stats 226")
-        );
-        assert_eq!(version(&db)?, 4);
-        db.execute("UPDATE characters SET dex=25", [])?;
-        for skill in &crate::world::SKILLS[..7] {
-            db.execute("INSERT INTO character_skills VALUES(1,?,1000,0)", [skill])?;
-        }
-        assert!(
-            open(&db, SaveMode::Migrate)
-                .unwrap_err()
-                .to_string()
-                .contains("skills 745.1")
-        );
-        assert_eq!(
-            db.query_row(
-                "SELECT practice FROM character_skills WHERE skill='Mining'",
-                [],
-                |r| r.get::<_, i32>(0)
-            )?,
-            19
-        );
-        db.execute("DELETE FROM character_skills WHERE skill='Cooking'", [])?;
-        open(&db, SaveMode::Migrate)?;
-        let c = characters::load(&db, 1)?;
-        assert_eq!(c.tenths["Mining"], 451);
-        assert!(c.training.is_empty());
         Ok(())
     }
 

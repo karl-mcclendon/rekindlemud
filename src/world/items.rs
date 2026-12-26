@@ -1,10 +1,9 @@
 use super::{
     Character, Clothes, Gear, Weapon,
-    crafting::{armor, craftsmanship, name, protection},
+    crafting::{armor, effectiveness, name, power},
 };
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize, Serializer};
-use std::collections::VecDeque;
 
 pub fn base(key: &str) -> &str {
     key.split_once('#').map_or(key, |(item, _)| item)
@@ -17,37 +16,23 @@ pub enum Species {
     Bear,
 }
 
-const SCALE: u32 = 2500 * 2500;
-
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Material {
     pub species: Species,
-    pub original: u32,
-    pub units: u32,
-    pub quality_thirds: u16,
     pub hardened: bool,
 }
 
 impl Material {
-    pub fn skin(species: Species, original: u32, skill: u16) -> Self {
+    pub fn skin(species: Species) -> Self {
         Self {
             species,
-            original,
-            quality_thirds: craftsmanship(300, "Skinning", skill),
-            units: original * (1500 + u32::from(skill)) * 2500,
             hardened: false,
         }
     }
 
-    pub fn tan(self, skill: u16, hardened: bool) -> Self {
-        let units =
-            self.units / 2500 * (2000 + u32::from(skill)) + if hardened { 10 * SCALE } else { 0 };
-        Self {
-            units,
-            quality_thirds: craftsmanship(self.quality_thirds, "Tanning", skill),
-            hardened,
-            ..self
-        }
+    pub fn tan(self, hardened: bool) -> Self {
+        Self { hardened, ..self }
     }
 
     fn species_name(self) -> &'static str {
@@ -57,72 +42,40 @@ impl Material {
         }
     }
 
-    fn grade(self) -> &'static str {
-        super::crafting::quality(u32::from(self.quality_thirds / 3))
-    }
-
     pub(super) fn label(self, item: &str) -> String {
         let kind = if base(item) == "hide" {
             "hide".to_owned()
         } else {
             name(item).to_lowercase()
         };
-        format!("{} {} {kind}", self.grade(), self.species_name())
+        format!("{} {kind}", self.species_name())
     }
 
     pub fn key(self, item: &str) -> String {
-        let grade = self.grade();
-        format!(
-            "{item}#{}-{grade}-{}",
-            self.species_name(),
-            u8::from(self.hardened)
-        )
-    }
-
-    fn storage_key(self, item: &str) -> String {
-        format!(
-            "{item}#{}-{}-{}-{}-{}",
-            self.species_name(),
-            self.original,
-            self.units,
-            u8::from(self.hardened),
-            self.quality_thirds
-        )
+        format!("{item}#{}", self.species_name())
     }
 
     fn valid(self, item: &str) -> bool {
-        let max = if item == "hide" {
-            400
-        } else if armor(item).is_some() {
-            600
-        } else {
-            500
-        };
-        if !(3..=max).contains(&self.quality_thirds) {
-            return false;
-        }
-        let min = match self.species {
-            Species::Deer => 20,
-            Species::Bear => 30,
-        };
-        if !(min..=min + 20).contains(&self.original) {
-            return false;
-        }
-        let piece = armor(item);
-        if self.hardened != piece.map_or(item == "hardened_leather", |info| info.hardened) {
-            return false;
-        }
-        let low = Self::skin(self.species, self.original, 0);
-        let upper = (self.original + u32::from(piece.is_some())).min(min + 20);
-        let high = Self::skin(self.species, upper, 1000);
-        if item == "hide" {
-            !self.hardened
-                && self.units.is_multiple_of(self.original * 2500)
-                && (low.units..=high.units).contains(&self.units)
-        } else {
-            (low.tan(0, self.hardened).units..=high.tan(1000, self.hardened).units)
-                .contains(&self.units)
-        }
+        self.hardened == armor(item).map_or(item == "hardened_leather", |info| info.hardened)
+    }
+
+    fn durability(self) -> u32 {
+        super::crafting::armor_durability(self.species_name(), self.hardened)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+pub enum Grade {
+    Shoddy,
+    Poor,
+    Standard,
+    Exceptional,
+    Masterwork,
+}
+
+impl Grade {
+    pub(super) fn scale(self, base: u32) -> u32 {
+        (base * effectiveness(self) + 50) / 100
     }
 }
 
@@ -140,30 +93,11 @@ pub struct Lot {
     pub condition: Option<Condition>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub material: Option<Material>,
-    #[serde(
-        skip_deserializing,
-        skip_serializing_if = "VecDeque::is_empty",
-        serialize_with = "preview",
-        rename = "preview"
-    )]
-    batches: VecDeque<(Material, u32)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grade: Option<Grade>,
 }
 
-pub const MAX_LEATHERS: usize = 3;
-
-fn preview<S: Serializer>(
-    batches: &VecDeque<(Material, u32)>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serializer.collect_seq(
-        batches
-            .iter()
-            .flat_map(|(m, n)| std::iter::repeat_n((m.units, m.quality_thirds), *n as usize))
-            .take(MAX_LEATHERS),
-    )
-}
-
-pub fn graded(item: &str) -> bool {
+pub fn species_stack(item: &str) -> bool {
     matches!(item, "hide" | "leather" | "hardened_leather")
 }
 
@@ -188,26 +122,12 @@ impl Lot {
             count,
             condition: None,
             material,
-            batches: material.into_iter().map(|m| (m, count)).collect(),
+            grade: None,
         }
-    }
-
-    pub(super) fn first_units(&self, count: u32) -> impl Iterator<Item = Material> + '_ {
-        self.batches
-            .iter()
-            .flat_map(|(m, n)| std::iter::repeat_n(*m, *n as usize))
-            .take(count as usize)
     }
 
     pub(super) fn merge(&mut self, other: Self) {
         debug_assert_eq!(self.key, other.key);
-        for (material, count) in other.batches {
-            if let Some((_, n)) = self.batches.iter_mut().find(|(m, _)| *m == material) {
-                *n += count;
-            } else {
-                self.batches.push_back((material, count));
-            }
-        }
         self.count += other.count;
     }
 
@@ -215,41 +135,13 @@ impl Lot {
         if count >= self.count || count == 0 {
             return None;
         }
-        if self.material.is_none() {
-            self.count -= count;
-            return Some(Self::stack(self.item(), count, None));
-        }
-        let mut taken = Self::stack(self.item(), 0, None);
-        taken.key.clone_from(&self.key);
-        taken.material = self.material;
-        while taken.count < count {
-            let (material, available) = self.batches.front_mut().unwrap();
-            let n = (*available).min(count - taken.count);
-            taken.batches.push_back((*material, n));
-            *available -= n;
-            if *available == 0 {
-                self.batches.pop_front();
-            }
-            taken.count += n;
-        }
         self.count -= count;
-        self.material = Some(self.batches[0].0);
-        Some(taken)
-    }
-
-    pub(crate) fn saved_batches(&self) -> impl Iterator<Item = Self> + '_ {
-        self.batches.iter().map(|&(m, count)| Self {
-            key: m.storage_key(self.item()),
-            count,
-            condition: None,
-            material: Some(m),
-            batches: VecDeque::new(),
-        })
+        Some(Self::stack(self.item(), count, self.material))
     }
 
     fn limit(item: &str, material: Option<Material>) -> Option<u32> {
         match item {
-            _ if armor(item).is_some() => Some(material?.units / SCALE),
+            _ if armor(item).is_some() => Some(material?.durability()),
             "spear" | "shield" => Some(20),
             "axes" | "sword" | "pickaxe" | "knife" | "shears" => Some(40),
             _ => None,
@@ -257,42 +149,48 @@ impl Lot {
     }
 
     pub fn piece(item: &str, material: Option<Material>) -> Self {
-        let max = Self::limit(item, material).expect("invalid equipment");
+        Self::finished(item, material, Grade::Standard)
+    }
+
+    pub(super) fn finished(item: &str, material: Option<Material>, grade: Grade) -> Self {
+        let max = grade.scale(Self::limit(item, material).expect("invalid equipment"));
         Self {
             key: format!("{item}#{:016x}{:016x}", OsRng.next_u64(), OsRng.next_u64()),
             count: 1,
             condition: Some(Condition { current: max, max }),
             material,
-            batches: VecDeque::new(),
+            grade: Some(grade),
         }
     }
 
     pub fn valid(&self, item: &str) -> bool {
         if self.item() != item
             || self.count == 0
-            || self.material.is_some() != (graded(item) || armor(item).is_some())
+            || self.material.is_some() != (species_stack(item) || armor(item).is_some())
             || self.material.is_some_and(|m| !m.valid(item))
         {
             return false;
         }
-        match (self.condition, Self::limit(item, self.material)) {
-            (Some(c), Some(limit)) => {
+        match (self.condition, Self::limit(item, self.material), self.grade) {
+            (Some(c), Some(limit), Some(grade)) => {
                 self.count == 1
                     && c.current <= c.max
-                    && (1..=limit).contains(&c.max)
+                    && (1..=grade.scale(limit)).contains(&c.max)
                     && self.key.split_once('#').is_some_and(|(_, id)| {
                         id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
                     })
             }
-            (None, None) => self
-                .material
-                .is_some_and(|m| m.storage_key(item) == self.key),
+            (None, None, None) => self.material.is_some_and(|m| m.key(item) == self.key),
             _ => false,
         }
     }
 
-    pub fn protection(&self) -> u16 {
-        protection(self.material.expect("armor material"))
+    pub(super) fn scale(&self, value: u32) -> u32 {
+        self.grade.expect("equipment grade").scale(value)
+    }
+
+    pub fn power(&self) -> u16 {
+        self.scale(power(self.item())) as u16
     }
 }
 
@@ -446,81 +344,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn quality_follows_skill_independently_of_species_treatment_and_wear() {
-        for (species, roll) in [(Species::Deer, 20), (Species::Bear, 50)] {
-            for (skill, score, grade) in [
-                (0, 24, "Poor"),
-                (500, 60, "Good"),
-                (900, 100, "Flawless"),
-                (1000, 200, "Transcendent"),
+    fn grades_scale_finished_stats_and_durability_once() {
+        use Grade::*;
+        for (grade, damage, plain, hard, shield, max) in [
+            (Shoddy, 11, 5, 8, 4, 24),
+            (Poor, 14, 6, 10, 6, 32),
+            (Standard, 18, 8, 13, 7, 40),
+            (Exceptional, 20, 9, 14, 8, 44),
+            (Masterwork, 22, 10, 16, 8, 48),
+        ] {
+            let deer = Material::skin(Species::Deer);
+            for (id, material, expected) in [
+                ("sword", None, damage),
+                ("shield", None, shield),
+                ("leather_helm", Some(deer), plain),
+                ("hardened_helm", Some(deer.tan(true)), hard),
             ] {
-                let hide = Material::skin(species, roll, skill);
-                let plain = hide.tan(skill, false);
-                let hard = hide.tan(skill, true);
-                assert_eq!(plain.quality_thirds, hard.quality_thirds);
-                assert_eq!(hard.units, plain.units + 10 * SCALE);
-                for (item, m, base) in [("leather_helm", plain, 8), ("hardened_helm", hard, 13)] {
-                    let finished = Material {
-                        quality_thirds: craftsmanship(m.quality_thirds, "Leatherworking", skill),
-                        ..m
-                    };
-                    assert_eq!(finished.quality_thirds, score * 3);
-                    assert_eq!(finished.grade(), grade);
-                    let mut piece = Lot::piece(item, Some(finished));
-                    piece.condition = Some(Condition { current: 0, max: 1 });
-                    assert!(piece.valid(item));
-                    assert_eq!(piece.protection(), base * score / 100);
+                let mut lot = Lot::finished(id, material, grade);
+                assert_eq!(lot.power(), expected);
+                assert!(lot.valid(id));
+                if matches!(id, "sword" | "hardened_helm") {
+                    assert_eq!(lot.condition.unwrap().max, max);
                 }
+                lot.condition.as_mut().unwrap().current = 0;
+                assert_eq!(lot.power(), expected);
+                lot.condition.as_mut().unwrap().max += 1;
+                assert!(!lot.valid(id));
+                lot.grade = None;
+                assert!(!lot.valid(id));
             }
-        }
-    }
-
-    #[test]
-    fn each_master_adds_one_third_without_losing_the_last_point() {
-        for skills in [
-            [1000, 900, 900],
-            [900, 1000, 900],
-            [900, 900, 1000],
-            [1000, 1000, 900],
-            [1000, 1000, 1000],
-        ] {
-            let leather = Material::skin(Species::Deer, 20, skills[0]).tan(skills[1], false);
-            let score = craftsmanship(leather.quality_thirds, "Leatherworking", skills[2]);
-            assert_eq!(score, 300 + skills.iter().map(|s| s - 900).sum::<u16>());
-        }
-    }
-
-    #[test]
-    fn starting_condition_and_tanning_keep_fractional_durability() {
-        for (item, max) in [
-            ("knife", 40),
-            ("axes", 40),
-            ("pickaxe", 40),
-            ("shears", 40),
-            ("sword", 40),
-            ("spear", 20),
-            ("shield", 20),
-        ] {
-            let piece = Lot::piece(item, None);
-            assert_eq!(piece.condition, Some(Condition { current: max, max }));
-            assert!(piece.valid(item));
-        }
-        for (rank, hide, vest) in [(0, 21, 16), (500, 28, 28), (1000, 35, 42)] {
-            let m = Material::skin(Species::Deer, 35, rank);
-            assert_eq!(m.units, hide * SCALE);
-            assert_eq!(m.tan(rank, false).units / SCALE, vest);
-        }
-        let hide = Material::skin(Species::Deer, 21, 0);
-        assert_eq!(hide.tan(1000, false).units / SCALE, 15);
-        for (species, original) in [
-            (Species::Deer, 20),
-            (Species::Deer, 40),
-            (Species::Bear, 30),
-            (Species::Bear, 50),
-        ] {
-            let m = Material::skin(species, original, 1000).tan(1000, true);
-            assert!(Lot::piece("hardened_cuirass", Some(m)).valid("hardened_cuirass"));
-            assert_eq!(m.units / SCALE, original * 12 / 10 + 10);
         }
     }
 
@@ -528,16 +380,16 @@ mod tests {
     fn every_warning_fires_once_and_zero_current_keeps_the_piece() {
         let mut slot = Some(Lot::piece(
             "leather_cuirass",
-            Some(Material::skin(Species::Deer, 35, 1000)),
+            Some(Material::skin(Species::Deer)),
         ));
         let messages: Vec<_> = (1..=70)
             .filter_map(|n| wear(&mut slot, &mut |_| 14).map(|line| (n, line)))
             .collect();
         assert_eq!(
             messages.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
-            [32, 35, 69, 70]
+            [27, 30, 59, 60]
         );
-        for ((_, line), expected) in messages.iter().zip(["3/35", "0/35", "0/1", "broke"]) {
+        for ((_, line), expected) in messages.iter().zip(["3/30", "0/30", "0/1", "broke"]) {
             assert!(
                 line.contains(expected) && line.contains("Leather cuirass"),
                 "{line}"
@@ -553,14 +405,14 @@ mod tests {
         gear.shield = Some(Lot::piece("shield", None));
         gear.armor[0] = Some(Lot::piece(
             "leather_cuirass",
-            Some(Material::skin(Species::Deer, 35, 1000)),
+            Some(Material::skin(Species::Deer)),
         ));
         gear.defend(0, 0, &mut |_| panic!());
         for (rolls, expected) in [
-            ([14, 15], [19, 35]),
-            ([15, 0], [19, 34]),
-            ([0, 14], [18, 33]),
-            ([99, 15], [18, 33]),
+            ([14, 15], [19, 30]),
+            ([15, 0], [19, 29]),
+            ([0, 14], [18, 28]),
+            ([99, 15], [18, 28]),
         ] {
             let mut rolls = rolls.into_iter();
             gear.defend(0, 1, &mut |n| {

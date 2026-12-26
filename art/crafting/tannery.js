@@ -1,4 +1,4 @@
-import { craftsmanship, grade, protection } from '../../web/quality.js'
+import catalog from '../../data/crafting.json' with { type: 'json' }
 
 const el = id => document.getElementById(id)
 const station = el('station')
@@ -11,7 +11,7 @@ const recipes = [
   { name: 'Leather Straps', doing: 'Cutting', input: 'leather', output: 'straps', yield: 2 },
   { name: 'Leather Vest', doing: 'Sewing', input: 'leather', output: 'armor', extra: 'thread', cost: 2 },
 ]
-let bag, skill, extra, current, stacks, selected, job, frame
+let bag, extra, current, stacks, selected, job, frame
 
 function icon(item, hard = false, species = '') {
   const picture = id => '<img alt="" src="' + goods + '#' + id + '">'
@@ -21,36 +21,29 @@ function icon(item, hard = false, species = '') {
 function name(stack) {
   if (stack.item === 'straps') return 'Leather straps'
   if (!stack.species) return stack.item === 'bark' ? 'Bark' : 'Thread'
-  return stack.grade + ' ' + stack.species + ' ' + (stack.item === 'armor' ? 'vest' : stack.item)
+  return stack.species + (stack.hard ? ' hardened ' : ' ') + (stack.item === 'armor' ? 'vest' : stack.item)
 }
 
 function label(stack) {
   const detail = stack.item === 'armor'
-    ? protection({ hardened: stack.hard, quality_thirds: stack.q ?? stack.units[0] }) + ' armor'
-    : stack.hard ? 'Hardened' : ''
+    ? 'Standard · ' + catalog.protection[stack.hard ? 'hardened_leather' : 'leather'] + ' armor'
+    : ''
   return name(stack) + (detail ? '<small>' + detail + '</small>' : '')
 }
 
-function add(item, species, q, hard = false) {
-  const tier = item === 'straps' ? undefined : grade({ quality_thirds: q })
-  let stack = item !== 'armor' && bag.find(s => s.item === item && s.species === species && s.grade === tier && s.hard === hard)
-  if (!stack) {
-    stack = { item, species, hard, grade:tier, units:[] }
-    bag.push(stack)
-  }
-  stack.units.push(q)
+function add(item, species, count, hard = false) {
+  const stack = item !== 'armor' && bag.find(s => s.item === item && s.species === species && s.hard === hard)
+  if (stack) stack.count += count
+  else bag.push({ item, species, hard, count })
 }
 
 function result(s) {
-  const q = s.units[0]
-  if (current.output === 'straps') return { item: 'straps', q:3 }
-  const hard = current.hard || s.hard
-  const value = craftsmanship(q, current.input === 'hide' ? 'Tanning' : 'Leatherworking', skill[current.input] / 10)
-  return { item:current.output, species:s.species, hard, grade:grade({ quality_thirds: value }), q:value }
+  if (current.output === 'straps') return { item: 'straps' }
+  return { item:current.output, species:s.species, hard:current.hard || s.hard }
 }
 
 function limit(s) {
-  const left = s.units.length
+  const left = s.count
   return current.extra ? Math.min(left, Math.floor(extra[current.extra] / current.cost)) : left
 }
 
@@ -71,16 +64,13 @@ function fitJournal() {
 function reset() {
   cancelAnimationFrame(frame)
   job = undefined
-  skill = { hide:200, leather:100 }
   bag = []
   extra = { bark:5, thread:6 }
-  for (const [species, values] of [
-    ['deer',[23,24,23,22,25,24,23,24,16,18,17,35,36]],
-    ['bear',[46,48]],
-  ]) for (const q of values) add('hide',species,q * 3)
-  for (const q of [23,24,25]) add('leather','deer',q * 3)
-  for (const q of [35,36]) add('leather','deer',q * 3,true)
-  add('leather','bear',132)
+  add('hide','deer',13)
+  add('hide','bear',2)
+  add('leather','deer',3)
+  add('leather','deer',2,true)
+  add('leather','bear',1)
   el('log').replaceChildren()
   message('You open the door.')
   station.removeAttribute('style')
@@ -96,7 +86,7 @@ function openRecipe(recipe) {
   el('title').textContent = 'Tannery'
   const same = current === recipe
   current = recipe
-  stacks = bag.filter(s => s.item === current.input && s.units.length)
+  stacks = bag.filter(s => s.item === current.input && s.count && !(current.output === 'straps' && s.hard))
   selected = same && stacks.includes(selected) ? selected : stacks[0]
   rows.scrollTop = 0
   draw()
@@ -114,7 +104,7 @@ function inventory() {
   el('title').textContent = 'Backpack'
   el('pack').lastElementChild.textContent = 'Tannery'
   el('pack').setAttribute('aria-label','Return to tannery')
-  el('inventory').innerHTML = bag.filter(s => s.units.length).map(s => item(s,s.units.length)).join('') +
+  el('inventory').innerHTML = bag.filter(s => s.count).map(s => item(s,s.count)).join('') +
     Object.entries(extra).filter(([,n]) => n).map(([id,n]) => item({item:id},n)).join('')
   fitJournal()
 }
@@ -137,13 +127,13 @@ function draw() {
   el('work').hidden = !job
   const scroll = rows.scrollTop
   rows.innerHTML = stacks.map((s,i) => {
-    const n = s.units.length
+    const n = s.count
     const max = limit(s)
     const to = result(s)
     const next = icon(to.item,to.hard,to.species) + '<span>' +
       (to.item === 'straps' ? '2 leather straps' : current.hard ? name(to) : label(to)) + '</span>'
     const action = (times, text, cls) => '<button data-n="' + times + '" class="' + cls + '" aria-label="' + text +
-      ' · ' + name(s) + (s.hard ? ' · Hardened' : '') + '"' + (job ? ' disabled' : '') + '>' + text + '</button>'
+      ' · ' + name(s) + '"' + (job ? ' disabled' : '') + '>' + text + '</button>'
     const actions = !max ? ''
       : job?.stack === s ? '<span class="status">' + current.doing + '…</span>'
       : action(1,'One','single') + (max > 1 ? action(max,'All','batch') : '')
@@ -171,24 +161,22 @@ function begin(s, count) {
 
 function step(now) {
   const s = job.stack
-  const duration = (24 - Math.floor(skill[current.input] / 100)) * 50
+  const duration = 1100
   const t = Math.min(1,(now - job.start) / duration)
   el('progress-label').textContent = current.doing + ' ' + (job.done + 1) + ' of ' + job.count
   el('progress').value = (job.done + t) / job.count
   if (t === 1) {
     const product = result(s)
-    s.units.shift()
-    if (!s.units.length) {
+    s.count--
+    if (!s.count) {
       stacks = stacks.filter(stack => stack !== s)
       selected = undefined
     }
     if (current.extra) extra[current.extra] -= current.cost
     const qty = current.yield || 1
-    for (let i=0; i<qty; i++) add(product.item,product.species,product.q,product.hard)
-    const key = name(product) + (product.hard && product.item === 'leather' ? ' (hardened)' : '')
+    add(product.item,product.species,qty,product.hard)
+    const key = name(product)
     job.outputs.set(key, (job.outputs.get(key) || 0) + qty)
-    const before = skill[current.input]
-    skill[current.input] = Math.min(1000,before + 5 - Math.floor(before / 250))
     job.done++
     if (job.done === job.count || !limit(s)) return finish()
     job.start = now

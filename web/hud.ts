@@ -1,3 +1,4 @@
+import skillGroups from '../data/skills.json' with { type: 'json' }
 import { byId, element } from './dom'
 import { chime } from './audio'
 import { atlas } from './map'
@@ -38,31 +39,34 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
   let index = 0
   const controls = new Map<string, { value: HTMLElement; select: HTMLSelectElement; bar?: HTMLProgressElement }>()
   byId('stats').replaceChildren()
-  byId('skills').replaceChildren()
+  const skills = byId('skills')
+  skills.replaceChildren()
 
-  function updateTraining(field: string, rank: number, mode: TrainingMode, skill: boolean) {
+  function updateTraining(field: string, rank: number, mode: TrainingMode, attributes?: string[]) {
     let control = controls.get(field)
     if (!control) {
-      const row = element(skill ? 'div' : 'span', field)
+      const row = element(attributes ? 'div' : 'span', field)
+      if (attributes) row.title = attributes[0] + ' 75% · ' + attributes[1] + ' 25%'
       const value = element('b')
       const select = element('select')
       select.ariaLabel = field + ' advancement'
       select.title = field + ' · Raise to train, Lock to keep, Lower to free points at the cap'
       for (const label of ['Raise', 'Lock', 'Lower']) select.add(new Option(label, label.toLowerCase()))
       select.onchange = () => send({ type: 'training', field, mode: select.value as TrainingMode })
-      const bar = skill ? element('progress') : undefined
+      const bar = attributes ? element('progress') : undefined
       if (bar) {
         bar.max = 100
         bar.ariaLabel = field
         row.append(bar)
       }
       row.append(value, select)
-      byId(skill ? 'skills' : 'stats').append(row)
+      const parent = attributes ? skills : byId('stats')
+      parent.append(row)
       control = { value, select, bar }
       controls.set(field, control)
     }
     const { value, select, bar } = control
-    const text = skill ? rank.toFixed(1) : String(rank)
+    const text = attributes ? rank.toFixed(1) : String(rank)
     if (value.textContent !== text) value.textContent = text
     if (bar && (!bar.hasAttribute('value') || bar.value !== rank)) bar.value = rank
     if (select.value !== mode) select.value = mode
@@ -123,16 +127,21 @@ export function hud(send: (action: Action) => void, signal: AbortSignal, world: 
     byId('player-name').textContent = me.name
     for (const key of ['str', 'int', 'dex'] as const) {
       const field = statNames[key]
-      updateTraining(field, state.stats[key], state.training[field] ?? 'raise', false)
+      updateTraining(field, state.stats[key], state.training[field] ?? 'raise')
     }
     let tenths = 0
-    for (const [field, rank] of Object.entries(state.skills)) {
-      updateTraining(field, rank, state.training[field] ?? 'raise', true)
-      tenths += Math.round(rank * 10)
+    const initial = !skills.childElementCount
+    for (const [group, members] of Object.entries(skillGroups)) {
+      if (initial) skills.append(element('h4', group))
+      for (const [field, attributes] of Object.entries(members)) {
+        const rank = state.skills[field]
+        updateTraining(field, rank, state.training[field] ?? 'raise', attributes)
+        tenths += Math.round(rank * 10)
+      }
     }
     const { str, int, dex } = state.stats
     byId('stat-total').textContent = (str + int + dex) + ' / 225'
-    byId('skill-total').textContent = (tenths / 10).toFixed(1) + ' / 720'
+    byId('skill-total').textContent = (tenths / 10).toFixed(1) + ' / ' + state.skill_cap
   }
 
   function latest() {

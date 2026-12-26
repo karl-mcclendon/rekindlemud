@@ -1,0 +1,42 @@
+{
+  "Combat": {
+    "Melee": ["Strength", "Dexterity"],
+    "Tactics": ["Strength", "Dexterity"],
+    "Healing": ["Intelligence", "Dexterity"],
+    "Ranged": ["Dexterity", "Strength"],
+    "Parrying": ["Dexterity", "Strength"],
+    "Wrestling": ["Strength", "Dexterity"]
+  },
+  "Wilderness": {
+    "Mining": ["Strength", "Dexterity"],
+    "Fishing": ["Dexterity", "Strength"]
+  },
+  "Agriculture and animals": {
+    "Animal Taming": ["Strength", "Intelligence"],
+    "Veterinary": ["Intelligence", "Dexterity"]
+  },
+  "Food and drink": {
+    "Cooking": ["Intelligence", "Dexterity"]
+  },
+  "Metal and woodworking": {
+    "Blacksmithing": ["Strength", "Dexterity"],
+    "Carpentry": ["Strength", "Dexterity"],
+    "Tinkering": ["Dexterity", "Intelligence"]
+  },
+  "Textiles and leather": {
+    "Leatherworking": ["Dexterity", "Intelligence"],
+    "Tailoring": ["Dexterity", "Intelligence"]
+  },
+  "Magic and scholarship": {
+    "Magery": ["Intelligence", "Strength"],
+    "Magic Resistance": ["Strength", "Dexterity"],
+    "Alchemy": ["Intelligence", "Dexterity"],
+    "Inscription": ["Intelligence", "Dexterity"],
+    "Enchanting": ["Intelligence", "Strength"]
+  },
+  "Subterfuge": {
+    "Stealth": ["Dexterity", "Intelligence"],
+    "Detection": ["Intelligence", "Dexterity"],
+    "Stealing": ["Dexterity", "Intelligence"]
+  }
+}

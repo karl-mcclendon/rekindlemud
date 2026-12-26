@@ -1,8 +1,9 @@
-use super::{Character, SKILLS, Species, Stats, World};
+use super::{Character, Species, Stats, World};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::LazyLock};
 
-pub const SKILL_CAP: u16 = 7200;
+pub(super) const GATHERING_LIMIT: u16 = 20;
+pub const SKILL_CAP: u16 = 5000;
 pub const STAT_CAP: u16 = 225;
 const STATS: [&str; 3] = ["Strength", "Dexterity", "Intelligence"];
 
@@ -17,17 +18,14 @@ pub enum Mode {
 
 pub type Training = BTreeMap<String, Mode>;
 
-fn attributes(skill: &str) -> [&'static str; 2] {
-    let [str, dex, int] = STATS;
-    match skill {
-        "Blacksmithing" | "Carpentry" | "Lumberjacking" | "Melee" | "Mining" | "Smelting"
-        | "Tactics" => [str, dex],
-        "Farming" | "Skinning" => [dex, str],
-        "Leatherworking" | "Spinning" | "Weaving" => [dex, int],
-        "Baking" | "Cooking" | "Healing" | "Milling" | "Tanning" => [int, dex],
-        _ => unreachable!(),
-    }
-}
+type Skills = BTreeMap<&'static str, [&'static str; 2]>;
+
+pub static SKILLS: LazyLock<Skills> = LazyLock::new(|| {
+    let groups: BTreeMap<&str, Skills> =
+        serde_json::from_str(include_str!("../../data/skills.json"))
+            .expect("invalid skill catalog");
+    groups.into_values().flatten().collect()
+});
 
 impl Species {
     pub(super) fn training_limit(self) -> u16 {
@@ -56,7 +54,7 @@ impl Stats {
 }
 
 fn valid_field(field: &str) -> bool {
-    STATS.contains(&field) || SKILLS.contains(&field)
+    STATS.contains(&field) || SKILLS.contains_key(field)
 }
 
 impl World {
@@ -99,7 +97,7 @@ impl Character {
         }
         if self.skill_total() == SKILL_CAP {
             let Some(&lower) = SKILLS
-                .iter()
+                .keys()
                 .find(|&&s| self.mode(s) == Mode::Lower && self.skill(s) > 0)
             else {
                 return false;
@@ -115,7 +113,7 @@ impl Character {
     }
 
     fn advance_stat(&mut self, skill: &str, draw: &mut impl FnMut(u32) -> u32) {
-        let [primary, secondary] = attributes(skill);
+        let [primary, secondary] = SKILLS[skill];
         let field = match (self.mode(primary), self.mode(secondary)) {
             (Mode::Raise, Mode::Raise) if draw(4) == 3 => secondary,
             (Mode::Raise, _) => primary,
@@ -198,15 +196,19 @@ mod tests {
 
     #[test]
     fn every_skill_uses_the_same_curve_without_guaranteed_gains() {
-        for &skill in SKILLS {
+        for &skill in SKILLS.keys() {
             let mut c = novice();
             for _ in 0..100 {
                 assert!(!c.train(skill, 80, true, |n| n - 1));
             }
             assert!(c.train(skill, 80, true, |_| 0));
             assert_eq!(c.skill(skill), 1);
-            assert_eq!(*c.stats.value(attributes(skill)[0]), 11);
+            assert_eq!(*c.stats.value(SKILLS[skill][0]), 11);
             assert_eq!(c.stats.total(), 31);
+            let [primary, secondary] = SKILLS[skill];
+            assert_ne!(primary, secondary);
+            assert!(c.train(skill, 80, true, |n| if n == 4 { 3 } else { 0 }));
+            assert_eq!(*c.stats.value(secondary), 11);
             for mode in [Mode::Lower, Mode::Lock] {
                 c.training.insert(skill.into(), mode);
                 assert!(!c.train(skill, 80, true, |_| panic!()));
@@ -236,17 +238,17 @@ mod tests {
     fn capped_pools_trade_only_lowered_points_and_preserve_worn_armor() {
         use crate::world::{Lot, Material, items};
         let mut c = novice();
-        for &skill in &SKILLS[..7] {
+        for &skill in &["Blacksmithing", "Cooking", "Melee", "Tactics"] {
             c.tenths.insert(skill.into(), 1000);
         }
-        c.tenths.insert("Weaving".into(), 200);
+        c.tenths.insert("Tailoring".into(), 1000);
         assert!(!c.train("Mining", 60, true, |_| 0));
-        assert_eq!((c.skill_total(), c.stats.str), (7200, 11));
-        c.training.insert("Weaving".into(), Mode::Lower);
+        assert_eq!((c.skill_total(), c.stats.str), (5000, 11));
+        c.training.insert("Tailoring".into(), Mode::Lower);
         assert!(c.train("Mining", 60, true, |_| 0));
         assert_eq!(
-            (c.skill_total(), c.skill("Mining"), c.skill("Weaving")),
-            (7200, 1, 199)
+            (c.skill_total(), c.skill("Mining"), c.skill("Tailoring")),
+            (5000, 1, 999)
         );
         c.stats = Stats {
             str: 31,
@@ -272,7 +274,7 @@ mod tests {
         ] {
             let lot = Lot::piece(
                 &format!("hardened_{part}"),
-                Some(Material::skin(items::Species::Deer, 30, 1000).tan(1000, true)),
+                Some(Material::skin(items::Species::Deer).tan(true)),
             );
             c.gear
                 .armor

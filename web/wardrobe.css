@@ -319,13 +319,27 @@
 #skills {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-auto-rows: minmax(20px, 1fr);
+  --row-height: 23px;
+  grid-auto-rows: var(--row-height);
+  height: round(down, 100%, var(--row-height));
+  scroll-snap-type: y proximity;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #a78c5d #151719;
   column-gap: 10px;
   font-size: 13px;
   padding-right: 5px;
+}
+#skills > * { scroll-snap-align: start }
+#skills h4 {
+  grid-column: 1 / -1;
+  align-self: end;
+  margin: 0;
+  padding-bottom: 2px;
+  color: var(--gold);
+  font: 12px/1.1 Tahoma, Arial, sans-serif;
+  letter-spacing: .04em;
+  border-bottom: 1px solid var(--rule);
 }
 #skills div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center }
 #skills div + div { border-top: 1px solid #b7aa8621 }

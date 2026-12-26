@@ -1,4 +1,4 @@
-use crate::world::{Bank, Character, Inventory, items};
+use crate::world::{Bank, Character, Inventory};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashSet;
@@ -64,9 +64,7 @@ pub(super) fn save(db: &Connection, character: &Character) -> Result<()> {
     )?;
     for (slot, entry) in bank.slots.iter().enumerate() {
         let Some(lot) = entry else { continue };
-        let lots = if items::graded(lot.item()) {
-            serde_json::to_string(&lot.saved_batches().collect::<Vec<_>>())?
-        } else if lot.condition.is_some() {
+        let lots = if lot.material.is_some() || lot.condition.is_some() {
             serde_json::to_string(std::slice::from_ref(lot))?
         } else {
             "[]".to_owned()

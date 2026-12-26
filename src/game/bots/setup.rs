@@ -1,5 +1,5 @@
 use super::*;
-use crate::world::{Grave, Look, SKILLS};
+use crate::world::{Grave, Look, SKILL_CAP, SKILLS};
 
 pub struct Rng(pub u64);
 impl Rng {
@@ -39,8 +39,9 @@ impl Rng {
         c.hp = 60 + 4 * c.stats.str as u16;
         c.stamina = 60 + 4 * c.stats.dex as u16;
         c.coins = self.index(10000) as u32;
-        for skill in SKILLS {
-            let rank = 1 + self.index(350) as u16;
+        let max_rank = usize::from(SKILL_CAP) / SKILLS.len();
+        for skill in SKILLS.keys() {
+            let rank = 1 + self.index(max_rank) as u16;
             c.tenths.insert(skill.to_string(), rank);
         }
         c.gear.shield = (self.index(2) == 1).then(|| crate::world::Lot::piece("shield", None));
@@ -49,8 +50,6 @@ impl Rng {
                 "leather_cuirass",
                 Some(crate::world::Material::skin(
                     crate::world::items::Species::Deer,
-                    35,
-                    1000,
                 )),
             )
         });
@@ -155,7 +154,7 @@ pub async fn create(store: &Store, terrain: Arc<Terrain>, s: Settings) -> Result
                     Scenario::Mixed => {
                         c.coins = s.behavior.starting_coins;
                         if s.behavior.starting_skill > 0 {
-                            for skill in ["Mining", "Lumberjacking", "Skinning", "Melee"] {
+                            for skill in ["Mining", "Carpentry", "Leatherworking", "Melee"] {
                                 c.tenths.insert(skill.into(), s.behavior.starting_skill);
                             }
                         }

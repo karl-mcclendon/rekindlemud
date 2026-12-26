@@ -1,7 +1,7 @@
 use super::{Character, Job, Look, Plan, Swing, TICK_MS, Tile, Work, World};
 use super::{
     Lot, Material,
-    items::{self, base},
+    items::{self, Grade, base},
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::LazyLock};
@@ -48,6 +48,49 @@ impl Recipe {
         50 + (5 * progress / (self.ceiling - self.minimum)).min(50)
     }
 
+    fn grade(&self, rank: u16, roll: u32) -> Grade {
+        let progress = u32::from(self.success_percent(rank) - 50);
+        let remaining = 50 - progress;
+        if roll < 2 * remaining / 5 {
+            Grade::Shoddy
+        } else if roll < 6 * remaining / 5 {
+            Grade::Poor
+        } else if roll >= 100 - progress / 5 {
+            Grade::Masterwork
+        } else if roll >= 100 - 4 * progress / 5 {
+            Grade::Exceptional
+        } else {
+            Grade::Standard
+        }
+    }
+
+    fn material_input(&self) -> Option<&str> {
+        self.inputs
+            .keys()
+            .find(|id| items::species_stack(id))
+            .map(String::as_str)
+    }
+
+    fn limit(&self, inventory: &Inventory, material: Option<Material>) -> Result<u32, String> {
+        let mut total = u32::MAX;
+        for (item, count) in &self.inputs {
+            let available = if items::species_stack(item) {
+                let m = material.ok_or("Choose a species.")?;
+                inventory.selected(&m.key(item)).map_or(0, |lot| lot.count)
+            } else {
+                inventory.count(item)
+            };
+            if available < *count {
+                let label = material
+                    .filter(|_| items::species_stack(item))
+                    .map_or_else(|| name(item).to_owned(), |m| m.label(item));
+                return Err(format!("Requires {count} × {label}."));
+            }
+            total = total.min(available / count);
+        }
+        Ok(total)
+    }
+
     fn accepts(&self, kind: &str) -> bool {
         if self.sources.is_empty() {
             self.station == kind
@@ -58,16 +101,11 @@ impl Recipe {
 }
 
 #[derive(Deserialize)]
-struct Grade {
-    minimum: u32,
-    name: String,
-}
-
-#[derive(Deserialize)]
 struct Catalog {
-    quality: Vec<Grade>,
-    craftsmanship: BTreeMap<String, [u32; 2]>,
-    protection: BTreeMap<String, u16>,
+    quality: BTreeMap<Grade, u32>,
+    armor_durability: BTreeMap<String, u32>,
+    damage: BTreeMap<String, u32>,
+    protection: BTreeMap<String, u32>,
     items: BTreeMap<String, Item>,
     recipes: Vec<Recipe>,
 }
@@ -99,34 +137,31 @@ static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
     catalog
 });
 
-pub(super) fn craftsmanship(thirds: u16, profession: &str, skill: u16) -> u16 {
-    let [start, middle] = CATALOG.craftsmanship[profession];
-    let rank = u32::from(skill);
-    let (low, high, step, span) = if rank <= 500 {
-        (start, middle, rank, 500)
-    } else {
-        (middle, 100, rank.min(900) - 500, 400)
-    };
-    let retained = u32::from(thirds) * (low * span + (high - low) * step) / (100 * span);
-    (retained + rank.saturating_sub(900)).clamp(3, 600) as u16
+pub(super) fn effectiveness(grade: Grade) -> u32 {
+    CATALOG.quality[&grade]
 }
 
-pub(super) fn protection(m: Material) -> u16 {
-    let item = if m.hardened {
-        "hardened_leather"
+pub(super) fn armor_durability(species: &str, hardened: bool) -> u32 {
+    let base = CATALOG.armor_durability[species];
+    base + if hardened {
+        CATALOG.armor_durability["hardening"]
     } else {
-        "leather"
-    };
-    CATALOG.protection[item] * (m.quality_thirds / 3) / 100
+        0
+    }
 }
 
-pub(super) fn quality(percent: u32) -> &'static str {
-    &CATALOG
-        .quality
-        .iter()
-        .find(|g| percent >= g.minimum)
-        .unwrap()
-        .name
+pub(super) fn power(item: &str) -> u32 {
+    if let Some(info) = armor(item) {
+        CATALOG.protection[if info.hardened {
+            "hardened_leather"
+        } else {
+            "leather"
+        }]
+    } else if item == "shield" {
+        CATALOG.protection[item]
+    } else {
+        CATALOG.damage[item]
+    }
 }
 
 pub(super) fn name(item: &str) -> &'static str {
@@ -165,16 +200,9 @@ impl Inventory {
         }
         self.lots.remove(item);
         self.set(item, 0);
-        let material = (items::graded(item) || armor(item).is_some()).then(|| {
-            let hide = Material::skin(items::Species::Deer, 35, 1000);
-            if item == "hide" {
-                hide
-            } else {
-                hide.tan(
-                    500,
-                    item == "hardened_leather" || armor(item).is_some_and(|info| info.hardened),
-                )
-            }
+        let material = (items::species_stack(item) || armor(item).is_some()).then(|| {
+            Material::skin(items::Species::Deer)
+                .tan(item == "hardened_leather" || armor(item).is_some_and(|info| info.hardened))
         });
         self.produce(item, quantity, material);
         true
@@ -184,7 +212,7 @@ impl Inventory {
         if quantity == 0 || !CATALOG.items.contains_key(item) {
             return false;
         }
-        if items::slot(item).is_some() || items::graded(item) {
+        if items::slot(item).is_some() || items::species_stack(item) {
             let mut keys = std::collections::HashSet::new();
             if lots.iter().any(|l| !l.valid(item) || !keys.insert(&l.key))
                 || lots.iter().try_fold(0u32, |n, l| n.checked_add(l.count)) != Some(quantity)
@@ -192,13 +220,7 @@ impl Inventory {
                 return false;
             }
             for lot in lots {
-                if let Some(m) = lot.material
-                    && lot.condition.is_none()
-                {
-                    self.put(Lot::stack(item, lot.count, Some(m)));
-                } else {
-                    self.put(lot);
-                }
+                self.put(lot);
             }
             return true;
         } else if !lots.is_empty() {
@@ -208,12 +230,8 @@ impl Inventory {
         true
     }
 
-    pub fn saved_lots(&self, item: &str) -> std::borrow::Cow<'_, [Lot]> {
-        let lots = self.lots.get(item).map(Vec::as_slice).unwrap_or_default();
-        if items::graded(item) {
-            return std::borrow::Cow::Owned(lots.iter().flat_map(Lot::saved_batches).collect());
-        }
-        std::borrow::Cow::Borrowed(lots)
+    pub fn saved_lots(&self, item: &str) -> &[Lot] {
+        self.lots.get(item).map(Vec::as_slice).unwrap_or_default()
     }
 
     pub(super) fn count(&self, item: &str) -> u32 {
@@ -297,7 +315,7 @@ impl Inventory {
             }
             taken
         } else {
-            if key != item || items::slot(item).is_some() || items::graded(item) {
+            if key != item || items::slot(item).is_some() || items::species_stack(item) {
                 return None;
             }
             Lot::stack(item, count, None)
@@ -449,101 +467,13 @@ pub(super) struct Activity {
     pub batch: Option<[u32; 2]>,
 }
 
-#[derive(Clone, Copy, Default, PartialEq)]
-struct Mix([Option<Material>; items::MAX_LEATHERS]);
-
-impl Mix {
-    fn quantities(&self, input: &str) -> BTreeMap<String, u32> {
-        let mut counts = BTreeMap::new();
-        for m in self.0.iter().flatten() {
-            *counts.entry(m.key(input)).or_default() += 1;
-        }
-        counts
-    }
-
-    fn finish(self, skill: u16) -> Option<Material> {
-        let mut result = self.0[0]?;
-        let materials = self.0.into_iter().flatten();
-        let n = materials.clone().count() as u32;
-        result.units = materials.clone().map(|m| m.units).sum::<u32>() / n;
-        let thirds = materials.clone().map(|m| m.quality_thirds).sum::<u16>() / n as u16;
-        result.quality_thirds = craftsmanship(thirds, "Leatherworking", skill);
-        result.original = materials.map(|m| m.original).sum::<u32>() / n;
-        Some(result)
-    }
-}
-
-impl Recipe {
-    fn graded_input(&self) -> Option<(&str, u32)> {
-        self.inputs
-            .iter()
-            .find(|(id, _)| items::graded(id))
-            .map(|(id, n)| (id.as_str(), *n))
-    }
-
-    fn plan(
-        &self,
-        inventory: &Inventory,
-        selected: BTreeMap<String, u32>,
-    ) -> Result<(Mix, u32), String> {
-        let mut mix = Mix::default();
-        let mut total = u32::MAX;
-        for (item, count) in &self.inputs {
-            if inventory.count(item) < *count {
-                return Err(format!("Requires {count} × {}.", name(item)));
-            }
-            total = total.min(inventory.count(item) / count);
-        }
-        let invalid = "Select the required quantity of one species and leather type.";
-        let Some((input, qty)) = self.graded_input() else {
-            if !selected.is_empty() {
-                return Err("Invalid material.".into());
-            }
-            return Ok((mix, total));
-        };
-        let mut used = 0;
-        for (key, n) in selected {
-            if n == 0 || n > qty - used || base(&key) != input {
-                return Err(invalid.into());
-            }
-            let lot = inventory
-                .selected(&key)
-                .filter(|l| l.key == key && l.count >= n)
-                .ok_or("The selected material is no longer available.")?;
-            total = total.min(lot.count / n);
-            for m in lot.first_units(n) {
-                if mix.0[0].is_some_and(|first| first.species != m.species) {
-                    return Err(invalid.into());
-                }
-                *mix.0.get_mut(used as usize).ok_or(invalid)? = Some(m);
-                used += 1;
-            }
-        }
-        if used != qty {
-            return Err(invalid.into());
-        }
-        Ok((mix, total))
-    }
-}
-
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Order {
     recipe: usize,
-    materials: Mix,
+    material: Option<Material>,
     current: u32,
     total: u32,
     failed: u32,
-}
-
-impl Order {
-    fn next_mix(&self, inventory: &Inventory) -> Option<Mix> {
-        let recipe = &CATALOG.recipes[self.recipe];
-        let selected = recipe
-            .graded_input()
-            .map(|(id, _)| self.materials.quantities(id))
-            .unwrap_or_default();
-        recipe.plan(inventory, selected).ok().map(|(mix, _)| mix)
-    }
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -596,7 +526,7 @@ impl Character {
 
 fn harvest(site: &str) -> Option<(&'static str, u32, &'static str, &'static str)> {
     match site {
-        "wheat" => Some(("wheat", 2, "Farming", "Reaping wheat")),
+        "wheat" => Some(("wheat", 2, "Cooking", "Reaping wheat")),
         _ => None,
     }
 }
@@ -691,16 +621,13 @@ impl World {
     }
 
     pub(super) fn craft(&mut self, conn: u64, item: &str, at: Option<Tile>) {
-        let mut selected = BTreeMap::new();
-        if let Some((input, count)) = CATALOG
+        let selected = CATALOG
             .recipes
             .iter()
             .find(|r| r.output == item)
-            .and_then(Recipe::graded_input)
-            && let Some(lot) = self.players[&conn].character.inventory.selected(input)
-        {
-            selected.insert(lot.key.clone(), count);
-        }
+            .and_then(Recipe::material_input)
+            .and_then(|input| self.players[&conn].character.inventory.selected(input))
+            .map(|lot| lot.key.clone());
         self.craft_selected(conn, item, at, selected, false)
     }
 
@@ -709,7 +636,7 @@ impl World {
         conn: u64,
         item: &str,
         at: Option<Tile>,
-        selected: BTreeMap<String, u32>,
+        selected: Option<String>,
         all: bool,
     ) {
         let Some((idx, r)) = CATALOG
@@ -727,7 +654,16 @@ impl World {
                 format!("Requires {} {}.", r.minimum, r.skill),
             );
         }
-        let (materials, limit) = match r.plan(&self.players[&conn].character.inventory, selected) {
+        let inventory = &self.players[&conn].character.inventory;
+        let material = match (r.material_input(), selected) {
+            (None, None) => None,
+            (Some(input), Some(key)) if base(&key) == input => inventory
+                .selected(&key)
+                .filter(|lot| lot.key == key)
+                .and_then(|lot| lot.material),
+            _ => return self.line(conn, "error", "Invalid material."),
+        };
+        let limit = match r.limit(inventory, material) {
             Ok(plan) => plan,
             Err(error) => return self.line(conn, "error", error),
         };
@@ -754,7 +690,7 @@ impl World {
                     target,
                     work: Work::Craft(Order {
                         recipe: idx,
-                        materials,
+                        material,
                         current: 1,
                         total,
                         failed: 0,
@@ -767,7 +703,7 @@ impl World {
 
     pub(super) fn workshop(&mut self, conn: u64, job: Job, mut draw: impl FnMut(u32) -> u32) {
         let Job { target, work } = job;
-        let (item, count, skill, label) = match work {
+        let (item, mut count, skill, label) = match work {
             Work::Craft(order) => {
                 let r = &CATALOG.recipes[order.recipe];
                 if self.players[&conn].character.skill(&r.skill) < r.minimum * 10 {
@@ -784,7 +720,8 @@ impl World {
                     self.plan(conn, Plan::default());
                     return self.line(conn, "error", "That station is no longer available.");
                 }
-                if order.next_mix(&self.players[&conn].character.inventory) != Some(order.materials)
+                if r.limit(&self.players[&conn].character.inventory, order.material)
+                    .is_err()
                 {
                     self.plan(conn, Plan::default());
                     return self.line(
@@ -807,7 +744,7 @@ impl World {
                     self.plan(conn, Plan::default());
                     return self.line(conn, "error", "You cannot reach that sheep.");
                 }
-                ("wool", 2, "Farming", "Shearing sheep")
+                ("wool", 2, "Tailoring", "Shearing sheep")
             }
             Work::Gather => harvest(self.grid.sites[&target]).unwrap(),
             _ => unreachable!(),
@@ -836,25 +773,20 @@ impl World {
         }
         let mut output = None;
         let mut success = true;
-        let mut ceiling = 35;
+        let mut ceiling = super::progression::GATHERING_LIMIT;
         if let Work::Craft(order) = work {
             let recipe = &CATALOG.recipes[order.recipe];
             ceiling = recipe.ceiling;
             success = draw(100) < u32::from(recipe.success_percent(p.character.skill(skill)));
             for (input, &qty) in &recipe.inputs {
-                if items::graded(input) {
-                    for (key, n) in order.materials.quantities(input) {
-                        assert!(p.character.inventory.remove(&key, n));
-                    }
+                if items::species_stack(input) {
+                    let material = order.material.unwrap();
+                    assert!(p.character.inventory.remove(&material.key(input), qty));
                     output = match item {
-                        "leather" | "hardened_leather" => Some(
-                            order.materials.0[0]
-                                .unwrap()
-                                .tan(p.character.skill(skill), item == "hardened_leather"),
-                        ),
-                        id if armor(id).is_some() => {
-                            order.materials.finish(p.character.skill(skill))
+                        "leather" | "hardened_leather" => {
+                            Some(material.tan(item == "hardened_leather"))
                         }
+                        id if armor(id).is_some() => Some(material),
                         _ => None,
                     };
                 } else {
@@ -862,7 +794,9 @@ impl World {
                 }
             }
         } else if let Work::Shear(i) = work {
-            ceiling = 50;
+            let shears = p.character.gear.weapon.as_ref().expect("equipped shears");
+            let yield_percent = shears.scale(count * 100);
+            count = yield_percent / 100 + u32::from(draw(100) < yield_percent % 100);
             self.residents[i].fleece_at = self.now + 30_000 / TICK_MS;
             self.actors_changed = true;
         } else {
@@ -874,7 +808,16 @@ impl World {
         }
         let c = &mut p.character;
         if success {
-            c.inventory.produce(item, count, output);
+            if let Work::Craft(order) = work
+                && items::slot(item).is_some()
+            {
+                for _ in 0..count {
+                    let grade = CATALOG.recipes[order.recipe].grade(c.skill(skill), draw(100));
+                    c.inventory.put(Lot::finished(item, output, grade));
+                }
+            } else {
+                c.inventory.produce(item, count, output);
+            }
         }
         c.train(skill, ceiling, success, draw);
         p.needs_state = true;
@@ -885,7 +828,10 @@ impl World {
         if let Work::Craft(mut order) = work {
             order.failed += u32::from(!success);
             if order.current < order.total {
-                let Some(mix) = order.next_mix(&c.inventory) else {
+                if CATALOG.recipes[order.recipe]
+                    .limit(&c.inventory, order.material)
+                    .is_err()
+                {
                     self.plan(conn, Plan::default());
                     return self.line(
                         conn,
@@ -893,7 +839,6 @@ impl World {
                         "Crafting stopped. Not enough materials for the next piece.",
                     );
                 };
-                order.materials = mix;
                 order.current += 1;
                 p.plan.job = Some(Job {
                     target,
@@ -1249,6 +1194,33 @@ impl World {
                 );
             } else {
                 self.line(conn, "system", "You recover your belongings.");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grades_depend_on_proficiency_with_the_recipe() {
+        for recipe in CATALOG
+            .recipes
+            .iter()
+            .filter(|r| items::slot(&r.output).is_some())
+        {
+            for (rank, expected) in [
+                (10 * recipe.minimum, [20, 40, 40, 0, 0]),
+                (5 * (recipe.minimum + recipe.ceiling), [10, 20, 50, 15, 5]),
+                (10 * recipe.ceiling, [0, 0, 60, 30, 10]),
+                (1000, [0, 0, 60, 30, 10]),
+            ] {
+                let mut counts = [0; 5];
+                for roll in 0..100 {
+                    counts[recipe.grade(rank, roll) as usize] += 1;
+                }
+                assert_eq!(counts, expected, "{}", recipe.output);
             }
         }
     }
