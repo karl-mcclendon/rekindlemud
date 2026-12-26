@@ -5,7 +5,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "moduleResolution": "Bundler",
     "resolveJsonModule": true,
-    "types": ["vite/client"],
+    "types": ["vite/client", "node"],
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "strict": true,
@@ -15,5 +15,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["web/**/*.ts", "editor/**/*.ts"]
+  "include": ["web/**/*.ts", "editor/**/*.ts", "tools/qa/**/*.ts"]
 }
