@@ -151,6 +151,25 @@ impl Character {
         success: bool,
         mut draw: impl FnMut(u32) -> u32,
     ) -> bool {
+        let rolls = if cfg!(debug_assertions) {
+            self.qa_gains
+        } else {
+            1
+        };
+        let mut gained = false;
+        for _ in 0..rolls {
+            gained |= self.train_once(skill, ceiling, success, &mut draw);
+        }
+        gained
+    }
+
+    fn train_once(
+        &mut self,
+        skill: &str,
+        ceiling: u16,
+        success: bool,
+        draw: &mut impl FnMut(u32) -> u32,
+    ) -> bool {
         let rank = self.skill(skill);
         if self.mode(skill) != Mode::Raise
             || (ceiling < 100 && rank >= ceiling * 10)
@@ -164,7 +183,7 @@ impl Character {
         }
         let gained = self.advance_skill(skill);
         if draw(20) == 0 {
-            self.advance_stat(skill, &mut draw);
+            self.advance_stat(skill, draw);
         }
         gained
     }
@@ -177,6 +196,35 @@ mod tests {
 
     fn novice() -> Character {
         Character::new(1, "Ash".into(), Look::default())
+    }
+
+    #[test]
+    fn qa_gains_repeat_normal_skill_and_stat_rolls_only_in_debug_builds() {
+        let mut c = novice();
+        c.qa_gains = 10;
+        let rolls = if cfg!(debug_assertions) { 10 } else { 1 };
+        assert!(c.train("Mining", 60, true, |_| 0));
+        assert_eq!(c.skill("Mining"), rolls);
+        assert_eq!(c.stats.total(), 30 + rolls);
+        let mut normal = novice();
+        assert!(normal.train("Mining", 60, true, |_| 0));
+        assert_eq!(normal.skill("Mining"), 1);
+        assert_eq!(normal.stats.total(), 31);
+    }
+
+    #[test]
+    fn qa_gains_recheck_eligibility_after_each_roll() {
+        let mut c = novice();
+        c.qa_gains = 10;
+        for (rank, ceiling, success) in [(199, 60, false), (449, 45, true)] {
+            c.tenths.insert("Mining".into(), rank);
+            let mut rolls = [0, 0, 0].into_iter();
+            assert!(c.train("Mining", ceiling, success, |_| rolls.next().unwrap()));
+            assert_eq!(c.skill("Mining"), rank + 1);
+        }
+        assert_eq!(c.stats.total(), 32);
+        c.training.insert("Mining".into(), Mode::Lock);
+        assert!(!c.train("Mining", 100, true, |_| panic!()));
     }
 
     #[test]

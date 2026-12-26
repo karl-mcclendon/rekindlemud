@@ -1,70 +1,90 @@
 # QA Bot
 
-Qabot plays Kestrel Vale through the local server at `127.0.0.1:4000`. It uses a
-normal player account. Actions spend materials, change the world and persist
-between sessions. [Playtest notes](playtest.md) cover the first run.
+Qabot plays on the local server at `127.0.0.1:4000` as a normal player.
+Actions consume supplies, affect the world and persist across sessions.
+See the [first run](playtest.md), [bear hunt](bear-hunt.md) and
+[command console playtest](field-test.md).
 
 ## Run
 
-Start the server with `make play` if it is down. In a second terminal, run
+Start the game with `make play` if needed. In another terminal, run
 `npm run qa:bot -- --create` once per local save. Use `npm run qa:bot` to
-resume. The random password stays in the ignored file `.local/qa-bot.json`.
+resume. The generated password stays in the ignored file `.local/qa-bot.json`.
 Only one client can play this character at a time.
 
-The console is a Node REPL. It prints game messages as they arrive. Try these
-commands individually.
+For accelerated progression, run `npm run qa:bot -- --gains 10`. The deer
+script accepts `node tools/qa/hunt.ts --gains 10` too. Choose an integer
+from 1 to 10. Each action gets that many normal training rolls, including
+the usual stat chances, locks, caps and difficulty checks. Gathering yields,
+craft outcomes and combat damage still use one attempt per action.
 
-```js
-look()
-sites('tree')
-sites('tanyard')
-recipes('Leatherworking')
-b.actors('deer')
-b.journal.slice(-5)
-await hunt()
-.exit
+The multiplier applies only to the current connection. Earned skill and
+stat points persist. Reconnect without the flag for normal progression.
+Only Qabot on its QA player account can request this on a loopback-bound
+debug server using local saves. Release builds reject the request.
+
+Enter one command at a time. Use `help` for the list and `quit` to disconnect.
+
+```text
+observe
+inspect inventory
+find wolf
+hunt wolf
+craft leather all wolf
+recipes leatherworking
+find trader
+sell meat 2
+buy pickaxe
+gather ore 2
+screenshot inventory
 ```
 
-- `look()` shows position, vitals, trained skills, equipment, supplies and
-  nearby actors.
-- `sites()` searches the map. Animal results are hunting grounds. `b.actors()`
-  filters current actors to the 1440×900 gameplay view and floor.
-- `recipes()` shows current and required skill and input counts. Check material
-  lots in `b.state.lots` when species matters.
-- `await hunt()` equips or builds a spear, hunts a deer, skins it and re-equips
-  the spear. Start outdoors with the starter tools. It can consume logs and
-  wear equipment. Run the same scenario directly with `node tools/qa/hunt.ts`.
-- A bear growl triggers retaliation unless the character has a cairn.
-  Set `b.defend = false` to disable it. Use `await b.recover()` after death,
-  then re-equip recovered items from the pack.
-- At an open bank doorway, use `await b.station(sites('teller')[0])` to
-  populate `b.bank`. Use `await b.transfer({op:'deposit', item:'logs', count:1})`
-  to deposit a log.
-- `b.send({ type: 'stop' })` cancels the current game action. Use `.exit`
-  to disconnect.
+- `observe` includes vitals, skills, gear, supplies and actors on the current
+  floor within the 1440×900 camera. `find` searches known map sites. Animal
+  locations are hunting grounds. Animals can move or be absent.
+- During travel, use `inspect travel` to see the goal and next step. Use
+  `stop` or Ctrl+C to interrupt, or `retreat` to run to spawn.
+- `hunt` selects the strongest available weapon, attacks, switches to a blade,
+  skins and restores the weapon. `equip leather_gorget wolf` selects a specific
+  material. `recover` retrieves a cairn after death.
+- Safety starts enabled. Qabot checks estimated damage and stamina, uses a
+  bandage or cooked meat at 60% health in combat, and retreats at 30 HP,
+  below 8 stamina or on an unexpected bear warning. Estimates assume no
+  armor mitigation. Death is still possible. `safety off` disables these
+  checks for the session until `safety on`.
+- `craft` checks skill and inputs, travels to a station when needed and
+  attempts one recipe. `all` commits the available batch. Specify a species
+  when several materials qualify. A partial batch reports items made,
+  attempts and failures. Zero output is a failure.
+- `screenshot`, `screenshot map` and `screenshot inventory` require installed
+  Google Chrome. They render a snapshot of the bot's world and player state
+  in the local game client without a second login. They do not exercise
+  live mouse input, animation timing or audio.
 
-## Script
+## Automation
 
-[The hunt](hunt.ts) is a complete example. Scripts can use the same typed
-actions as the web client. Await actions sequentially. State updates in place,
-so capture counts before sending an action. A rejected request throws. A
-completed craft returns the quantity produced, including zero on failure.
+Pipe one command per line to execute sequentially. Every line runs even if
+a previous command failed. Use TypeScript for conditional steps.
 
-For example, from outside the tannery with a deer hide in the pack, run the
-following in the console.
-
-```js
-await b.door(sites('tanyard')[0])
-const rack = await b.station(sites('tannery')[0])
-await b.craft('leather', rack, 'hide#deer')
-look()
+```sh
+printf '%s\n' 'find tannery' 'inspect skills' | node tools/qa/console.ts --json
 ```
 
-Use `b.act(action, (state, message) => boolean, timeoutMs)` for other actions.
-The server sends errors without request IDs. If you use `b.send()` directly,
-wait for the reply before starting another action.
-A timeout ends the wait. Inspect the character before retrying because the
-server may still be processing the action.
+JSON mode writes one result per command to stdout and the recording path to
+stderr. Results include status (`success`, `failure`, `interrupted` or
+`timeout`), elapsed milliseconds, details and changes. The ignored directory
+`.local/qa/<timestamp>/` contains screenshots and `session.jsonl` with server
+ticks, actions, state changes, system messages and results. Inspect after
+interruptions and timeouts. Completed steps may already have spent materials.
 
-This tests server gameplay and client state decoding. Use a browser for click
-targets, layout, rendering, audio and other presentation checks.
+[The deer hunt](hunt.ts) prepares a spear and runs a hunt. Run it with
+`node tools/qa/hunt.ts`. Scripts can call `await session.run('hunt deer')`
+or use the typed player actions in [bot.ts](bot.ts). The console's safety
+checks and recording are installed by creating a session. Await game actions
+sequentially because server errors lack request IDs. For direct bank access,
+open the bank door and use the teller before transferring an item.
+
+```ts
+await bot.station(bot.sites('teller')[0])
+await bot.transfer({ op: 'deposit', item: 'logs', count: 1 })
+```

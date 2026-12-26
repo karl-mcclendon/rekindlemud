@@ -95,6 +95,7 @@ pub(super) fn load(db: &Connection, id: i64) -> Result<Character> {
     );
     let mut c = Character {
         id,
+        qa_gains: 1,
         gm: r.get::<_, usize>("slot")? == super::GM_SLOT,
         name,
         look,

@@ -58,11 +58,11 @@ def register(url, index, **look):
     return cookie
 
 
-async def enter(url, cookie, world=GRASSLAND, *, character=None, origin=True, expected=101, cached=None):
+async def enter(url, cookie, world=GRASSLAND, *, character=None, origin=True, expected=101, cached=None, qa_gains=None):
     if character is None and expected == 101:
         session, _ = api(url, cookie=cookie)
         character = session["characters"][0]["id"]
-    params = {key: value for key, value in (("character", character), ("world", cached)) if value is not None}
+    params = {key: value for key, value in (("character", character), ("world", cached), ("qa_gains", qa_gains)) if value is not None}
     try:
         socket = await connect(
             url.replace("http", "ws") + "/ws" + ("?" + urlencode(params) if params else ""),
@@ -484,6 +484,27 @@ async def player_visibility(folder):
     await asyncio.gather(closed(observer, 1001), closed(traveler, 1001))
 
 
+async def qa_progression(folder):
+    with serve(folder, write_world(folder, GRASSLAND)) as url:
+        other = register(url, 0)
+        account, _ = api(url, cookie=other)
+        await enter(url, other, character=account["characters"][0]["id"], qa_gains=10, expected=403)
+        _, cookie = api(url, "register", dict(USERS[1], email="qabot@example.test"))
+        avatar = {"slot": 0, "name": "Qabot", "cloak": 3, "skin": 2, "style": 1}
+        roster, _ = api(url, "character", avatar, cookie)
+        character = roster["characters"][0]["id"]
+        for value in (0, 11):
+            await enter(url, cookie, character=character, qa_gains=value, expected=403)
+        roster, _ = api(url, "character", dict(avatar, name="Other", slot=1), cookie)
+        await enter(url, cookie, character=roster["characters"][1]["id"], qa_gains=10, expected=403)
+        accelerated = await enter(url, cookie, qa_gains=10)
+        await receive(accelerated, lambda f: f["type"] == "state")
+        normal = await enter(url, cookie)
+        await closed(accelerated, 4009)
+        await receive(normal, lambda f: f["type"] == "state")
+        await normal.close()
+
+
 async def character_slots(folder):
     path = write_world(folder, GRASSLAND)
     create = {"name": "Alder", "cloak": 0, "skin": 0, "style": 0}
@@ -644,6 +665,6 @@ async def multiplayer(folder):
 
 
 if __name__ == "__main__":
-    for scenario in (check_maps, shared_door, great_hall, player_visibility, character_slots, multiplayer):
+    for scenario in (check_maps, shared_door, great_hall, player_visibility, qa_progression, character_slots, multiplayer):
         with tempfile.TemporaryDirectory() as temporary:
             asyncio.run(scenario(Path(temporary)))

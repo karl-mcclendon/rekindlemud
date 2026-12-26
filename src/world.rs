@@ -99,6 +99,7 @@ pub struct Stats {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Character {
+    pub qa_gains: u8,
     pub gm: bool,
     pub id: i64,
     pub name: String,
@@ -121,6 +122,7 @@ impl Character {
     pub fn new(id: i64, name: String, look: Look) -> Self {
         Self {
             id,
+            qa_gains: 1,
             gm: false,
             name,
             look,

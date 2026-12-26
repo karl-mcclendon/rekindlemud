@@ -61,7 +61,7 @@ async fn simulate(s: &Settings, out: &mut report::Report) -> Result<()> {
     let (game, stopped) = Game::start(db.clone(), world, metrics.clone())?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let addr = listener.local_addr()?;
-    let routes = http::routes(db.clone(), game.clone());
+    let routes = http::routes(db.clone(), game.clone(), false);
     let server = tokio::spawn(async move { axum::serve(listener, routes).await });
     println!(
         "Local simulation at http://{addr}/  {:?} {:?}  {} bots  {}s",

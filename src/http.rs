@@ -23,6 +23,7 @@ use tower_http::services::ServeDir;
 
 #[derive(Clone)]
 struct App {
+    local_qa: bool,
     store: Store,
     game: Game,
     hashes: Arc<Semaphore>,
@@ -528,6 +529,7 @@ async fn map_asset(
 
 #[derive(Deserialize)]
 struct Join {
+    qa_gains: Option<u8>,
     character: i64,
     world: Option<String>,
 }
@@ -542,16 +544,31 @@ async fn socket(
     if join.character <= 0 {
         return Err(INVALID_CHARACTER);
     }
+    let local_qa = app.local_qa
+        && !headers.contains_key("forwarded")
+        && !headers.contains_key("x-forwarded-for")
+        && !headers.contains_key("x-forwarded-proto");
     let game = app.game.clone();
     let _access = app.game.logins.read().await;
     let client = app
         .authenticated(token, move |_, account| {
-            let character = account
+            let mut character = account
                 .characters
                 .into_iter()
                 .flatten()
                 .find(|c| c.id == join.character)
                 .ok_or(SIGN_IN)?;
+            if let Some(gains) = join.qa_gains {
+                if !local_qa
+                    || account.email != "qabot@example.test"
+                    || account.role != "player"
+                    || character.name != "Qabot"
+                    || !(1..=10).contains(&gains)
+                {
+                    return Err(Http(StatusCode::FORBIDDEN, "QA gains unavailable."));
+                }
+                character.qa_gains = gains;
+            }
             Ok(game.join(
                 account.id,
                 character,
@@ -632,7 +649,7 @@ async fn protect(request: Request, next: Next) -> Response {
     response
 }
 
-pub fn routes(store: Store, game: Game) -> Router {
+pub fn routes(store: Store, game: Game, local_qa: bool) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/admin", get(admin))
@@ -652,6 +669,7 @@ pub fn routes(store: Store, game: Game) -> Router {
         .fallback_service(ServeDir::new("dist"))
         .layer(middleware::from_fn(protect))
         .with_state(App {
+            local_qa,
             store,
             game,
             hashes: Arc::new(Semaphore::new(4)),

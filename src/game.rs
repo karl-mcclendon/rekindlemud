@@ -264,11 +264,13 @@ impl Lobby {
             .banks
             .remove(&peer.account)
             .map_or_else(|| character.bank.clone(), |(_, bank)| bank);
+        let qa_gains = character.qa_gains;
         let mut latest = self
             .offline
             .remove(&character.id)
             .map(|(_, c)| c)
             .unwrap_or(character);
+        latest.qa_gains = qa_gains;
         latest.bank = bank;
         self.world.join(id, latest);
         self.peers.insert(id, peer);

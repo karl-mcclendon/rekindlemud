@@ -47,6 +47,10 @@ async fn stop_signal() {
     let _ = signal::ctrl_c().await;
 }
 
+fn local_qa(mode: &SaveMode, bound: std::net::IpAddr) -> bool {
+    cfg!(debug_assertions) && *mode == SaveMode::Local && bound.is_loopback()
+}
+
 #[tokio::main(worker_threads = 2)]
 async fn main() -> Result<()> {
     let dir = env::var_os("REKINDLEMUD_DATA")
@@ -74,13 +78,14 @@ async fn main() -> Result<()> {
     let listener = TcpListener::bind(&address)
         .await
         .with_context(|| format!("Cannot bind {address}"))?;
+    let local_qa = local_qa(&mode, listener.local_addr()?.ip());
     let metrics = Arc::new(metrics::Metrics::default());
     let (store, mut storage_done) = store::Store::open(&dir, mode, metrics.clone())?;
     let _reporter = metrics.start()?;
     let (game, mut world_done) = game::Game::start(store.clone(), world, metrics)?;
     #[cfg(unix)]
     let _staff = staff::start(store.clone(), game.clone())?;
-    let routes = http::routes(store.clone(), game.clone());
+    let routes = http::routes(store.clone(), game.clone(), local_qa);
     eprintln!("Listening on http://{}", listener.local_addr()?);
     let listener = listener.tap_io(|stream| {
         let _ = stream.set_nodelay(true);
@@ -109,4 +114,16 @@ async fn main() -> Result<()> {
     saved??;
     result?;
     Ok(())
+}
+
+#[test]
+fn qa_requires_a_debug_server_with_local_saves_bound_to_loopback() {
+    for ip in ["127.0.0.1", "::1"] {
+        let addr = ip.parse().unwrap();
+        assert_eq!(local_qa(&SaveMode::Local, addr), cfg!(debug_assertions));
+        assert!(!local_qa(&SaveMode::Required, addr));
+    }
+    for ip in ["0.0.0.0", "::", "192.168.1.5"] {
+        assert!(!local_qa(&SaveMode::Local, ip.parse().unwrap()));
+    }
 }

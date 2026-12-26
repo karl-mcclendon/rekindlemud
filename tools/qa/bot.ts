@@ -1,15 +1,24 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { parseArgs } from 'node:util'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { applyFrame, type Action, type BankBox, type BankTransfer, type Line, type Message, type Session, type State, type Tile } from '../../web/protocol.ts'
-import { huntingGrounds, indoorStations, isTree, localTile, type WorldMap } from '../../web/world.ts'
+import { animals, huntingGrounds, indoorStations, isTree, localTile, type WorldMap } from '../../web/world.ts'
 import { cameraBounds } from '../../web/visibility.ts'
 
-const viewport = { width: 1440, height: 900 }
-const origin = 'http://127.0.0.1:4000'
+export const viewport = { width: 1440, height: 900 }
+export const origin = 'http://127.0.0.1:4000'
 const profile = new URL('../../.local/qa-bot.json', import.meta.url)
 
-async function login(create: boolean) {
+export function options(args: string[]) {
+  const { values } = parseArgs({ args, options: {
+    create: { type: 'boolean' }, json: { type: 'boolean' }, gains: { type: 'string', default: '1' },
+  } })
+  return { ...values, gains: Number(values.gains) }
+}
+
+async function login(create: boolean, gains: number) {
   if (create && !existsSync(profile)) {
     const password = randomBytes(24).toString('hex')
     await mkdir(new URL('.', profile), { recursive: true })
@@ -38,6 +47,7 @@ async function login(create: boolean) {
     new (url: URL, options: { headers: Record<string, string> }): WebSocket
   }
   const url = new URL('/ws?character=' + character.id, origin)
+  if (gains !== 1) url.searchParams.set('qa_gains', String(gains))
   url.protocol = 'ws:'
   return new Socket(url, { headers: { Origin: origin, Cookie: cookie } })
 }
@@ -46,21 +56,32 @@ export function distance(a: Tile, b: Tile) {
   return Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z))
 }
 
+export class Interrupted extends Error {}
+export class TimedOut extends Error {}
+
 export class Bot {
   state!: State
   world!: WorldMap
   journal: Line[] = []
   bank: BankBox | null = null
   defend = true
+  readonly gains: number
+  readonly operation = new AsyncLocalStorage<AbortSignal>()
   private socket: WebSocket
   private failure?: Error
-  private watchers = new Set<(message?: Message) => void>()
+  private watchers = new Set<(message?: Message, error?: Error) => void>()
+  onFrame?: (message: Message) => void
+  onAction?: (action: Action) => void
+  onDisconnect?: (error: Error) => void
 
-  constructor(socket: WebSocket, log: (line: string) => void = console.log) {
+  constructor(socket: WebSocket, log: (line: string) => void = console.log, gains = 1) {
+    this.gains = gains
     this.socket = socket
     const fail = (reason: string) => {
-      this.failure ??= Error(reason)
-      for (const check of this.watchers) check()
+      if (this.failure) return
+      this.failure = Error(reason)
+      for (const check of this.watchers) check(undefined, this.failure)
+      this.onDisconnect?.(this.failure)
       socket.close()
     }
     socket.onerror = () => fail('WebSocket error')
@@ -89,12 +110,14 @@ export class Bot {
         log(msg.error ?? (msg.box ? 'Bank  ' + msg.box.coins + ' coins  ' + msg.box.slots.flatMap((lot, i) =>
           lot ? [i + ' ' + lot.count + '× ' + lot.key] : []).join(', ') : 'Bank closed'))
       }
+      this.onFrame?.(msg)
       for (const check of this.watchers) check(msg)
     }
   }
 
-  static async connect(create = false, log?: (line: string) => void) {
-    const bot = new Bot(await login(create), log)
+  static async connect(create = false, log?: (line: string) => void, gains = 1) {
+    if (!Number.isInteger(gains) || gains < 1 || gains > 10) throw Error('Use an integer from 1 to 10 for --gains')
+    const bot = new Bot(await login(create, gains), log, gains)
     try {
       await bot.wait(() => Boolean(bot.world))
       bot.send({ type: 'viewport', ...viewport })
@@ -118,8 +141,9 @@ export class Bot {
   }
 
   sites(kind: string) {
-    if (kind === 'bear' || kind === 'sheep' || kind === 'deer') {
-      return this.nearest(huntingGrounds(this.world, kind).map(t => ({ ...t, kind })))
+    const animal = animals.find(a => a === kind)
+    if (animal) {
+      return this.nearest(huntingGrounds(this.world, animal).map(t => ({ ...t, kind })))
     }
     const objects = this.world.objects
     if (kind === 'teller') {
@@ -136,13 +160,13 @@ export class Bot {
     await this.act({ type: 'move', x, z, run }, s => {
       if (s.goal) moving = true
       return !s.goal && (moving || !distance(this.me, { x, z }))
-    }, 90000)
-    if (distance(this.me, { x, z })) throw Error('Stopped at ' + this.me.x + ',' + this.me.z)
+    }, 180000)
+    if (distance(this.me, { x, z })) throw new Interrupted('Stopped short of ' + x + ',' + z)
   }
 
   async door({ x, z }: Tile, open = true) {
     const matches = (s: State) => Boolean(s.doors?.some(d => !distance(d, { x, z }))) === open
-    if (!matches(this.state)) await this.act({ type: 'door', x, z, open, run: true }, matches, 90000)
+    if (!matches(this.state)) await this.act({ type: 'door', x, z, open, run: true }, matches, 180000)
   }
 
   async station({ x, z }: Tile) {
@@ -162,8 +186,8 @@ export class Bot {
   }
 
   async use(item: string) {
-    const inventory = this.state.inventory
-    await this.act({ type: 'use', item }, s => s.inventory !== inventory)
+    const { inventory, worn } = this.state
+    await this.act({ type: 'use', item }, s => s.inventory !== inventory || s.worn !== worn)
   }
 
   async recover() {
@@ -172,13 +196,16 @@ export class Bot {
   }
 
   async work(action: Action & { type: 'craft' | 'skin' | 'chop' | 'gather' | 'shear' }) {
-    let started = false
-    let receipt = false
-    await this.act(action, (s, msg) => {
-      if (s.activity) started = true
-      if (started && msg.type === 'line' && msg.kind === 'system' && msg.text.includes(' × ')) receipt = true
-      return started && !s.activity && (action.type !== 'craft' || receipt)
-    }, 90000)
+    if (this.state.activity) throw Error('Already busy with ' + this.state.activity.label)
+    let active: State['activity'] = null
+    await this.act(action, s => {
+      if (s.activity) active = s.activity
+      if (!active || s.activity) return false
+      if (s.tick < active.end || (active.batch && active.batch[0] < active.batch[1])) {
+        throw new Interrupted(active.label + ' stopped early')
+      }
+      return true
+    }, 300000)
   }
 
   async craft(item: string, at?: Tile, material?: string, all = false) {
@@ -189,39 +216,58 @@ export class Bot {
   }
 
   async fight(id: string) {
-    const body = () => this.state.corpses.find(c => c.animal === id)
+    const previous = new Set(this.state.corpses.map(c => c.id))
+    const body = () => this.state.corpses.find(c => c.animal === id && !previous.has(c.id))
     let engaged = false
     await this.act({ type: 'attack', id }, s => {
       if (s.hunting) engaged = true
       return !!body() || (engaged && !s.hunting)
     }, 45000)
     const corpse = body()
-    if (!corpse) throw Error('Lost target ' + id)
+    if (!corpse) throw new Interrupted(this.state.grave ? 'Defeated' : 'Lost target ' + id)
     return corpse
   }
 
   send(action: Action) {
+    this.operation.getStore()?.throwIfAborted()
     if (this.failure) throw this.failure
     this.socket.send(JSON.stringify(action))
+    this.onAction?.(action)
   }
 
-  wait(ready: (s: State, message?: Message) => boolean, timeout = 15000) {
+  wait(ready: (s: State, message?: Message) => boolean, timeout = 15000, watchProgress = false) {
     return new Promise<void>((resolve, reject) => {
+      const signal = this.operation.getStore()
+      signal?.throwIfAborted()
+      const cancel = () => finish(signal!.reason)
       const finish = (error?: Error) => {
-        clearTimeout(timer)
+        clearInterval(timer)
+        signal?.removeEventListener('abort', cancel)
         this.watchers.delete(check)
         if (error) reject(error)
         else resolve()
       }
-      const check = (msg?: Message) => {
-        if (this.failure) return finish(this.failure)
+      const check = (msg?: Message, error?: Error) => {
+        if (error || this.failure) return finish(error ?? this.failure)
         try {
           if (this.state && ready(this.state, msg)) finish()
         } catch (err) {
           finish(err as Error)
         }
       }
-      const timer = setTimeout(() => finish(Error('Timed out after ' + timeout + ' ms')), timeout)
+      let last = this.state && this.me
+      let idle = 0
+      let elapsed = 0
+      const step = Math.min(1000, timeout)
+      const timer = setInterval(() => {
+        elapsed += step
+        if (elapsed >= timeout) return finish(new TimedOut('Timed out after ' + timeout + ' ms'))
+        if (!watchProgress) return
+        idle = this.me !== last || this.state.activity || this.state.hunting ? 0 : idle + step
+        last = this.me
+        if (idle >= 10000) finish(new TimedOut('No progress for 10 seconds'))
+      }, step)
+      signal?.addEventListener('abort', cancel)
       this.watchers.add(check)
       check()
     })
@@ -233,7 +279,7 @@ export class Bot {
       if (!msg) return false
       if (msg.type === 'line' && msg.kind === 'error') throw Error(msg.text)
       return done(s, msg)
-    }, timeout)
+    }, timeout, true)
   }
 
   close() { this.socket.close() }
