@@ -1,6 +1,7 @@
 import { Float32BufferAttribute, Group, MathUtils, Mesh, MeshBasicMaterial, RingGeometry, Vector3 } from 'three/webgpu'
 import { reference, vec4 } from 'three/tsl'
 import { Joint, Rig, shade, type Point } from './rig.ts'
+import type { Animal } from '../world.ts'
 import type { Height } from './model.ts'
 
 const nearBlack = 0x231e1d
@@ -137,8 +138,59 @@ function bear(body: Joint, fur: number) {
   return { neck, head }
 }
 
-function leg(body: Joint, fur: number, heavy: boolean, side: number, fore: boolean) {
-  const x = side * (heavy ? 0.312 : 0.17)
+function wolf(body: Joint, fur: number) {
+  const pale = 0xccbeaa, mantle = 0x45474a
+  pelt(body, fur, pale,
+    [-.8, 1.01, .12, .14], [-.55, 1.01, .28, .31], [-.21, 1.07, .21, .22],
+    [.17, 1.02, .27, .32], [.47, 1, .3, .36], [.68, 1.07, .19, .25])
+  pelt(body, mantle, fur, [-.71, 1.19, .12, .04], [-.41, 1.23, .19, .1],
+    [.04, 1.23, .23, .11], [.46, 1.26, .23, .15], [.61, 1.27, .12, .07])
+  const tail = new Joint(body, 0, 1.14, -.65)
+  pelt(tail, fur, pale, [-1.41, .49, .055, .085], [-1.19, .62, .136, .19],
+    [-.93, .86, .146, .22], [-.68, 1.09, .094, .13])
+  pelt(tail, mantle, mantle, [-1.54, .48, .007, .01], [-1.4, .5, .086, .105], [-1.28, .58, .105, .13])
+  const neck = new Joint(body, 0, 1.09, .44)
+  pelt(neck, fur, pale, [.28, 1.21, .2, .23], [.55, 1.21, .32, .4], [.83, 1.32, .24, .28], [1, 1.37, .17, .17])
+  const head = new Joint(neck, 0, .26, .46)
+  pelt(head, fur, pale, [.75, 1.34, .14, .16], [.96, 1.39, .241, .237],
+    [1.15, 1.365, .175, .183], [1.26, 1.32, .114, .105], [1.49, 1.31, .085, .072])
+  head.gem(nearBlack, 0, 1.343, 1.493, .092, .066, .052)
+  for (const s of [-1, 1]) {
+    head.loft(mantle, s * .15, [[1.49, .12, .11, .94], [1.63, .1, .066, .935], [1.85, .012, .014, .89, s * .063]], 5)
+    head.gem(pale, s * .19, 1.317, 1.007, .092, .12, .154, -s * .53)
+    head.gem(nearBlack, s * .147, 1.418, 1.174, .04, .035, .048)
+    head.gem(pale, s * .15, 1.467, 1.136, .062, .026, .057, s * .21)
+  }
+  return { neck, head, tail }
+}
+
+function boar(body: Joint, fur: number) {
+  const dark = 0x362927
+  pelt(body, fur, dark,
+    [-.93, .93, .17, .25], [-.68, .99, .34, .4], [-.25, 1, .375, .445],
+    [.25, 1.035, .436, .53], [.56, 1.048, .414, .514], [.81, .96, .28, .36])
+  pelt(body, dark, fur, [-.68, 1.33, .045, .05], [.04, 1.46, .15, .135],
+    [.4, 1.51, .18, .19], [.78, 1.29, .17, .19])
+  body.loft(dark, 0, [[.58, .05, .04, -1.04], [.89, .03, .032, -1.036], [1.16, .046, .07, -.87]])
+  const neck = new Joint(body, 0, 1.07, .48)
+  pelt(neck, fur, dark, [.48, 1.06, .33, .44], [.78, .985, .33, .43], [1, .91, .19, .25])
+  const head = new Joint(neck, 0, -.09, .35)
+  pelt(head, fur, dark, [.7, .98, .262, .37], [.994, .908, .307, .335],
+    [1.24, .791, .21, .215], [1.52, .715, .14, .143])
+  head.gem(0x493130, 0, .722, 1.516, .165, .14, .065)
+  for (const s of [-1, 1]) {
+    head.loft(dark, s * .199, [[1.12, .114, .119, .88], [1.26, .129, .074, .85, s * .06],
+      [1.448, .016, .016, .81, s * .19]], 5)
+    head.gem(nearBlack, s * .238, .982, 1.133, .044, .043, .056)
+    head.loft(cream, s * .173, [[.617, .059, .069, 1.285], [.716, .055, .058, 1.34, s * .066],
+      [.84, .036, .04, 1.36, s * .11], [.969, .007, .006, 1.32, s * .122]], 6)
+  }
+  return { neck, head }
+}
+
+function leg(body: Joint, fur: number, kind: Animal, side: number, fore: boolean) {
+  const heavy = kind === 'bear'
+  const x = side * (heavy ? 0.312 : kind === 'boar' ? .235 : 0.17)
   const z = (fore ? 1 : -1) * (heavy ? 0.573 : 0.44)
   const bend = fore ? -0.143 : 0.179
   const half = 0.46
@@ -146,8 +198,8 @@ function leg(body: Joint, fur: number, heavy: boolean, side: number, fore: boole
   const knee = new Joint(root, 0, -half, bend)
   const foot = new Joint(knee, 0, -half, -bend)
   const dark = shade(fur, 0.59)
-  const w = heavy ? 0.217 : fore ? 0.106 : 0.14
-  const ankle = heavy ? 0.111 : 0.043
+  const w = heavy ? 0.217 : kind === 'boar' ? .168 : fore ? 0.106 : 0.14
+  const ankle = heavy ? 0.111 : kind === 'boar' || kind === 'wolf' ? .065 : 0.043
   root.loft(fur, x, [
     [0.51, w * 0.48, w * 0.61, z + bend], [0.737, w * 0.9, w * 1.1, z + bend * 0.56],
     [0.987, w, w * 1.4, z], [1.18, w * 0.67, w * 0.76, z],
@@ -164,6 +216,8 @@ function leg(body: Joint, fur: number, heavy: boolean, side: number, fore: boole
       const tip = z + 0.201 - Math.abs(toe) * 0.02
       foot.gem(nearBlack, x + toe * 0.072, 0.059, tip, 0.04, 0.044, 0.069)
     }
+  } else if (kind === 'wolf') {
+    foot.gem(dark, x, .073, z + .047, .103, .074, .141)
   } else {
     foot.loft(nearBlack, x, [[0.007, 0.055, 0.092, z + 0.029], [0.11, 0.046, 0.049, z]], 6)
   }
@@ -198,16 +252,22 @@ function contact() {
   return new Mesh(shadow, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }))
 }
 
-export function wildlife(kind: 'deer' | 'bear' | 'sheep', index: number, height?: Height) {
+export function wildlife(kind: Animal, index: number, height?: Height) {
   const heavy = kind === 'bear'
   const ovine = kind === 'sheep'
   const stag = kind === 'deer' && index % 2 === 0
-  const scale = ovine ? .64 : heavy ? 0.98 : stag ? 0.99 : 0.89
-  const fur = ovine ? 0x544337 : heavy ? [0x69402c, 0x573931][index % 2] : stag ? 0xaa6135 : 0xc77f48
+  const { scale, fur, dipAngle, build } = {
+    wolf: { scale: .765, fur: 0x83817c, dipAngle: .87, build: wolf },
+    boar: { scale: .78, fur: 0x704d39, dipAngle: .42, build: boar },
+    bear: { scale: .98, fur: [0x69402c, 0x573931][index % 2], dipAngle: .63, build: bear },
+    sheep: { scale: .64, fur: 0x544337, dipAngle: 1.76, build: sheep },
+    deer: { scale: stag ? .99 : .89, fur: stag ? 0xaa6135 : 0xc77f48, dipAngle: 1.76, build: deer },
+  }[kind]
   const rig = new Rig()
   const body = new Joint(rig, 0, 0, 0)
-  const animal: { neck: Joint; head: Joint; tail?: Joint } = ovine ? sheep(body) : heavy ? bear(body, fur) : deer(body, fur, stag)
-  const legs = [-1, 1].flatMap((s) => [leg(body, fur, heavy, s, true), leg(body, fur, heavy, s, false)])
+  const animal: { neck: Joint; head: Joint; tail?: Joint } = build(body, fur, stag)
+  const neckZ = animal.neck.position.z
+  const legs = [-1, 1].flatMap((s) => [leg(body, fur, kind, s, true), leg(body, fur, kind, s, false)])
   const bare = rig.positions.length / 3
   if (ovine) fleece(body, [0xc4baa5, 0xb4aa93, 0xd0c6ad][index % 3])
   const model = rig.mesh()
@@ -274,25 +334,32 @@ export function wildlife(kind: 'deer' | 'bear' | 'sheep', index: number, height?
     const side = Math.sin(roll)
     const upright = Math.cos(roll)
     const support = heavy ? .469 * side
+      : kind === 'boar' ? .416 * side : kind === 'wolf' ? .302 * side
       : ovine ? Math.max(.231 * side, .495 * side - .49 * upright,
         model.geometry.drawRange.count === bare ? .386 * side - .187 * upright : .44 * side - .24 * upright)
       : Math.max(.231 * side, .495 * side - .9 * upright)
     body.rotation.z = lean
     body.position.set(0.93 * Math.sin(lean), rise * upright + support, 0)
-    const reach = heavy && attack !== undefined ? Math.sin(Math.PI * attack) * (1 - tuck) : 0
+    const lunge = kind === 'boar' || kind === 'wolf'
+    const reach = (heavy || lunge) && attack !== undefined ? Math.sin(Math.PI * attack) * (1 - tuck) : 0
     const windup = reach * (1 - Math.min(1, Math.max(0, ((attack ?? 0) - 0.36) / 0.2)))
     const strike = reach - windup
-    for (const step of legs) step(phase, weight * (1 - tuck), rise, windup, strike)
+    for (const step of legs) step(phase, weight * (1 - tuck), rise, heavy ? windup : 0, heavy ? strike : 0)
     const rest = 1 - weight
     const grazing = rest * Math.max(0, Math.sin(time * 0.58)) ** 5
     dip += (grazing - dip) * (dt ? Math.min(1, dt * 5) : 1)
     const look = 0.32 * Math.sin(time * 0.94) + 0.12 * Math.sin(time * 3.4)
     const idle = (1 - reach) * (1 - tuck)
-    animal.neck.rotation.x = (rest * 0.039 * Math.sin(time * 1.7) + (heavy ? 0.63 : 1.76) * dip) * idle
+    animal.neck.rotation.x = (rest * 0.039 * Math.sin(time * 1.7) + dipAngle * dip) * idle
       + 0.068 * sway * weight - 0.48 * windup + 0.29 * strike + (heavy ? 0.31 : 0.74) * tuck
     animal.head.rotation.x = (heavy ? 0.18 : -0.22) * dip * idle + 0.22 * windup - 0.13 * strike
     animal.head.rotation.y = rest * look * idle + 0.074 * sway * weight
-    if (animal.tail) animal.tail.rotation.z = 0.56 * Math.sin(time * 13) * Math.max(0, Math.cos(time * 1.31)) ** 10
+    if (lunge) {
+      animal.neck.position.z = neckZ + .22 * strike - .075 * windup
+      animal.neck.rotation.x += kind === 'boar' ? 0.85 * windup - .64 * strike : .24 * windup
+    }
+    if (kind === 'wolf' && animal.tail) animal.tail.rotation.y = .12 * Math.sin(time * 2) + .15 * sway * weight
+    else if (animal.tail) animal.tail.rotation.z = 0.56 * Math.sin(time * 13) * Math.max(0, Math.cos(time * 1.31)) ** 10
   }
   function dispose() {
     root.removeFromParent()

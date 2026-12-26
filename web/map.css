@@ -135,6 +135,8 @@
   margin-bottom: 7px;
   cursor: pointer;
 }
+#map-pins i[data-site=wolf] { color: #c7d6df }
+#map-pins i[data-site=boar] { color: #dcad80 }
 #map-pins i[data-site=bear] { color: #fca984 }
 #map-pins i[data-site=deer] { color: #d7dfac }
 #atlas:has(#map-layer option:checked[value=Workshops]) #map-frame.focused #map-pins i:not(.active) {

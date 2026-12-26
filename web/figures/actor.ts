@@ -20,7 +20,7 @@ export function actorFigure(actor: Model, self: boolean, height?: Height) {
   const { kind, name, id } = actor
   const index = kind ? Number(id.slice(1)) || 0 : 0
   const role = kind === 'villager' ? outfits.get(name.toLowerCase().split(/\s+/).pop()!) ?? 'Villager' : null
-  const figure = kind === 'deer' || kind === 'bear' || kind === 'sheep'
+  const figure = kind && kind !== 'villager'
     ? wildlife(kind, index, height)
     : createFigure(actor, role, self, height)
   const phase = (index * 3.8197) % 10

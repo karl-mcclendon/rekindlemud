@@ -13,6 +13,8 @@ pub fn base(key: &str) -> &str {
 #[serde(rename_all = "lowercase")]
 pub enum Species {
     Deer,
+    Wolf,
+    Boar,
     Bear,
 }
 
@@ -38,6 +40,8 @@ impl Material {
     fn species_name(self) -> &'static str {
         match self.species {
             Species::Deer => "deer",
+            Species::Wolf => "wolf",
+            Species::Boar => "boar",
             Species::Bear => "bear",
         }
     }

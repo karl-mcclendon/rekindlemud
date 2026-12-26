@@ -1,4 +1,4 @@
-import type { Species, WorldMap } from './world'
+import type { Animal, Species, WorldMap } from './world'
 
 export type Tile = { x: number; z: number }
 export type Position = Tile & { floor?: number }
@@ -20,7 +20,7 @@ export type Appearance = Clothes & {
 
 export type Character = Appearance & { name: string }
 export type Inventory = { axes: number; logs: number } & Record<string, number>
-export type Material = { species: 'deer' | 'bear'; hardened: boolean }
+export type Material = { species: Exclude<Animal, 'sheep'>; hardened: boolean }
 export type Lot = { key: string; count: number; condition?: { current: number; max: number }; material?: Material; grade?: keyof typeof import('../data/crafting.json').quality }
 type Lots = Record<string, Lot[]>
 type Worn = { weapon: Lot | null; shield: Lot | null; armor: Record<string, Lot> }
@@ -29,7 +29,7 @@ export type Gear = { weapon?: 'shears' | 'knife' | 'pickaxe' | 'spear' | 'sword'
 type Vitals = { hp: number; max_hp: number; shorn?: boolean }
 type Activity = { label: string; start: number; end: number; batch?: [number, number] }
 export type Swing = Tile & { hit: number; skinning?: boolean }
-export type Corpse = Tile & { id: number; animal: string; kind: 'deer' | 'bear' | 'sheep'; shorn?: boolean; dx: number; dz: number }
+export type Corpse = Tile & { id: number; animal: string; kind: Animal; shorn?: boolean; dx: number; dz: number }
 
 export type RosterCharacter = Character & { id: number; gear: Gear; axe: boolean }
 export type Session = {

@@ -50,7 +50,7 @@ function samples(mesh, matrix) {
   return points
 }
 
-for (const [kind, index, shorn] of [['deer', 1], ['deer', 2], ['sheep', 1, false], ['sheep', 2, true], ['bear', 1]]) {
+for (const [kind, index, shorn] of [['deer', 1], ['deer', 2], ['sheep', 1, false], ['sheep', 2, true], ['wolf', 1], ['boar', 1], ['bear', 1]]) {
   test(`picking follows the visible body of ${kind} ${index} from standing through the fall`, () => {
     const actor = { kind, id: 'n' + index, name: kind, x: 10, z: 10 }
     const body = { ...actor, id: 1, animal: actor.id }

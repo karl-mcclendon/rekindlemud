@@ -241,7 +241,11 @@ impl World {
             Work::Skin(id) => {
                 let index = resources.corpses.iter().position(|v| v.id == id).unwrap();
                 let body = resources.corpses.remove(index);
-                let meat = if body.kind == Species::Bear { 4 } else { 2 };
+                let meat = match body.kind {
+                    Species::Bear => 4,
+                    Species::Boar => 3,
+                    _ => 2,
+                };
                 self.ground.changed.push(target);
                 c.inventory.add("meat", meat);
                 if body.kind == Species::Sheep {
@@ -253,10 +257,12 @@ impl World {
                     }
                 } else {
                     use super::{Lot, Material, items::Species as Hide};
-                    let kind = if body.kind == Species::Bear {
-                        Hide::Bear
-                    } else {
-                        Hide::Deer
+                    let kind = match body.kind {
+                        Species::Bear => Hide::Bear,
+                        Species::Wolf => Hide::Wolf,
+                        Species::Boar => Hide::Boar,
+                        Species::Deer => Hide::Deer,
+                        Species::Sheep | Species::Villager => unreachable!(),
                     };
                     let hide = Material::skin(kind);
                     c.inventory.put(Lot::stack("hide", amount, Some(hide)));

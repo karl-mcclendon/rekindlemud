@@ -381,7 +381,7 @@ function select(brush: Tool, group = -1) {
   if (actor(tool)) {
     count.disabled = tool === 'villager'
     count.valueAsNumber = 1
-    groupName.value = { villager: 'Villager', sheep: 'Sheep', deer: 'Deer', bear: 'Bear' }[tool]
+    groupName.value = { villager: 'Villager', sheep: 'Sheep', deer: 'Deer', wolf: 'Wolf', boar: 'Boar', bear: 'Bear' }[tool]
   }
   updateGroups()
   if (tool.length === 1) terrain = tool as Ground

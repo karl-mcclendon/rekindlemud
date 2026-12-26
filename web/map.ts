@@ -1,11 +1,11 @@
 import { draw } from './chart'
 import { minimap } from './minimap'
 import { byId, element, icon, toggle } from './dom'
-import { doorway, hasFront, huntingGrounds, inBounds, isSite, names, objectCells, open, type Kind, type WorldMap } from './world'
+import { animals, type Animal, doorway, hasFront, huntingGrounds, inBounds, isSite, names, objectCells, open, type Kind, type WorldMap } from './world'
 import { indoorStations } from './stations'
 import type { Action, Tile } from './protocol'
 
-type Place = Tile & { kind: Kind | 'deer' | 'bear' | 'sheep'; label: string; goal: Tile }
+type Place = Tile & { kind: Kind | Animal; label: string; goal: Tile }
 
 function townView(places: Tile[], width: number, height: number) {
   if (!places.length) return { scale: 1, left: 0, top: 0 }
@@ -61,8 +61,8 @@ export function atlas(world: WorldMap, send: (action: Action) => void, isGM: boo
       if (goal) include(resources ? 'Resources' : 'Workshops', {x,z,kind,label:names[kind],goal})
     }
   }
-  for (const kind of ['sheep', 'deer', 'bear'] as const) {
-    const label = kind === 'sheep' ? 'Sheep' : kind === 'deer' ? 'Deer herd' : 'Bear territory'
+  for (const kind of animals) {
+    const label = { sheep: 'Sheep', deer: 'Deer herd', wolf: 'Wolf', boar: 'Boar', bear: 'Bear territory' }[kind]
     for (const goal of huntingGrounds(world, kind)) include('Resources', { ...goal, kind, label, goal })
   }
   const town = townView([...(layers.get('Landmarks') ?? []), ...(layers.get('Workshops') ?? [])], width, height)

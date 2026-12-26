@@ -39627,6 +39627,142 @@
         "w": 10,
         "h": 9
       }
+    },
+    {
+      "name": "South wood wolf",
+      "kind": "wolf",
+      "count": 1,
+      "area": {
+        "x": 212,
+        "z": 255,
+        "w": 5,
+        "h": 5
+      },
+      "range": {
+        "x": 208,
+        "z": 251,
+        "w": 13,
+        "h": 13
+      }
+    },
+    {
+      "name": "South thicket boar",
+      "kind": "boar",
+      "count": 1,
+      "area": {
+        "x": 232,
+        "z": 272,
+        "w": 5,
+        "h": 5
+      },
+      "range": {
+        "x": 228,
+        "z": 268,
+        "w": 13,
+        "h": 13
+      }
+    },
+    {
+      "name": "West wood boar",
+      "kind": "boar",
+      "count": 1,
+      "area": {
+        "x": 121,
+        "z": 201,
+        "w": 5,
+        "h": 5
+      },
+      "range": {
+        "x": 117,
+        "z": 197,
+        "w": 13,
+        "h": 13
+      }
+    },
+    {
+      "name": "West ridge wolf",
+      "kind": "wolf",
+      "count": 1,
+      "area": {
+        "x": 85,
+        "z": 138,
+        "w": 5,
+        "h": 5
+      },
+      "range": {
+        "x": 81,
+        "z": 134,
+        "w": 13,
+        "h": 13
+      }
+    },
+    {
+      "name": "North wood wolf",
+      "kind": "wolf",
+      "count": 1,
+      "area": {
+        "x": 176,
+        "z": 109,
+        "w": 5,
+        "h": 5
+      },
+      "range": {
+        "x": 172,
+        "z": 105,
+        "w": 13,
+        "h": 13
+      }
+    },
+    {
+      "name": "North thicket boar",
+      "kind": "boar",
+      "count": 1,
+      "area": {
+        "x": 218,
+        "z": 125,
+        "w": 5,
+        "h": 5
+      },
+      "range": {
+        "x": 214,
+        "z": 121,
+        "w": 13,
+        "h": 13
+      }
+    },
+    {
+      "name": "East wood boar",
+      "kind": "boar",
+      "count": 1,
+      "area": {
+        "x": 276,
+        "z": 183,
+        "w": 5,
+        "h": 5
+      },
+      "range": {
+        "x": 272,
+        "z": 179,
+        "w": 13,
+        "h": 13
+      }
+    },
+    {
+      "name": "East ridge wolf",
+      "kind": "wolf",
+      "count": 1,
+      "area": {
+        "x": 276,
+        "z": 239,
+        "w": 5,
+        "h": 5
+      },
+      "range": {
+        "x": 272,
+        "z": 235,
+        "w": 13,
+        "h": 13
+      }
     }
   ],
   "heights": [

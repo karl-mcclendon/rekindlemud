@@ -1,6 +1,6 @@
 {
   "quality": { "Shoddy": 60, "Poor": 80, "Standard": 100, "Exceptional": 110, "Masterwork": 120 },
-  "armor_durability": { "deer": 30, "bear": 40, "hardening": 10 },
+  "armor_durability": { "deer": 30, "wolf": 33, "boar": 36, "bear": 40, "hardening": 10 },
   "damage": { "pickaxe": 9, "axes": 9, "knife": 9, "shears": 3, "spear": 13, "sword": 18 },
   "protection": { "shield": 7, "leather": 8, "hardened_leather": 13 },
   "items": {

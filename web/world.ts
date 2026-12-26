@@ -45,7 +45,9 @@ export const names: Record<Kind, string> = {
 }
 export type MapObject = Tile & { kind: Kind; facing?: number }
 export type Rect = Tile & { w: number; h: number }
-export const species = ['villager', 'deer', 'bear', 'sheep'] as const
+export const animals = ['sheep', 'deer', 'wolf', 'boar', 'bear'] as const
+export type Animal = (typeof animals)[number]
+export const species = ['villager', ...animals] as const
 export type Species = (typeof species)[number]
 export type Spawn = { kind: Species; name: string; count: number; area: Rect; range: Rect }
 export type Join = Tile & { mode: 'nw-se' | 'ne-sw' | 'square' }
@@ -86,7 +88,7 @@ export function open(map: WorldMap, x: number, z: number, cells?: ReadonlyMap<nu
     !(cells ? cells.has(z * map.terrain[0].length + x) : objectAt(map, x, z))
 }
 
-export function huntingGrounds(map: WorldMap, species: 'deer' | 'bear' | 'sheep') {
+export function huntingGrounds(map: WorldMap, species: Animal) {
   return (map.spawns ?? []).filter(s => s.kind === species).flatMap(({ area }) => {
     const cx = area.x + Math.floor(area.w / 2)
     const cz = area.z + Math.floor(area.h / 2)

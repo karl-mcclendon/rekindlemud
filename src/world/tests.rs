@@ -298,6 +298,29 @@ fn routes_and_spawn_ranges_use_the_full_map() {
 }
 
 #[test]
+fn valley_wolves_and_boars_have_reachable_hunting_grounds_away_from_arrivals() {
+    let world = World::load(std::path::Path::new("data/world.json")).unwrap();
+    for species in [Species::Wolf, Species::Boar] {
+        let mut count = 0;
+        for spawn in world.grid.spawns.iter().filter(|s| s.kind == species) {
+            count += spawn.count;
+            let center = Tile::new(
+                spawn.area.x + spawn.area.w / 2,
+                spawn.area.z + spawn.area.h / 2,
+            );
+            assert!(world.grid.reachable_from_spawn(center), "{}", spawn.name);
+            assert!(
+                spawn
+                    .range
+                    .tiles(0)
+                    .all(|t| t.distance(world.grid.spawn) > 40)
+            );
+        }
+        assert!((1..=4).contains(&count));
+    }
+}
+
+#[test]
 fn a_new_arrival_can_reap_wheat_and_buy_a_spare_axe_in_the_valley() {
     let mut world = World::load(std::path::Path::new("data/world.json")).unwrap();
     assert!(world.ground.axes.is_empty());
@@ -2389,7 +2412,7 @@ fn invalid_ranges_names_capacities_and_overlaps_fail_at_load() {
     file["spawns"] = json!([group]);
     assert!(parse(&file).is_ok());
     for (key, bad) in [
-        ("kind", json!("wolf")),
+        ("kind", json!("dragon")),
         ("kind", json!("villager")),
         ("kind", json!({"bear":null})),
         ("name", json!("")),

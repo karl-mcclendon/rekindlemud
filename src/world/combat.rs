@@ -35,6 +35,8 @@ impl Species {
             Self::Villager => 1,
             Self::Deer => 18,
             Self::Sheep => 12,
+            Self::Wolf => 34,
+            Self::Boar => 50,
             Self::Bear => 84,
         }
     }
@@ -93,10 +95,11 @@ fn within_reach(grid: &Grid, from: Tile, target: Tile, reach: u16) -> bool {
     }
 }
 
-fn bear_can_hit(grid: &Grid, bear: &Resident, target: Tile) -> bool {
-    let range = grid.spawns[bear.group].range;
-    let cornered = bear.hp < Species::Bear.max_hp() && !range.contains(midpoint(bear.tile, target));
-    within_reach(grid, bear.tile, target, if cornered { 2 } else { 1 })
+fn can_hit_player(grid: &Grid, animal: &Resident, target: Tile) -> bool {
+    let spawn = &grid.spawns[animal.group];
+    let cornered =
+        animal.hp < spawn.kind.max_hp() && !spawn.range.contains(midpoint(animal.tile, target));
+    within_reach(grid, animal.tile, target, if cornered { 2 } else { 1 })
 }
 
 impl World {
@@ -121,7 +124,7 @@ impl World {
             })
             .min();
         let Some((_, i)) = nearest else {
-            self.line(conn, "error", "Choose a sheep, deer or bear within sight.");
+            self.line(conn, "error", "Choose an animal within sight.");
             return;
         };
         if p.plan.hunt != Some(i) {
@@ -221,7 +224,10 @@ impl World {
         let spawn = &self.grid.spawns[r.group];
         let name = spawn.display().to_ascii_lowercase();
         if r.alive() {
-            if matches!(spawn.kind, Species::Deer | Species::Sheep) {
+            if spawn.kind != Species::Bear {
+                if matches!(spawn.kind, Species::Wolf | Species::Boar) && r.target != Some(c.id) {
+                    r.combat.ready = r.combat.ready.max(self.now + 800 / TICK_MS);
+                }
                 r.target = Some(c.id);
             }
             self.line(conn, "system", format!("You hit the {name} for {damage}."));
@@ -249,7 +255,7 @@ impl World {
         let r = &self.residents[i];
         let spawn = &self.grid.spawns[r.group];
         if spawn.kind == Species::Villager
-            || matches!(spawn.kind, Species::Deer | Species::Sheep) && r.hp == spawn.kind.max_hp()
+            || spawn.kind != Species::Bear && r.hp == spawn.kind.max_hp()
         {
             return false;
         }
@@ -294,8 +300,8 @@ impl World {
             }
             return false;
         };
-        if kind == Species::Bear {
-            self.face_bear(conn, i, super::draw);
+        if matches!(kind, Species::Wolf | Species::Boar | Species::Bear) {
+            self.fight_back(conn, i, super::draw);
         }
         if self.residents[i].target.is_some() && self.residents[i].step_at <= self.now {
             self.pursue(conn, i);
@@ -324,7 +330,7 @@ impl World {
                 .filter(|&tile| free(tile) && tile.distance(target) > from.distance(target))
                 .max_by_key(|tile| tile.x.abs_diff(target.x) + tile.z.abs_diff(target.z))
         } else {
-            if bear_can_hit(&self.grid, &self.residents[i], target) {
+            if can_hit_player(&self.grid, &self.residents[i], target) {
                 return;
             }
             let direct = from.offset((target.x - from.x).signum(), (target.z - from.z).signum());
@@ -347,7 +353,7 @@ impl World {
         }
     }
 
-    fn face_bear(&mut self, conn: u64, i: usize, mut draw: impl FnMut(u32) -> u32) {
+    fn fight_back(&mut self, conn: u64, i: usize, mut draw: impl FnMut(u32) -> u32) {
         let p = self.players.get_mut(&conn).unwrap();
         let r = &mut self.residents[i];
         let pos = p.position();
@@ -360,7 +366,8 @@ impl World {
             self.line(conn, "system", "A bear growls and turns toward you.");
             return;
         }
-        if self.now < r.combat.ready || self.now < r.step_at || !bear_can_hit(&self.grid, r, pos) {
+        if self.now < r.combat.ready || self.now < r.step_at || !can_hit_player(&self.grid, r, pos)
+        {
             return;
         }
         let c = &mut p.character;
@@ -368,13 +375,20 @@ impl World {
         let location = super::items::REGIONS[region].0;
         let protection = c.gear.armor[region].as_ref().map_or(0, super::Lot::power)
             + c.gear.shield.as_ref().map_or(0, super::Lot::power);
-        let damage = 27u16.saturating_sub(protection);
+        let spawn = &self.grid.spawns[r.group];
+        let (power, delay): (u16, u64) = match spawn.kind {
+            Species::Wolf => (9, 1_000),
+            Species::Boar => (16, 1_500),
+            Species::Bear => (27, 1_300),
+            _ => unreachable!(),
+        };
+        let damage = power.saturating_sub(protection);
         if c.gear.shield.is_some() {
-            c.train("Parrying", Species::Bear.training_limit(), true, &mut draw);
+            c.train("Parrying", spawn.kind.training_limit(), true, &mut draw);
         }
         let warnings = c.gear.defend(region, damage, &mut draw);
         r.facing = Tile::new(pos.x - r.tile.x, pos.z - r.tile.z);
-        r.combat.hit(self.now, 1_300 / TICK_MS);
+        r.combat.hit(self.now, delay / TICK_MS);
         p.combat.until = self.now + DISENGAGE;
         c.hp = c.hp.saturating_sub(damage);
         p.save = true;
@@ -387,7 +401,10 @@ impl World {
         self.line(
             conn,
             "system",
-            format!("The bear hits your {location} for {damage}."),
+            format!(
+                "The {} hits your {location} for {damage}.",
+                spawn.display().to_ascii_lowercase()
+            ),
         );
         for message in warnings.into_iter().flatten() {
             self.line(conn, "system", message);
@@ -506,7 +523,13 @@ mod tests {
 
     #[test]
     fn combat_checks_each_skill_against_the_opponent() {
-        for (kind, ceiling) in [("sheep", 250), ("deer", 450), ("bear", 800)] {
+        for (kind, ceiling) in [
+            ("sheep", 250),
+            ("deer", 450),
+            ("wolf", 550),
+            ("boar", 650),
+            ("bear", 800),
+        ] {
             let mut world = meadow(kind, false);
             let mut c = hunter(1);
             c.tenths.insert("Melee".into(), ceiling);
@@ -516,6 +539,32 @@ mod tests {
             let c = &world.players[&1].character;
             assert_eq!((c.skill("Melee"), c.skill("Tactics")), (ceiling, ceiling));
             assert_eq!(c.stats.str, 11);
+        }
+    }
+
+    #[test]
+    fn wolves_and_boars_retaliate_only_against_their_attacker() {
+        for (kind, damage) in [("wolf", 9), ("boar", 16)] {
+            let mut world = meadow(kind, false);
+            world.join_at(1, hunter(1), Some((5, 5)));
+            world.join_at(2, hunter(2), Some((6, 4)));
+            for _ in 0..60 {
+                world.tick();
+            }
+            assert!(world.residents[0].target.is_none());
+            assert_eq!(world.players[&1].character.hp, 100);
+            world.strike(2, 0, |_| 99);
+            for _ in 0..18 {
+                world.tick();
+            }
+            assert_eq!(world.players[&1].character.hp, 100);
+            assert_eq!(world.players[&2].character.hp, 100 - damage);
+            world.relocate(2, Tile::new(0, 0));
+            for _ in 0..120 {
+                world.tick();
+            }
+            assert_eq!(world.players[&1].character.hp, 100);
+            assert!(world.residents[0].target.is_none());
         }
     }
 
@@ -601,10 +650,10 @@ mod tests {
                     }
                     c.gear.shield = shield.then(|| Lot::piece("shield", None));
                     world.join_at(1, c, Some((5, 5)));
-                    world.face_bear(1, 0, |_| panic!());
+                    world.fight_back(1, 0, |_| panic!());
                     world.now += 100;
                     let mut location = Some(roll);
-                    world.face_bear(1, 0, |_| location.take().unwrap_or(0));
+                    world.fight_back(1, 0, |_| location.take().unwrap_or(0));
                     let c = &world.players[&1].character;
                     assert_eq!(c.skill("Parrying"), u16::from(shield));
                     assert_eq!(c.hp, 100 - 27 + protection + 7 * u16::from(shield));
@@ -632,9 +681,9 @@ mod tests {
         c.gear.shield = Some(Lot::finished("shield", None, grade));
         let hp = c.hp;
         world.join_at(1, c, Some((5, 5)));
-        world.face_bear(1, 0, |_| panic!());
+        world.fight_back(1, 0, |_| panic!());
         world.now += 100;
-        world.face_bear(1, 0, |_| 0);
+        world.fight_back(1, 0, |_| 0);
         let c = &world.players[&1].character;
         assert_eq!(c.hp, hp - 3);
     }
@@ -653,9 +702,9 @@ mod tests {
         c.gear.shield = Some(Lot::piece("shield", None));
         c.gear.shield.as_mut().unwrap().condition = Some(Condition { current: 0, max: 1 });
         world.join_at(1, c, Some((5, 5)));
-        world.face_bear(1, 0, |_| panic!());
+        world.fight_back(1, 0, |_| panic!());
         world.now += 100;
-        world.face_bear(1, 0, |_| 0);
+        world.fight_back(1, 0, |_| 0);
         let items = &world.players[&1].character.grave.as_ref().unwrap().items;
         assert_eq!(items.count("shield"), 0);
         let vest = &items.lots["hardened_cuirass"][0];
@@ -789,7 +838,7 @@ mod tests {
 
     #[test]
     fn wildlife_can_return_in_sight_anywhere_in_its_range() {
-        for kind in ["deer", "sheep", "bear"] {
+        for kind in ["deer", "sheep", "wolf", "boar", "bear"] {
             let mut world = meadow(kind, false);
             world.grid.spawns[0].range.x = 5;
             world.grid.spawns[0].range.w = 3;

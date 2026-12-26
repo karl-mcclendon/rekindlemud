@@ -166,6 +166,7 @@ main { grid-template-columns: 284px 1fr }
 aside { padding-inline: 14px; scrollbar-width: thin; scroll-padding-top: 49px }
 #jump { position: sticky; z-index: 1; top: 0; border-block: 5px solid var(--panel); margin-bottom: 4px }
 #jump button, #species button { flex: 1; font-size: 12px; padding-inline: 3px }
+#species { display: grid; grid-template-columns: repeat(3, 1fr) }
 .palette { gap: 6px }
 .palette canvas { height: 37px; object-fit: contain }
 #terrain canvas { object-fit: fill }

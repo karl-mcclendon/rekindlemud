@@ -33,6 +33,8 @@ impl Species {
             Self::Villager => 0,
             Self::Sheep => 25,
             Self::Deer => 45,
+            Self::Wolf => 55,
+            Self::Boar => 65,
             Self::Bear => 80,
         }
     }

@@ -50,6 +50,8 @@ pub(super) enum Species {
     Villager,
     Deer,
     Sheep,
+    Wolf,
+    Boar,
     Bear,
 }
 
@@ -89,6 +91,8 @@ impl Spawn {
             Species::Villager => &self.name,
             Species::Deer => "Deer",
             Species::Sheep => "Sheep",
+            Species::Wolf => "Wolf",
+            Species::Boar => "Boar",
             Species::Bear => "Bear",
         }
     }
@@ -162,6 +166,8 @@ impl Resident {
                 Species::Villager => WALK_TICKS,
                 Species::Deer => 7,
                 Species::Sheep => 12,
+                Species::Wolf => 6,
+                Species::Boar => 9,
                 Species::Bear => 10,
             },
             remaining: 0,

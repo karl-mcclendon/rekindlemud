@@ -49,7 +49,7 @@ function spawn(actor: Actor, self: boolean, town: Town, returning: boolean) {
   let distance = Infinity
   let strikeAt = -1
   let sounded = true
-  const wildlife = actor.kind === 'deer' || actor.kind === 'bear' || actor.kind === 'sheep'
+  const wildlife = actor.kind && actor.kind !== 'villager'
   function health(next: Actor) {
     if (!wildlife || !next.vitals) return
     figure.setShorn?.(!!next.vitals.shorn)
