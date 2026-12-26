@@ -372,7 +372,7 @@ test('trees, axes, wheat and dropped packs remain selectable at both height limi
     }
     const axe = view.project(6, y + .125, 8)
     assert.equal(wood.axeAt(axe.x, axe.y), map.axes[0])
-    assert.equal(sitePicker(map, view, () => false)(view.project(11, y + .6, 5)), wheat)
+    assert.equal(sitePicker(map, view)(view.project(11, y + .6, 5)), wheat)
     const loot = groundLoot(view)
     const tile = { x: 8, z: 9 }
     loot.sync([{ ...tile, item: 'logs', count: 1 }], null)

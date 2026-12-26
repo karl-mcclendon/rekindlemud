@@ -1360,6 +1360,8 @@ fn great_hall_rotates_its_walls_stairs_and_furnished_floors_together() {
         let path = world.grid.route(outside, top).unwrap();
         assert!(path.contains(&world.grid.doors[0].threshold));
         assert!(path.contains(&bottom));
+        world.input(1, Input::Stairs { run: true });
+        assert_eq!(world.players[&1].plan.path.back(), Some(&top));
         assert_eq!(
             serde_json::from_str::<Value>(&world.frame()).unwrap()["world"],
             file
@@ -1374,7 +1376,9 @@ fn stairs_follow_real_steps_and_only_ground_occupants_can_operate_doors() {
     assert!(has_line(&command(&mut world, "up"), 1, "no stairs"));
     command(&mut world, "open");
     command(&mut world, "north");
-    assert!(has_line(&command(&mut world, "stairs"), 1, "no stairs"));
+    command(&mut world, "stairs");
+    assert_eq!(world.players[&1].position(), Tile::new(3, 6).on(1));
+    command(&mut world, "down");
     command(&mut world, "go 9 9");
     assert!(has_line(&command(&mut world, "go 6 8"), 1, "cannot reach"));
     command(&mut world, "go 3 11");
@@ -2067,6 +2071,7 @@ fn every_house_has_a_walkable_room_with_one_rotated_door() {
             let threshold = center.offset(dx * radius, dz * radius);
             assert!(world.grid.route(outside, center).is_none());
             assert_eq!(world.grid.step(outside, -dx, -dz), None);
+            assert!(world.grid.visible_room(outside).is_none());
             world.join(1, character(1));
             world.input(1, hall_door(true));
             assert_eq!(world.players[&1].plan.path.back(), Some(&outside));
@@ -2075,6 +2080,11 @@ fn every_house_has_a_walkable_room_with_one_rotated_door() {
             settle(&mut world);
             assert_eq!(world.players[&1].position(), outside);
             assert_eq!(world.grid.step(outside, -dx, -dz), Some(threshold));
+            for tile in [outside, threshold, center] {
+                assert_eq!(world.grid.visible_room(tile).unwrap().center, center);
+            }
+            assert!(world.grid.visible_room(outside.offset(dx, dz)).is_none());
+            assert!(world.grid.visible_room(outside.offset(dz, -dx)).is_none());
             let stairs = world.grid.doors[0].stairs;
             assert_eq!(stairs.is_some(), matches!(kind, "lodge" | "store"));
             for z in -radius..=radius {
@@ -3973,7 +3983,10 @@ fn banking_checks_the_open_door_on_each_transfer_and_requires_a_new_click() {
         assert_eq!(world.players[&1].banking, None);
         world.input(1, hall_door(true));
         world.tick();
-        assert_eq!(world.players[&1].tellers, [at]);
+        assert_eq!(
+            world.grid.visible_room(door.outside).unwrap().center,
+            door.center
+        );
         world.input(1, open());
         assert_eq!(world.players[&1].banking, Some(at));
         world.input(1, deposit(0));
@@ -3994,7 +4007,10 @@ fn banking_checks_the_open_door_on_each_transfer_and_requires_a_new_click() {
         assert_eq!(world.players[&1].character.bank.coins, 40);
         world.input(1, open());
         world.tick();
-        world.players.get_mut(&1).unwrap().character.tile = door.outside.offset(1, 1);
+        world.players.get_mut(&1).unwrap().character.tile = door.outside.offset(
+            door.outside.x - door.threshold.x,
+            door.outside.z - door.threshold.z,
+        );
         let close = messages(&world.tick(), 1);
         assert!(
             close

@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import type { Tile } from '../protocol.ts'
-import { footprint, threshold, type MapObject, type WorldMap } from '../world.ts'
+import { doorway, footprint, inBounds, threshold, type MapObject, type WorldMap } from '../world.ts'
 import { heightAt } from '../elevation.ts'
 import { ground, hallHeight, hasStairs } from '../stairs.ts'
 import { resetSeed, Shapes } from './geometry.ts'
@@ -120,12 +120,13 @@ export function rooms(map: WorldMap) {
   const floors = new Map<number, Room>()
   const houses = new Map<number, Room>()
   let open = new Set<Room>()
-  let banks = new Set<Room>()
+  const entrances = new Map<number, Room[]>()
   const moving = new Set<Room>()
   const foreground = new Set<Room>()
   const key = (x: number, z: number) => z * width + x
   const at = (x: number, z: number) => floors.get(key(Math.round(x), Math.round(z)))
   let current: Room | undefined
+  let occupied: Room | undefined
   let initialized = false
 
   function add(building: MapObject) {
@@ -133,6 +134,11 @@ export function rooms(map: WorldMap) {
     const room = buildRoom(building, heightAt(map, x, z))
     houses.set(key(x, z), room)
     floors.set(key(room.step.x, room.step.z), room)
+    const outside = doorway(building)
+    if (inBounds(map, outside.x, outside.z)) {
+      const entry = key(outside.x, outside.z)
+      entrances.set(entry, [...(entrances.get(entry) ?? []), room])
+    }
     const r = (footprint(building.kind) - 3) / 2
     for (let i = z - r; i <= z + r; i++) for (let j = x - r; j <= x + r; j++) floors.set(key(j, i), room)
     group.add(room.group)
@@ -161,23 +167,13 @@ export function rooms(map: WorldMap) {
     initialized = true
   }
 
-  function tellers(tiles: Tile[]) {
-    const next = new Set<Room>()
-    for (const tile of tiles) {
-      const bank = at(tile.x, tile.z)
-      if (bank?.building.kind === 'bank') next.add(bank)
-    }
-    for (const bank of banks) if (!next.has(bank) && current !== bank) bank.reveal(-1)
-    for (const bank of next) if (!banks.has(bank) && current !== bank) bank.reveal(0)
-    banks = next
-  }
-
   function update(dt: number, player: Tile, floor = 0) {
-    const room = at(player.x, player.z)
+    occupied = at(player.x, player.z)
+    const room = occupied ?? entrances.get(key(Math.round(player.x), Math.round(player.z)))?.find(r => r.open)
     const changed = room !== current || (!!room && room.floor !== floor)
     if (changed) {
       if (current !== room) {
-        if (current && !banks.has(current)) current.reveal(-1)
+        current?.reveal(-1)
         for (const other of foreground) other.lower(false)
         foreground.clear()
         if (room) {
@@ -221,8 +217,9 @@ export function rooms(map: WorldMap) {
     group,
     add,
     registerObstruction,
-    tellers,
-    tellerVisible: (room: MapObject) => banks.has(houses.get(key(room.x, room.z))!),
+    get occupied() {
+      return occupied
+    },
     sync,
     update,
     height,
@@ -234,7 +231,7 @@ export function rooms(map: WorldMap) {
       const room = at(x, z)
       return (
         !room ||
-        room === current || banks.has(room) ||
+        room === current ||
         ((includeDoors || room.open) && room.step.x === Math.round(x) && room.step.z === Math.round(z))
       )
     },

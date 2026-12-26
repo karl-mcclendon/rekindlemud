@@ -271,7 +271,7 @@ export function workshop(g: Shapes, kind: SiteKind, x: number, z: number, facing
   })
 }
 
-export function sitePicker(map: WorldMap, view: Projection, tellerVisible: (room: MapObject) => boolean) {
+export function sitePicker(map: WorldMap, view: Projection) {
   const objects: (MapObject & { room?: MapObject })[] = [...map.objects, ...map.objects.flatMap(indoorStations)]
   const targets = objects.flatMap(site => {
     if (site.kind === 'bank') {
@@ -301,7 +301,7 @@ export function sitePicker(map: WorldMap, view: Projection, tellerVisible: (room
     let nearest: Station | undefined
     let depth = -Infinity
     for (const { site, rx, rz, y, rise } of targets) {
-      if (site.kind === 'teller' ? !tellerVisible(site.room!) : site.room !== room) continue
+      if (site.room !== room) continue
       const x = site.x - floor.x
       const z = site.z - floor.z
       const base = (y - floor.y) * Math.SQRT1_2

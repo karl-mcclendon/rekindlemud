@@ -605,7 +605,7 @@ async def banking(folder):
         one = await enter(url, token, world, character=first["id"])
         await until(one)
         await action(one, "command", text="open")
-        await receive(one, lambda f: f["type"] == "tellers")
+        await until(one, lambda state: state.get("doors"))
         box = await open_box(one)
         assert box["slots"] == [None] * 25 and not box["coins"]
         box = await transfer(one, box, op="deposit", item="logs", count=10, to=4)
@@ -625,7 +625,7 @@ async def banking(folder):
         state = await until(one)
         assert state["coins"] == 20 and not state["inventory"]["logs"]
         await action(one, "command", text="open")
-        await receive(one, lambda f: f["type"] == "tellers")
+        await until(one, lambda state: state.get("doors"))
         assert await open_box(one) == box
         api(url, "leave", {"id": first["id"]}, token)
         await closed(one, 1000)

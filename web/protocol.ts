@@ -222,7 +222,6 @@ export type BankTransfer =
   | { op: 'move'; from: number; to: number; count: number }
   | { op: 'coins'; deposit: boolean; count: number }
 export type Message = { type: 'targets'; targets: Target[] } | { type: 'station'; at: Tile }
-  | { type: 'tellers'; visible: Tile[] }
   | { type: 'bank'; box: BankBox | null; error?: string }
   | { type: 'world'; world: WorldMap } | { type: 'world'; cached: true } | Snapshot | Delta | Line
 

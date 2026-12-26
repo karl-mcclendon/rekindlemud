@@ -56,7 +56,7 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
   const canvas = renderer.domElement
   const scene = new T.Scene()
   const houses = rooms(map)
-  const siteAt = sitePicker(map, view, houses.tellerVisible)
+  const siteAt = sitePicker(map, view)
   const loot = groundLoot(view)
   const fires = campfires(view)
   const gathering = resources(map.terrain[0].length)
@@ -113,8 +113,8 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
     const level = previous?.floor
     houses.update(dt, player, floor)
     if (previous !== houses.current || level !== houses.current?.floor) flames.collect()
-    loot.group.visible = !houses.current
-    fires.group.visible = !houses.current
+    loot.group.visible = !houses.occupied
+    fires.group.visible = !houses.occupied
   }
 
   function render(dt: number, time: number, player: Tile & { y?: number }, hover: Tile | null, goal: Position | null, confirmed = player) {
@@ -172,7 +172,6 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
     enter,
     pressGrass: weather.press,
     doors: houses.sync,
-    tellers: houses.tellers,
     harvest(axes: Tile[], stumps: Tile[], inScene?: (tile: Tile) => boolean, cutters?: Actor[]) {
       const animate = inScene && !document.hidden && !reduced.matches
       wood.sync(axes, stumps, animate ? { time: performance.now() * 0.001, cutters, inScene } : undefined)
@@ -180,9 +179,15 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
     treeAt: wood.treeAt,
     mountainAt: (p: { x: number; y: number }, player: Tile) => world.mountainAt?.(view.groundAt(p.x, p.y), player),
     axeAt: wood.axeAt,
-    siteAt: (point: { x: number; y: number }) => houses.current
-      ? houses.current.floor === 0 ? siteAt(point, houses.current.building) : undefined
-      : fires.pick(point) ?? siteAt(point),
+    siteAt(point: { x: number; y: number }) {
+      const room = houses.current
+      if (room?.floor === 1) return
+      if (room) {
+        const site = siteAt(point, room.building)
+        if (site || houses.occupied) return site
+      }
+      return fires.pick(point) ?? siteAt(point)
+    },
     campfires: fires.sync,
     previewFire: fires.show,
     reserved: fires.reserved,
@@ -191,7 +196,7 @@ export function buildTown(renderer: T.WebGPURenderer, map: WorldMap, view = new 
     depletion: gathering.sync,
     strike: wood.strike,
     isOpen: houses.isOpen,
-    get room() { return houses.current?.building },
+    get room() { return houses.occupied?.building },
     visible,
     actionPoint({ x, z, floor = 0 }: Position) {
       if (floor !== (houses.current?.floor ?? 0) || !houses.visible(x, z, true)) return

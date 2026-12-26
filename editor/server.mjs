@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
 import { createInterface } from 'node:readline'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -19,19 +20,17 @@ function worldText(text) {
   return json.slice(0, -2) + ',\n  "heights": [\n    ' + rows + '\n  ]\n}\n'
 }
 
-let simulation
+const build = promisify(execFile)
 
-function playtest(editorPort) {
+async function playtest(editorPort) {
+  await build('make', ['playtest'])
   const child = spawn(resolve('target/debug/examples/playtest'), {
     env: { ...process.env, REKINDLEMUD_EDITOR_PORT: String(editorPort) },
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   return new Promise((ready, reject) => {
     child.once('error', reject)
-    child.once('close', () => {
-      simulation = undefined
-      reject(new Error('Playtest process stopped.'))
-    })
+    child.once('close', () => reject(new Error('Playtest process stopped.')))
     createInterface({ input: child.stdout }).once('line', (address) => {
       const url = new URL('/playtest', address)
       url.protocol = 'ws:'
@@ -51,8 +50,7 @@ async function world(req, res, next) {
     if (req.method !== 'POST' || !sameOrigin)
       return reply(403, 'Start Game from the local editor.')
     try {
-      simulation ??= playtest(req.socket.localPort)
-      return reply(200, await simulation)
+      return reply(200, await playtest(req.socket.localPort))
     } catch (error) {
       console.error(error)
       return reply(503, 'Cannot start Game. Run make playtest and try again.')

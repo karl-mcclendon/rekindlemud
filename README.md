@@ -108,8 +108,9 @@ and Make. For Paint and 3D preview alone, run `npm ci` and `npm run editor`.
   (Shift+Cmd/Ctrl+Z) also update the file. Writes are atomic. The editor
   alerts you if a write fails or another process changed the file.
 
-Each playtest runs the 20 Hz simulation in a private session. The editor
-discards the temporary character and simulation state when you stop.
+Each Game start or restart checks for simulation changes and rebuilds as
+needed. Each playtest runs a private 20 Hz simulation that exits when you
+stop, discarding its temporary character and state.
 
 For scripted edits, request `GET /world` from the local editor and keep the
 response `ETag`. Send the edited map to `PUT /world` with `If-Match` set to
@@ -209,7 +210,7 @@ second account for multiplayer.
 | Walk | Click or tap open ground, WASD or arrow keys |
 | Approach a closed door | Click the building or choose a destination on the map |
 | Open or close | Double-click the building or type `/door` nearby |
-| Enter or leave | Click the open door or walk through |
+| Enter or leave | Click a visible floor tile, click the open doorway or walk through |
 | Change floors | Click the stairs, use Upstairs or Downstairs, or type `/stairs` |
 | Identify a resident | Hover over the resident or focus their name with Tab |
 | Talk to a resident | Click or tap the resident, or press Enter on their name |
@@ -272,9 +273,9 @@ the current window before opening Settings.
 
 Select a material in the backpack to see recipes that use it. Hides and
 leather stack by species and treatment. Equipment previews show Standard
-stats. Each finished piece gets its own grade. Each recipe shows the
-required skill or your chance of success. This rises from 50% at the
-minimum to 100% at the training ceiling. **One** attempts the recipe once.
+stats. Each finished piece gets its own grade. Recipes appear when you
+reach their minimum skill. Success chance rises from 50% at the minimum
+to 100% at the training ceiling. **One** attempts the recipe once.
 **All** repeats the selection while supplies last. Each failure consumes
 one attempt’s materials. Press **Escape** to stop and keep completed items.
 
@@ -353,8 +354,10 @@ directions outside the buildings.
 Cabins have a 3×3 interior. The bank and clinic have 5×5 interiors.
 The general store and town hall have 7×7 interiors. The inn, bakery,
 forge, joinery, weaving hall and tannery have 9×9 interiors. The inn
-and general store have stairs to an upper floor. The roof lifts out of view
-when you cross the threshold. Players share door positions and can use
+and general store have stairs to an upper floor. Stand directly outside an
+open door to see in. Click a floor tile to walk there. The room stays visible
+while you're inside. Outside, stepping away from the doorway or closing
+the door restores the roof. Players share door positions and can use
 `open`, `close` or `door` within one tile of the doorway. Step clear before
 closing a door. Doors start closed after a server or playtest restart.
 

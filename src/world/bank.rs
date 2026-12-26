@@ -1,4 +1,4 @@
-use super::{Character, Door, Grid, Lot, Plan, Player, Tile, World};
+use super::{Character, Grid, Lot, Plan, Player, Tile, World};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
@@ -141,59 +141,20 @@ impl Character {
     }
 }
 
-impl Door {
-    fn sees_teller(&self, grid: &Grid, from: Tile, at: Tile) -> bool {
-        if self.contains(from) {
-            return true;
-        }
-        if !grid.open(self.threshold) {
-            return false;
-        }
-        let dx = i32::from(from.x - at.x);
-        let dz = i32::from(from.z - at.z);
-        let ax = i32::from(self.threshold.x - at.x);
-        let az = i32::from(self.threshold.z - at.z);
-        let distance = dx.abs().max(dz.abs());
-        if dx * ax + dz * az <= ax * ax + az * az || 2 * (dx * az - dz * ax).abs() >= distance {
-            return false;
-        }
-        (i32::from(at.distance(self.threshold)) + 1..distance).all(|step| {
-            let offset = |d: i32| (f64::from(d * step) / f64::from(distance)).round() as i16;
-            grid.open(at.offset(offset(dx), offset(dz)))
-        })
-    }
-}
-
 impl Player {
     fn sees_teller(&self, grid: &Grid, at: Tile) -> bool {
         self.sees(grid, at)
             && grid
-                .room(at)
-                .is_some_and(|d| d.sees_teller(grid, self.position(), at))
+                .visible_room(self.position())
+                .is_some_and(|room| room.interior(at))
     }
 }
 
 impl World {
-    pub(super) fn update_tellers(&mut self) {
-        if self.grid.tellers.is_empty() {
-            return;
-        }
+    pub(super) fn check_bank_access(&mut self) {
         for (&conn, p) in &mut self.players {
-            let visible = self
-                .grid
-                .tellers
-                .iter()
-                .copied()
-                .filter(|&at| p.sees_teller(&self.grid, at));
-            if !visible.clone().eq(p.tellers.iter().copied()) {
-                p.tellers = visible.collect();
-                self.out.push(super::Output::Send(
-                    conn,
-                    json!({"type":"tellers","visible":p.tellers}).to_string(),
-                ));
-            }
             if p.banking
-                .is_some_and(|at| !p.tellers.contains(&at) || p.combat.active(self.now))
+                .is_some_and(|at| p.combat.active(self.now) || !p.sees_teller(&self.grid, at))
             {
                 p.banking = None;
                 self.out.push(super::Output::Send(

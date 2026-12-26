@@ -5,7 +5,8 @@ import { Shapes } from '../web/town/geometry.ts'
 import { hallInterior } from '../web/town/hall-interior.ts'
 import { Projection } from '../web/town/projection.ts'
 import { rooms } from '../web/town/rooms.ts'
-import { doorway, localTile, threshold } from '../web/world.ts'
+import { houses } from '../web/town/houses.ts'
+import { doorway, footprint, localTile, threshold } from '../web/world.ts'
 import { ground, landing } from '../web/stairs.ts'
 
 test('the great hall floor and top step meet without overlapping beside the rug', () => {
@@ -142,7 +143,7 @@ test('the moving door and all nine floor tiles are selectable from every orienta
   }
 })
 
-test('a shared door reveals the occupied threshold, but only entering reveals the room', () => {
+test('the open doorway reveals only its room and closing from inside keeps it visible', () => {
   const house = { kind: 'store', x: 6, z: 6 }
   const other = { kind: 'bank', x: 16, z: 16 }
   const town = rooms({ terrain: Array(30).fill('g'.repeat(30)), objects: [house, other] })
@@ -155,10 +156,12 @@ test('a shared door reveals the occupied threshold, but only entering reveals th
   sync([house, other])
   town.update(0, outside)
   assert.deepEqual(sounds, [])
-  assert.equal(town.current, undefined)
+  assert.equal(town.occupied, undefined)
+  assert.equal(town.current.building, house)
   assert.ok(town.visible(step.x, step.z))
-  assert.ok(!town.visible(6, 6))
+  assert.ok(town.visible(6, 6))
   town.update(0, step)
+  assert.equal(town.occupied, town.current)
   assert.equal(town.current.building, house)
   assert.ok(town.visible(6, 6))
   assert.ok(!town.visible(16, 16))
@@ -168,14 +171,54 @@ test('a shared door reveals the occupied threshold, but only entering reveals th
   sync([])
   town.update(0.125, house)
   assert.equal(panel.rotation.y, -Math.PI / 4)
+  assert.equal(town.current.building, house)
   sync([house])
   town.update(0.125, house)
   assert.equal(panel.rotation.y, -Math.PI / 2)
   assert.deepEqual(sounds, [false, true])
   town.update(0, outside)
+  assert.equal(town.current.building, house)
+  sync([])
+  town.update(0, outside)
   assert.equal(town.current, undefined)
   assert.ok(!town.visible(6, 6))
   assert.equal(town.height(outside.x, outside.z), 0)
+})
+
+test('every open doorway exposes the clickable floor until you step aside or back', () => {
+  for (const kind of Object.keys(houses)) {
+    for (let facing = 0; facing < 4; facing++) {
+      const house = { x: 12, z: 12, kind, facing }
+      const map = { terrain: Array(25).fill('g'.repeat(25)), objects: [house] }
+      const town = rooms(map)
+      const view = new Projection(map)
+      town.add(house)
+      const outside = doorway(house)
+      view.follow(outside, 0.1, 1024, 640)
+      town.update(0, outside)
+      assert.equal(town.current, undefined)
+      town.sync([house], outside)
+      town.update(0.25, outside)
+      town.group.updateMatrixWorld()
+      assert.equal(town.current.building, house)
+      const tile = localTile(house, 1, 0)
+      const p = view.project(tile.x, ground, tile.z)
+      assert.deepEqual(view.hit(p.x, p.y, town.current), { tile }, kind + ' facing ' + facing)
+      const radius = (footprint(kind) - 1) / 2
+      const step = threshold(house)
+      const door = view.project(step.x, ground, step.z)
+      assert.deepEqual(view.hit(door.x, door.y, town.current), {
+        tile: localTile(house, 0, radius - 1), building: house,
+      })
+      for (const away of [localTile(house, 1, radius + 1), localTile(house, 0, radius + 2)]) {
+        town.update(0, away)
+        assert.equal(town.current, undefined)
+        assert.ok(!town.visible(house.x, house.z))
+        town.update(0, outside)
+        assert.equal(town.current.building, house)
+      }
+    }
+  }
 })
 
 test('both Great Hall handles remain selectable through the full swing of the gates', () => {

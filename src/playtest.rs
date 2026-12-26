@@ -23,7 +23,7 @@ use std::{
 };
 use tokio::{
     net::TcpListener,
-    sync::oneshot,
+    sync::{mpsc, oneshot},
     time::{MissedTickBehavior, interval, timeout},
 };
 use world::{Character, Input, Look, Output, TICK_MS, World};
@@ -108,7 +108,7 @@ async fn play(mut socket: WebSocket) {
 }
 
 async fn upgrade(
-    State(port): State<NonZeroU16>,
+    State((port, session)): State<(NonZeroU16, mpsc::Sender<WebSocket>)>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
@@ -117,7 +117,9 @@ async fn upgrade(
     }
     ws.max_frame_size(MAX_MAP)
         .max_message_size(MAX_MAP)
-        .on_upgrade(play)
+        .on_upgrade(move |socket| async move {
+            let _ = session.send(socket).await;
+        })
 }
 
 fn from_editor(headers: &HeaderMap, port: NonZeroU16) -> bool {
@@ -133,9 +135,10 @@ fn from_editor(headers: &HeaderMap, port: NonZeroU16) -> bool {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     let port = env::var("REKINDLEMUD_EDITOR_PORT")?.parse::<NonZeroU16>()?;
+    let (session, mut connections) = mpsc::channel(1);
     let app = Router::new()
         .route("/playtest", get(upgrade))
-        .with_state(port);
+        .with_state((port, session));
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     println!("http://{}", listener.local_addr()?);
     io::stdout().flush()?;
@@ -144,8 +147,18 @@ async fn main() -> Result<()> {
         let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
         let _ = done.send(());
     });
+    let session = async {
+        let socket = tokio::select! {
+            result = axum::serve(listener, app) => return result,
+            incoming = timeout(Duration::from_secs(30), connections.recv()) => incoming,
+        };
+        if let Ok(Some(socket)) = socket {
+            play(socket).await;
+        }
+        Ok(())
+    };
     tokio::select! {
-        result = axum::serve(listener, app) => result?,
+        result = session => result?,
         _ = exit => {}
     }
     Ok(())

@@ -89,7 +89,7 @@ impl World {
         }
         self.grid.set_door(door, open);
         if !open {
-            self.update_tellers();
+            self.check_bank_access();
         }
         self.ground.changed_doors.push(door.center);
         for player in self.players.values_mut() {

@@ -37,7 +37,6 @@
   font: 13px/1.4 Tahoma, Arial, sans-serif;
   padding-bottom: 6px;
 }
-#craft-skill.short { color: #e6a185 }
 #recipes, #craft-rows { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #a78c5d #151719 }
 #recipes {
   display: grid;

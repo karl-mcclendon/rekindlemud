@@ -359,7 +359,6 @@ struct Player {
     id: String,
     viewport: Viewport,
     character: Character,
-    tellers: Vec<Tile>,
     banking: Option<Tile>,
     facing: Tile,
     plan: Plan,
@@ -563,7 +562,6 @@ impl World {
                 },
                 viewport: Viewport::new(1440, 900),
                 character,
-                tellers: Vec::new(),
                 banking: None,
                 facing: Tile::new(0, -1),
                 plan: Plan::default(),
@@ -732,7 +730,7 @@ impl World {
 
     fn stairs(&mut self, conn: u64, up: Option<bool>, running: bool) {
         let from = self.players[&conn].position();
-        let Some([bottom, top]) = self.grid.room(from).and_then(|d| d.stairs) else {
+        let Some([bottom, top]) = self.grid.visible_room(from).and_then(|d| d.stairs) else {
             self.plan(conn, Plan::default());
             self.line(conn, "error", "There are no stairs here.");
             return;
@@ -829,7 +827,7 @@ impl World {
         }
         self.harvest();
         self.fight();
-        self.update_tellers();
+        self.check_bank_access();
         self.wander();
         let mut output = Vec::new();
         if self.actors_changed

@@ -692,6 +692,13 @@ impl Grid {
         self.doors.iter().copied().find(|door| door.interior(t))
     }
 
+    pub fn visible_room(&self, from: Tile) -> Option<Door> {
+        self.doors
+            .iter()
+            .copied()
+            .find(|door| door.contains(from) || (from == door.outside && self.open(door.threshold)))
+    }
+
     pub fn same_room(&self, a: Tile, b: Tile) -> bool {
         self.room(a).map(|d| d.center) == self.room(b).map(|d| d.center)
     }

@@ -127,12 +127,8 @@ export function controls(
       if (modal() || target?.kind === 'self' || target?.kind === 'mountain') return
       if (target?.kind === 'axe') return send({ type: 'find', ...target.tile, run })
       if (!hit) return
-      if (!building) return send({ type: 'move', ...hit.tile, run })
-      const open = town.isOpen(building)
-      if (building === town.room && !open)
-        return send({ type: 'door', x: building.x, z: building.z, open: true, run })
-      const { x, z } = open && building !== town.room ? building : hit.tile
-      send({ type: 'move', x, z, run })
+      if (building && building === town.room && !town.isOpen(building)) return
+      send({ type: 'move', ...hit.tile, run })
     }, 400)
     pending = { selection, perform, timer }
   }

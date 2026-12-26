@@ -87,10 +87,6 @@ export function lighting(renderer: T.WebGPURenderer, scene: T.Scene, view: Proje
   const lights = Array.from({ length: Math.min(2, sources.length) }, () => new T.PointLight(0xffac56, 0, 5))
   for (const light of lights) scene.add(light)
   function daylight(player: { x: number; z: number }, time: number, room?: MapObject) {
-    sun.color.setHex(room ? 0xffdfac : 0xf3e6d4)
-    sun.intensity = room ? 7.9 : 7.1
-    if (room) cloudSun.value.setScalar(0)
-    else cloudSun.value.copy(SUN)
     for (const source of sources) {
       source.distance = room === source.room ? Math.hypot(source.x - player.x, source.z - player.z) : Infinity
     }

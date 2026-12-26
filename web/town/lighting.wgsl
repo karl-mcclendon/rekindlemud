@@ -86,7 +86,6 @@ fn shadeTown(
 }
 
 fn cloudCover(point: vec3f, sun: vec3f, time: f32) -> f32 {
-  if (sun.y <= 0.) { return 0.; }
   let ground = point.xz - point.y * sun.xz / sun.y;
   let drift = ground - time * vec2f(-.39, 2.48);
   let sky = mat2x2f(.062, -.105, .102, .047) * drift;

@@ -1,7 +1,7 @@
 import { Box3, Matrix4, OrthographicCamera, Ray, Vector3, WebGPUCoordinateSystem, type Object3D, type Vector2 } from 'three/webgpu'
 import type { Tile } from '../protocol.ts'
 import { heightAt, maxHeight, minHeight } from '../elevation.ts'
-import { doorway, footprint, hasFront, inside, objectCells, open, threshold, type MapObject, type WorldMap } from '../world.ts'
+import { doorway, footprint, hasFront, inside, localTile, objectCells, open, threshold, type MapObject, type WorldMap } from '../world.ts'
 import { floorHeight, furnished, ground, hasStairs, hitsStairs, landing, onStairs } from '../stairs.ts'
 import { cameraZoom, clamp, responsiveZoom, SCALE, TILE } from './world.ts'
 import { blocksInterior, house } from './houses.ts'
@@ -176,7 +176,11 @@ export class Projection {
         }
         return this.ray.intersectsBox(room.kind === 'greathall' ? gateBounds : doorBounds)
       })
-      if ((tile.x === door.x && tile.z === door.z) || hitDoor) return { tile: doorway(room), building: room }
+      if ((tile.x === door.x && tile.z === door.z) || hitDoor) {
+        const outside = doorway(room)
+        const entering = outside.x === this.player.x && outside.z === this.player.z
+        return { tile: entering ? localTile(room, 0, (footprint(room.kind) - 3) / 2) : outside, building: room }
+      }
       if (inside(room, tile)) return { tile }
     }
     const tile = { x: Math.round(floor.x), z: Math.round(floor.z) }

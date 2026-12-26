@@ -253,10 +253,6 @@ function play(
   }
 
   function receive(message: Exclude<Message, { type: 'world' }>) {
-    if (message.type === 'tellers') {
-      town.tellers(message.visible)
-      return input.wake()
-    }
     if (message.type === 'bank') return bank.receive(message.box, message.error)
     if (message.type === 'targets') return palette?.targets(message.targets)
     if (message.type === 'station') return pack.craft(message.at)

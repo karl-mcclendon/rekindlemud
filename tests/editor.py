@@ -245,13 +245,15 @@ def expect_no_door_controls(game):
     expect(game.locator("#door-actions, #door-toggle, #door-leave, #door-enter")).to_have_count(0)
 
 
-def check_cabin(page, game, here):
+def check_cabin(page, game, here, output):
     line = game.locator("#log p").last
     box = game.locator("#world").bounding_box()
     cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     tile = 44 * min(box["width"] / 870, box["height"] / 562)
     outside = cx + tile / 2, cy - tile / 2
-    inside = cx - tile / 2, cy + tile
+    floor_offset = (1 - 0.4) * tile / 2**0.5
+    threshold = cx + tile / 2, cy - tile / 2 + floor_offset
+    inside = cx - tile, cy + floor_offset
 
     def roof(player_z):
         page.wait_for_timeout(750)
@@ -259,27 +261,45 @@ def check_cabin(page, game, here):
         return snapshot(page, cx + offset, cy - offset - 1.6 * tile, 84)
 
     expect_no_door_controls(game)
+    page.emulate_media(reduced_motion="reduce")
     exterior = roof(19)
     page.mouse.dblclick(*outside)
     expect(line).to_have_text("You open the door.")
     expect_no_door_controls(game)
-    page.mouse.click(*outside)
-    expect(here).to_contain_text("19, 16")
+    expect(here).to_contain_text("19, 19")
+    _, removed = pixel_changes(page, [exterior, roof(19)], 20)
+    assert removed > 0.15, ("Roof still visible from the doorway", removed)
+    page.screenshot(path=output / "editor-cabin-doorway.png")
+    page.mouse.click(cx + 1.5 * tile, cy - tile / 2 + floor_offset)
+    expect(here).to_contain_text("20, 17")
     page.wait_for_timeout(750)
-    page.mouse.dblclick(cx - tile, cy + 1.5 * tile)
+    page.screenshot(path=output / "editor-cabin-inside.png")
+    page.mouse.dblclick(*inside)
     expect(line).to_have_text("You close the door.")
-    expect(here).to_contain_text("19, 17")
+    expect(here).to_contain_text("20, 17")
     expect_no_door_controls(game)
-    _, removed = pixel_changes(page, [exterior, roof(17)], 20)
-    assert removed > 0.15, ("Roof still visible inside", removed)
-    page.mouse.click(*inside)
+    page.mouse.dblclick(*inside)
     expect(line).to_have_text("You open the door.")
     page.mouse.click(*inside)
     expect(here).to_contain_text("19, 19")
+    _, removed = pixel_changes(page, [exterior, roof(19)], 20)
+    assert removed > 0.15, ("Roof returned in the open doorway", removed)
+    field = game.locator("#command")
+    field.fill("go 19 20")
+    field.press("Enter")
+    expect(here).to_contain_text("19, 20")
+    _, restored = pixel_changes(page, [exterior, roof(20)], 20)
+    assert restored < 0.08, ("Roof did not return when walking away", restored)
+    page.screenshot(path=output / "editor-cabin-away.png")
+    field.fill("go 19 19")
+    field.press("Enter")
+    expect(here).to_contain_text("19, 19")
     page.wait_for_timeout(750)
-    page.mouse.dblclick(*outside)
+    page.mouse.dblclick(*threshold)
     expect(line).to_have_text("You close the door.")
     _, restored = pixel_changes(page, [exterior, roof(19)], 20)
+    page.screenshot(path=output / "editor-cabin-closed.png")
+    page.emulate_media(reduced_motion="no-preference")
     assert restored < 0.08, ("Roof did not return outside", restored)
 
 
@@ -330,7 +350,7 @@ def check_frame_profile(page, game):
     expect(game.locator("#log p").last).to_contain_text("Use /perf start")
 
 
-def check_game(page, check_write, writes, x, z, step):
+def check_game(page, check_write, writes, x, z, step, output):
     page.locator('[data-tool="cabin"]').click()
     cabin = check_write(lambda: page.mouse.click(x - step, z - 4 * step))
     assert cabin["objects"] == [{"kind": "cabin", "x": 19, "z": 16}]
@@ -366,7 +386,7 @@ def check_game(page, check_write, writes, x, z, step):
     page.keyboard.press("Escape")
     expect(game.locator("#settings")).to_be_hidden()
     expect(here).to_contain_text("19, 19")
-    check_cabin(page, game, here)
+    check_cabin(page, game, here, output)
     ada = game.get_by_role("button", name="Talk to Ada the Baker")
     expect(ada).to_have_css("opacity", "0")
     game.locator("#profile").press("Shift+Tab")
@@ -385,6 +405,26 @@ def check_game(page, check_write, writes, x, z, step):
     field.fill("set skill self Magic Resistance 100")
     field.press("Enter")
     expect(game.locator("#log")).to_contain_text("[GM] Traveler changed your Magic Resistance from 0.0 to 100.0.")
+
+    def set_leatherworking(rank):
+        page.keyboard.press("F2")
+        field.fill(f"set skill self Leatherworking {rank}")
+        expect(game.locator("#gm-form button")).to_be_enabled()
+        field.press("Enter")
+        expect(game.locator("#log p").last).to_contain_text(f"to {rank:.1f}.")
+
+    page.keyboard.press("k")
+    expect(game.locator("#crafting")).to_be_visible()
+    helm = game.locator("[data-recipe=leather_helm]")
+    expect(helm).to_be_hidden()
+    set_leatherworking(15)
+    helm.click()
+    expect(game.locator("#craft-skill")).to_have_text("Leatherworking 15.0 · 50% success")
+    set_leatherworking(14.9)
+    expect(helm).to_be_hidden()
+    expect(game.locator("#recipes button[aria-pressed=true]")).to_be_visible()
+    expect(game.locator("#craft-skill")).to_contain_text("Carpentry")
+    page.keyboard.press("Escape")
     page.locator("#play-from").select_option("view")
     page.locator("#restart-game").click()
     ready_game(page)
@@ -467,7 +507,8 @@ def check_great_hall(page, check_write, writes, x, z, step, output):
     expect(here).to_contain_text("20, 19")
     expect(game.locator("#log p").last).to_have_text("You open the door.")
     expect_no_door_controls(game)
-    page.mouse.click(cx + tile, cy - tile)
+    page.wait_for_timeout(750)
+    page.mouse.click(cx + 3 * tile, cy - 2 * tile + (1 - 0.4) * tile / 2**0.5)
 
     def view_from_aisle():
         field = game.locator("#command")
@@ -478,7 +519,7 @@ def check_great_hall(page, check_write, writes, x, z, step, output):
         wait_frame(canvas)
         return snapshot(page, cx, cy - 80, 240)
 
-    expect(here).to_contain_text("20, 11")
+    expect(here).to_contain_text("21, 14")
     ground = view_from_aisle()
     expect(floor).to_have_text("Assembly hall")
     expect(stairs).to_contain_text("Upstairs")
@@ -787,6 +828,56 @@ def check_editor_startup(browser, url):
     print("Preview and Game use the default WebGPU adapter when needed. Loading errors preserve Paint.")
 
 
+def check_tanner(browser, url):
+    stall = {"x": 19, "z": 15, "w": 1, "h": 1}
+    world = dict(GRASSLAND, objects=[dict(kind="tanyard", x=20, z=14)],
+                 spawns=[dict(kind="villager", name="Inga the Tanner", count=1, area=stall, range=stall)])
+    page = browser.new_page()
+    page.route(url + "/world", lambda route: route.fulfill(json=world))
+    page.goto(url)
+    page.locator("#game").click()
+    game = ready_game(page)
+
+    def gm(command):
+        page.keyboard.press("F2")
+        field = game.locator("#gm-input")
+        field.fill(command)
+        expect(game.locator("#gm-form button")).to_be_enabled()
+        field.press("Enter")
+
+    def command(text):
+        field = game.locator("#command")
+        field.fill(text)
+        field.press("Enter")
+
+    gm("add coins self 48")
+    command("open")
+    expect(game.locator("#log")).to_contain_text("You open the door.")
+    command("go 21 14")
+    expect(game.locator("#map-here")).to_contain_text("21, 14")
+    command("talk Inga")
+    leather = game.locator('[data-offer^="leather#"]')
+    expect(leather).to_have_count(1)
+    expect(leather).to_have_text("18 coins")
+    for _ in range(2):
+        leather.click()
+        game.locator('[data-offer="thread"]').click()
+    expect(game.locator("#balance")).to_have_text("0 coins")
+    page.keyboard.press("Escape")
+    page.keyboard.press("k")
+    game.locator("[data-recipe=leather_gorget]").click()
+    one = game.locator("#craft-rows .single")
+    one.click()
+    expect(game.locator("#log p").last).to_contain_text("Leather gorget ×")
+    gm("set skill self Leatherworking 35")
+    expect(game.locator("#craft-skill")).to_contain_text("100% success")
+    one.click()
+    expect(game.locator("#log p").last).to_contain_text("Leather gorget × 1 added to your backpack.")
+    expect(game.locator("#craft-rows")).to_have_text("No leather in your backpack.")
+    page.close()
+    print("Editor Game bought deer leather and thread and made a gorget at the leather bench.")
+
+
 def edit_map(browser, folder, output):
     path = write_world(folder, GRASSLAND)
     with editor(folder, path) as url:
@@ -811,6 +902,7 @@ def edit_map(browser, folder, output):
         print("All four WebGPU failures preserve 2D painting and undo without WebGL fallback")
         localhost = url.replace("127.0.0.1", "localhost")
         check_editor_startup(browser, localhost)
+        check_tanner(browser, url)
         page = browser.new_page(viewport={"width": 1366, "height": 850}, device_scale_factor=2)
         check_height_api(page.request, localhost, path)
         assert page.request.post(url + "/playtest", headers={"Origin": localhost}).status == 403
@@ -862,7 +954,7 @@ def edit_map(browser, folder, output):
             page.mouse.click(x + step * dx, z + step * dz)
 
         check_terrain_controls(page, check_write, writes, x, z, step)
-        check_game(page, check_write, writes, x, z, step)
+        check_game(page, check_write, writes, x, z, step, output)
         check_great_hall(page, check_write, writes, x, z, step, output)
         check_weavery(page, check_write, writes, select, tile)
         check_chopping(page, check_write, writes, select, tile)

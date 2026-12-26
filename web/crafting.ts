@@ -105,6 +105,9 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
     button.onclick = () => select(value)
     return { value, button }
   })
+  let scope = entries
+  let shown = entries
+  let displayedSkills: State['skills']
   list.replaceChildren(...entries.map(entry => entry.button))
 
   function stationAt({ x, z }: Tile): Station | undefined {
@@ -172,20 +175,12 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
     const reachable = station === 'field' || !!place
     const { skill, minimum, ceiling } = recipe
     const rank = state.skills[skill]
-    const qualified = rank >= minimum
     const chance = Math.min(100, 50 + Math.floor(5 * (Math.round(rank * 10) - minimum * 10) / (ceiling - minimum)))
     const info = byId('craft-skill')
-    info.classList.toggle('short', !qualified)
-    const details = [skill + ' ' + rank.toFixed(1)]
-    if (!qualified) details.push('Requires ' + minimum + ' ' + skill)
-    else {
-      details.push(chance + '% success')
-      if (rank < ceiling) details.push('Trains to ' + ceiling, 'Failure consumes materials')
-      else details.push(rank === 100 ? 'Skill mastered' : 'No further training')
-    }
+    const details = [skill + ' ' + rank.toFixed(1), chance + '% success']
+    if (rank >= ceiling) details.push(rank === 100 ? 'Skill mastered' : 'No further training')
     info.textContent = details.join(' · ')
     const occupied = !!(state.activity || me.swing || state.hunting || state.goal)
-    const locked = occupied || !qualified
     backpack.disabled = busy()
     for (const { button } of entries) button.disabled = busy()
     site.textContent = selectedSite && reachable ? '' : reachable ? stationNames[place?.kind ?? station] : stationNames[station] + ' required'
@@ -241,7 +236,7 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
           button.ariaKeyShortcuts = all ? 'Shift+Enter' : 'Enter'
           button.ariaLabel = label + ' · ' + lotName(lot)
           button.className = all ? 'batch' : 'single'
-          button.disabled = locked || !reachable || max < (all ? 2 : 1)
+          button.disabled = occupied || !reachable || max < (all ? 2 : 1)
           button.onclick = () => {
             choose(key)
             send({ type: 'craft', item: output, material: material ? key : undefined, all, at: place && { x: place.x, z: place.z } })
@@ -249,7 +244,7 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
           actions.append(button)
         }
       }
-      row.onclick = () => { if (!locked) choose(key) }
+      row.onclick = () => { if (!occupied) choose(key) }
       row.addEventListener('focusin', () => choose(key))
       row.append(source, icon('back'), result(lot), actions)
       content.append(row)
@@ -276,19 +271,39 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
     draw(true)
   }
 
+  function refresh(opening = false, ingredient?: string, output?: string) {
+    const focused = list.contains(document.activeElement)
+    displayedSkills = state.skills
+    shown = scope.filter(({ value }) => state.skills[value.skill] >= value.minimum)
+    for (const entry of entries) entry.button.hidden = !shown.includes(entry)
+    const empty = !shown.length
+    list.hidden = byId('craft-skill').hidden = byId('craft-headings').hidden = empty
+    if (empty) {
+      supply.hidden = true
+      backpack.disabled = false
+      pane.classList.remove('armor-stacks')
+      rows.replaceChildren(element('p', 'No recipes available at your current skill level.'))
+      if (focused) backpack.focus()
+      return
+    }
+    list.style.gridTemplateColumns = 'repeat(' + Math.min(4, shown.length) + ', minmax(0, 1fr))'
+    const current = shown.find(entry => output ? entry.value.output === output : entry.value === recipe)
+    if (!opening && current) return draw()
+    const next = current ?? shown[0]
+    select(next.value, ingredient)
+    if (focused) next.button.focus({ preventScroll: true })
+  }
+
   function open(at?: Tile, ingredient?: string, output?: string) {
     selectedSite = at && stationAt(at)
     const kind = selectedSite?.kind
     const input = ingredient && base(ingredient)
     const matches = entries.filter(({ value }) => kind ? sources(value).includes(kind) : !input || value.inputs[input])
-    const shown = matches.length ? matches : entries
-    for (const entry of entries) entry.button.hidden = !shown.includes(entry)
-    list.style.gridTemplateColumns = 'repeat(' + Math.min(4, shown.length) + ', minmax(0, 1fr))'
+    scope = matches.length ? matches : entries
     byId('doll-name').textContent = kind ? stationNames[kind] : input && matches.length ? 'Uses ' + goods[input].name.toLowerCase() : 'Crafting'
     const symbol = kind === 'tannery' ? 'hide-rack' : kind === 'campfire' || kind === 'fireplace' ? 'pin-hearth' : 'pin-' + (kind ?? 'forge')
     byId('craft-icon').querySelector('use')!.setAttribute('href', '#' + symbol)
-    const current = shown.find(entry => output ? entry.value.output === output : entry.value === recipe)
-    select((current ?? shown[0]).value, ingredient)
+    refresh(true, ingredient, output)
   }
 
   function keydown(event: KeyboardEvent) {
@@ -309,10 +324,9 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
       return true
     }
     if (!key.startsWith('Arrow')) return false
-    if (state.activity) return true
+    if (state.activity || !shown.length) return true
     const step = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
-      const shown = entries.filter(entry => !entry.button.hidden)
       const index = shown.findIndex(entry => entry.value === recipe)
       const next = shown[(index + step + shown.length) % shown.length]
       select(next.value)
@@ -341,7 +355,8 @@ export function crafting(world: WorldMap, send: (action: Action) => void, signal
       const refs = [me.swing, next.skills, next.inventory, next.lots, fire?.x, fire?.z, next.activity, next.hunting, next.goal]
       if (refs.some((v, i) => v !== previous[i])) {
         const focused = rows.contains(document.activeElement)
-        draw()
+        if (next.skills !== displayedSkills) refresh()
+        else if (shown.length) draw()
         if (busy() && focused) byId('stop-craft').focus({ preventScroll: true })
         if (wasBusy && !busy() && document.activeElement === byId('stop-craft')) {
           list.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({ preventScroll: true })
